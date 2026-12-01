@@ -114,7 +114,7 @@ function CheckoutContent() {
       type: "digital_report",
       price: 39000,
       category: "PREMIUM REPORT",
-      image: "/image/baekdohwa-wealth-destiny.webp"
+      image: "/image/abundance/a3.webp"
     },
     "love-secret-ebook": {
       name: "연애비급",
@@ -143,7 +143,7 @@ function CheckoutContent() {
       type: "digital_ebook",
       price: 29000,
       category: "SECRET METHOD",
-      image: "/image/seoncheon-code-secret-book.webp"
+      image: "/image/seoncheon-code-bigi/book-main-mockup.webp"
     },
     "premium-bookmark": {
       name: "프리미엄 플라워 북마크 세트",

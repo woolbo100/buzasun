@@ -34,6 +34,7 @@ export default function ShopPage() {
   const defaultImageMap: { [key: string]: string } = {
     'baekdohwa-report': '/image/love-code-bg.png',
     'love-report': '/image/love-code-bg.png',
+    'abundance-report': '/image/abundance/a3.webp',
     'premium-compatibility-report': '/image/premium_compatibility_report.png',
     'reunion-secret': '/image/reunion-secret-thumb.png',
     'reunion-secret-method': '/image/reunion-secret-thumb.png',
@@ -41,6 +42,7 @@ export default function ShopPage() {
     'abundance-secret-guide': '/image/abundance-secret-thumb.png',
     'love-secret': '/image/love-secret-thumb.png',
     'love-secret-ebook': '/image/love-secret-thumb.png',
+    'seoncheon-code-bigi': '/image/seoncheon-code-bigi/book-main-mockup.webp',
     'miss-highlander': '/image/miss/m1.webp',
     'wangbitna-cream': '/image/wangbitna/w7.webp',
     'golden-forever-lady': '/image/golden/m7.webp',
@@ -70,9 +72,11 @@ export default function ShopPage() {
             const isPinkLady = slug === 'pink-lady' || slug === 'pink-lady-secret-ritual';
             const isDubom = slug === 'dubom';
             const isLoveReport = slug === 'baekdohwa-report' || slug === 'love-report';
+            const isAbundanceReport = slug === 'abundance-report';
             const isLoveSecret = p.slug?.includes('love-secret') || p.name?.includes('연애비급');
             const isAbundanceSecret = p.slug?.includes('abundance-secret') || p.name?.includes('풍요비책');
             const isReunionSecret = p.slug?.includes('reunion-secret') || p.name?.includes('재회비방');
+            const isSeoncheonCodeBigi = slug === 'seoncheon-code-bigi';
             const isPremiumBookmark = slug === 'premium-bookmark';
             
             // 슬러그 보정 (사용자 지침 반영: 공백 및 표준 ID 유지)
@@ -101,6 +105,7 @@ export default function ShopPage() {
               slug: currentSlug,
               description: currentDescription,
               main_image: isLoveReport ? '/image/love-code-bg.png' : 
+                          isAbundanceReport ? (p.main_image || '/image/abundance/a3.webp') :
                           isMissHighlander ? '/image/miss/m1.webp' : 
                           isWangbitna ? '/image/wangbitna/w7.webp' :
                           isGoldenForever ? '/image/golden/m7.webp' :
@@ -109,6 +114,7 @@ export default function ShopPage() {
                           isLoveSecret ? '/image/love-secret-thumb.png' :
                           isAbundanceSecret ? '/image/abundance-secret-thumb.png' :
                           isReunionSecret ? '/image/reunion-secret-thumb.png' :
+                          isSeoncheonCodeBigi ? '/image/seoncheon-code-bigi/book-main-mockup.webp' :
                           isPremiumBookmark ? '/image/pre/p7.webp' :
                           (isCompatibility ? '/image/premium_compatibility_v3.png?v=4' : p.main_image)
             };
@@ -348,7 +354,9 @@ export default function ShopPage() {
                             const s = product.slug?.trim() || '';
                             if (product.type === 'physical' || ['miss-highlander', 'wangbitna-cream', 'premium-bookmark'].includes(s)) return `/shop/${s}`;
                             if (s === 'baekdohwa-report' || s === 'love-report') return `/reports/baekdohwa-report`;
+                            if (s === 'abundance-report') return `/reports/abundance-report`;
                             if (s === 'premium-compatibility-report') return `/reports/premium-compatibility-report`;
+                            if (s === 'seoncheon-code-bigi') return `/reports/seoncheon-code-bigi`;
                             if (s === 'love-secret-ebook') return `/reports/love-secret`;
                             if (s === 'abundance-secret-guide') return `/reports/abundance-secret`;
                             if (s === 'reunion-secret-method') return `/reports/reunion-secret`;
