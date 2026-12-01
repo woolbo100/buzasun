@@ -1,15 +1,16 @@
 'use client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useEffect, useRef, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
-import Reveal from '@/components/Reveal'
-import GlobalBackground from '@/components/GlobalBackground'
 import { supabase } from '@/lib/supabase'
 import Image from 'next/image'
 import Script from 'next/script'
 import { getCartItems } from '@/hooks/useCart'
+import { hanjiFiberSvg } from '@/components/RecommendedForCards'
+import PaymentMethodModal from '@/components/checkout/PaymentMethodModal'
+import { ChevronDown, ShieldCheck, Lock, Minus, Plus, Info } from 'lucide-react'
 
 // TypeScript를 위한 전역 객체 선언
 declare global {
@@ -300,6 +301,8 @@ function CheckoutContent() {
   const [agreements, setAgreements] = useState({ terms: false, refund: false })
   const [showOptionError, setShowOptionError] = useState(false)
   const [quantity, setQuantity] = useState<number>(1)
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false)
+  const isSubmittingRef = useRef(false)
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
@@ -309,16 +312,22 @@ function CheckoutContent() {
   if (loading) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
-        <p className="text-[var(--accent-gold)] animate-pulse tracking-widest">결제 정보를 불러오는 중...</p>
+        <p className="text-[#6E2334] text-[17px] font-medium animate-pulse tracking-wider">결제 정보를 불러오는 중입니다...</p>
       </div>
     )
   }
 
   if (!product) {
     return (
-      <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-6">
-        <p className="text-white/60">상품 정보를 찾을 수 없습니다.</p>
-        <button onClick={() => router.back()} className="text-[var(--accent-gold)] underline">뒤로 가기</button>
+      <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-5 px-4 text-center">
+        <p className="text-[18px] text-[#2B211E] font-medium">상품 정보를 찾을 수 없습니다.</p>
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="px-6 py-3 rounded-xl bg-[#6E2334] text-[#FAF8F3] border border-[#C7A97A] text-[15px] font-semibold hover:bg-[#5A1B29] transition-colors"
+        >
+          이전 페이지로 돌아가기
+        </button>
       </div>
     )
   }
@@ -347,7 +356,45 @@ function CheckoutContent() {
     return `BDH-${dateStr}-${randomStr}`;
   };
 
-  const handlePayment = async () => {
+  // 결제수단 선택 모달 열기 전 기존 필수 입력 및 동의 검증
+  const handleOpenPaymentModal = () => {
+    if (loading || isSubmittingRef.current) return;
+
+    if (!formData.name || !formData.email || !formData.phone) {
+      alert("주문자 정보를 모두 입력해주세요.");
+      return;
+    }
+
+    if (productType === 'physical' && (!formData.receiverName || !formData.address)) {
+      alert("배송지 정보를 모두 입력해주세요.");
+      return;
+    }
+
+    if (product.options && product.options.length > 0 && !checkoutOption) {
+      setShowOptionError(true);
+      alert("색상을 선택해주세요.");
+      return;
+    }
+
+    if (!agreements.terms || !agreements.refund) {
+      alert("필수 약관 및 정책에 모두 동의해주세요.");
+      return;
+    }
+
+    setIsPaymentModalOpen(true);
+  };
+
+  // 모달에서 결제수단 선택 시 상태 동기화 후 기존 handlePayment 실행 (중복 요청 방지)
+  const handleSelectPaymentMethod = (method: 'card' | 'bank_transfer_manual') => {
+    if (loading || isSubmittingRef.current) return;
+    setPaymentMethod(method);
+    setIsPaymentModalOpen(false);
+    handlePayment(method);
+  };
+
+  const handlePayment = async (selectedMethod?: 'card' | 'bank_transfer_manual') => {
+    if (isSubmittingRef.current) return;
+    const activeMethod = selectedMethod ?? paymentMethod;
     const isTestMode = process.env.NEXT_PUBLIC_PAYMENT_TEST_MODE === 'true';
 
     // 필수 정보 유효성 검사
@@ -368,7 +415,8 @@ function CheckoutContent() {
     }
 
     // 무통장입금 처리 분기
-    if (paymentMethod === 'bank_transfer_manual') {
+    if (activeMethod === 'bank_transfer_manual') {
+      isSubmittingRef.current = true;
       setLoading(true);
       try {
         const merchantUid = generateMerchantUid();
@@ -419,6 +467,7 @@ function CheckoutContent() {
         console.error("Manual payment routing error:", err);
         alert("주문 접수 중 오류가 발생했습니다.");
       } finally {
+        isSubmittingRef.current = false;
         setLoading(false);
       }
       return;
@@ -429,6 +478,7 @@ function CheckoutContent() {
       return;
     }
 
+    isSubmittingRef.current = true;
     setLoading(true);
 
     try {
@@ -441,6 +491,7 @@ function CheckoutContent() {
       // 가맹점 식별코드(imp...) 체크
       if (!storeCode || storeCode === 'imp_your_store_id' || storeCode === 'imp00000000' || storeCode.includes('undefined')) {
         alert("결제 설정 오류: NEXT_PUBLIC_PORTONE_STORE_CODE(가맹점 식별코드)가 올바르지 않거나 테스트용 코드입니다. Vercel 환경변수를 확인해주세요.");
+        isSubmittingRef.current = false;
         setLoading(false);
         return;
       }
@@ -450,6 +501,7 @@ function CheckoutContent() {
 
       if (!pgProvider || pgProvider === 'kakaopay.TC0ONETIME' || pgProvider === 'html5_inicis.INIpayTest' || pgProvider.includes('undefined')) {
         alert("결제 설정 오류: NEXT_PUBLIC_PORTONE_PG_ID(PG사 식별코드)가 설정되지 않았거나 테스트용 코드입니다. 실제 운영 PG 코드를 Vercel 환경변수에 설정해주세요.");
+        isSubmittingRef.current = false;
         setLoading(false);
         return;
       }
@@ -560,227 +612,293 @@ function CheckoutContent() {
           // 결제 실패 시
           router.push(`/checkout/fail?error_msg=${encodeURIComponent(rsp.error_msg)}&error_code=${rsp.error_code}`);
         }
+        isSubmittingRef.current = false;
         setLoading(false);
       });
 
     } catch (err) {
       console.error("Payment Process Error:", err);
       alert("결제 처리 중 오류가 발생했습니다.");
+      isSubmittingRef.current = false;
       setLoading(false);
     }
   };
 
-  const getButtonText = () => {
-    if (productId === 'dubom' || product.slug === 'dubom') return `두봄 결제하기 (₩${finalTotalAmount.toLocaleString()})`
-    if (productId === 'premium-bookmark') return `프리미엄 플라워 북마크 세트 결제하기 (₩${finalTotalAmount.toLocaleString()})`
-    if (productType === 'digital_ebook') return `전자책 결제하기 (₩${finalTotalAmount.toLocaleString()})`
-    if (productType === 'digital_report') return `리포트 신청 및 결제하기 (₩${finalTotalAmount.toLocaleString()})`
-    return `상품 결제하기 (₩${finalTotalAmount.toLocaleString()})`
-  }
+  const productTypeLabel =
+    productType === 'physical'
+      ? '실물 배송 상품'
+      : productType === 'digital_report'
+      ? '1:1 맞춤 PDF 리포트'
+      : '디지털 전자책'
+
+  const inputClass =
+    'w-full min-h-[50px] px-4 py-3 rounded-xl bg-[#FFFFFF] border border-[#DED5C5] text-[16px] text-[#2B211E] placeholder:text-[#9A8D84] focus:border-[#6E2334] focus:ring-2 focus:ring-[#6E2334]/15 outline-none transition-all'
+  const textareaClass =
+    'w-full px-4 py-3 rounded-xl bg-[#FFFFFF] border border-[#DED5C5] text-[16px] text-[#2B211E] placeholder:text-[#9A8D84] focus:border-[#6E2334] focus:ring-2 focus:ring-[#6E2334]/15 outline-none transition-all resize-none leading-relaxed'
+  const labelClass = 'block text-[14px] sm:text-[15px] font-semibold text-[#2B211E]'
+  const cardClass =
+    'bg-[#FCFBF8] border border-[#DED5C5] rounded-2xl p-6 sm:p-8 lg:p-9 shadow-[0_2px_12px_rgba(43,33,30,0.04)]'
+
+  const isSubmitDisabled =
+    loading ||
+    !agreements.terms ||
+    !agreements.refund ||
+    Boolean(product.options && product.options.length > 0 && !checkoutOption)
 
   return (
-    <div className="container-premium py-20">
+    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-5 lg:px-8 py-10 sm:py-14 lg:py-16">
       {/* 포트원 SDK 스크립트 */}
       <Script src="https://cdn.iamport.kr/v1/iamport.js" strategy="afterInteractive" />
-      <div className="max-w-4xl mx-auto">
-        <Reveal>
-            <h1 className="text-3xl md:text-4xl font-elegant font-bold text-center mb-12 text-white">
-              주문 / <span className="text-[var(--accent-gold)]">결제</span>
-            </h1>
 
-            {/* [구매 방식 선택] */}
-            <div className="max-w-md mx-auto mb-12">
-              <div className="flex p-1 bg-white/5 rounded-2xl border border-white/10">
-                <button 
-                  onClick={() => setBuyerType('member')}
-                  className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all ${buyerType === 'member' ? 'bg-[var(--accent-gold)] text-[#1a0f2e]' : 'text-white/40 hover:text-white'}`}
+      {/* 상단 헤더 & 회원/비회원 선택 */}
+      <header className="mb-8 lg:mb-10 text-center">
+        <p className="text-[12px] font-bold tracking-[0.25em] uppercase text-[#C7A97A] mb-2">
+          BAEKDOHWA CHECKOUT
+        </p>
+        <h1 className="text-[30px] sm:text-[36px] font-elegant font-bold text-[#2B211E] leading-tight">
+          주문 / <span className="text-[#6E2334]">결제</span>
+        </h1>
+        <p className="text-[15px] sm:text-[16px] text-[#6F6259] mt-2.5 leading-relaxed">
+          주문 정보를 정확히 입력하신 뒤, 아래 결제하기 버튼을 눌러 결제수단을 선택해 주세요.
+        </p>
+
+        {/* [구매 방식 선택] */}
+        <div className="max-w-md mx-auto mt-7">
+          <div className="flex p-1.5 bg-[#EFE9DC] rounded-xl border border-[#DED5C5]">
+            <button
+              type="button"
+              onClick={() => setBuyerType('member')}
+              className={`flex-1 min-h-[44px] py-2.5 text-[15px] font-bold rounded-lg transition-all ${
+                buyerType === 'member'
+                  ? 'bg-[#6E2334] text-[#FAF8F3] shadow-sm'
+                  : 'text-[#6F6259] hover:text-[#2B211E]'
+              }`}
+            >
+              회원 구매
+            </button>
+            <button
+              type="button"
+              onClick={() => setBuyerType('guest')}
+              className={`flex-1 min-h-[44px] py-2.5 text-[15px] font-bold rounded-lg transition-all ${
+                buyerType === 'guest'
+                  ? 'bg-[#6E2334] text-[#FAF8F3] shadow-sm'
+                  : 'text-[#6F6259] hover:text-[#2B211E]'
+              }`}
+            >
+              비회원 구매
+            </button>
+          </div>
+
+          {buyerType === 'member' && !user && (
+            <div className="mt-4 p-4 sm:p-5 rounded-xl bg-[#FCFBF8] border border-[#C7A97A] text-center">
+              <p className="text-[14px] text-[#2B211E] mb-3 leading-relaxed">
+                로그인하시면 마이페이지에서 주문 내역과 리포트를 편리하게 확인하실 수 있습니다.
+              </p>
+              <div className="flex gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => router.push('/login')}
+                  className="flex-1 min-h-[44px] py-2.5 text-[14px] font-bold bg-[#6E2334] text-[#FAF8F3] rounded-lg hover:bg-[#5A1B29] transition-colors"
                 >
-                  회원 구매
+                  로그인하기
                 </button>
-                <button 
-                  onClick={() => setBuyerType('guest')}
-                  className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all ${buyerType === 'guest' ? 'bg-[var(--accent-gold)] text-[#1a0f2e]' : 'text-white/40 hover:text-white'}`}
+                <button
+                  type="button"
+                  onClick={() => router.push('/signup')}
+                  className="flex-1 min-h-[44px] py-2.5 text-[14px] font-bold bg-[#FFFFFF] text-[#2B211E] border border-[#DED5C5] rounded-lg hover:border-[#C7A97A] transition-colors"
                 >
-                  비회원 구매
+                  회원가입
                 </button>
               </div>
-              
-              {buyerType === 'member' && !user && (
-                <div className="mt-4 p-4 rounded-xl bg-accent-gold/10 border border-accent-gold/20 text-center">
-                  <p className="text-xs text-[var(--accent-gold)] mb-3">로그인하시면 더 편리하게 주문이 가능합니다.</p>
-                  <div className="flex gap-2">
-                    <button onClick={() => router.push('/login')} className="flex-1 py-2 text-[10px] font-bold bg-[var(--accent-gold)] text-[#1a0f2e] rounded-lg">로그인하기</button>
-                    <button onClick={() => router.push('/signup')} className="flex-1 py-2 text-[10px] font-bold bg-white/5 text-white/60 border border-white/10 rounded-lg">회원가입</button>
-                  </div>
-                </div>
-              )}
+            </div>
+          )}
+        </div>
+
+        {/* 개발 환경 전용 테스트 버튼 */}
+        {process.env.NODE_ENV === 'development' && (
+          <div className="mt-6 p-4 bg-[#FFFFFF] border border-[#C7A97A]/60 rounded-xl flex flex-wrap gap-3 items-center justify-center">
+            <span className="text-[12px] text-[#6E2334] font-bold uppercase tracking-widest">Dev Only Test:</span>
+            <button
+              type="button"
+              onClick={() => {
+                setFormData({
+                  name: '홍길동(테스트)',
+                  email: 'test@example.com',
+                  phone: '010-1234-5678',
+                  birthDate: '19900101',
+                  birthTime: '오후 2시',
+                  gender: 'female',
+                  partnerName: '상대방(테스트)',
+                  partnerBirthDate: '19920202',
+                  partnerBirthTime: '오전 11시',
+                  partnerGender: 'male',
+                  receiverName: '홍길동',
+                  zipcode: '12345',
+                  address: '서울시 강남구 테헤란로 123',
+                  detailAddress: '4층',
+                  deliveryNote: '부재 시 문 앞에 두세요',
+                  orderNote: '테스트 주문입니다.',
+                })
+                setAgreements({ terms: true, refund: true })
+                if (product.options && product.options.length > 0) {
+                  setCheckoutOption(product.options[0].values[0])
+                }
+              }}
+              className="px-4 py-2 bg-[#F7F3EB] text-[#2B211E] border border-[#DED5C5] rounded-lg text-[13px] font-semibold hover:border-[#6E2334] transition-colors"
+            >
+              데이터 자동 채우기
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const testFormData = {
+                  name: '홍길동(테스트)',
+                  email: 'test@example.com',
+                  phone: '010-1234-5678',
+                  birthDate: '19900101',
+                  birthTime: '오전 10시',
+                  gender: 'female',
+                  partnerName: '상대방(테스트)',
+                  partnerBirthDate: '19920202',
+                  partnerBirthTime: '오전 11시',
+                  partnerGender: 'male',
+                  receiverName: '홍길동',
+                  zipcode: '12345',
+                  address: '서울시 강남구 테헤란로 123',
+                  detailAddress: '4층',
+                  deliveryNote: '부재 시 문 앞에 두세요',
+                  orderNote: '테스트 주문입니다.',
+                }
+
+                const params = new URLSearchParams({
+                  productId: productId || '',
+                  product_name: product.name,
+                  product_type: productType,
+                  amount: product.price.toString(),
+                  name: testFormData.name,
+                  email: testFormData.email,
+                  phone: testFormData.phone,
+                  option: checkoutOption || '기본',
+                  receiverName: testFormData.receiverName,
+                  zipcode: testFormData.zipcode,
+                  address: testFormData.address,
+                  detailAddress: testFormData.detailAddress,
+                  deliveryNote: testFormData.deliveryNote,
+                  orderNote: testFormData.orderNote,
+                  payment_status: 'test_paid',
+                  payment_id: `test_${Date.now()}`,
+                  product_title: product.display_title || product.name,
+                  payment_name: product.payment_name || product.display_title || product.name,
+                  buyer_type: buyerType,
+                  birth_date: testFormData.birthDate,
+                  birth_time: testFormData.birthTime,
+                  gender: testFormData.gender,
+                  partner_name: testFormData.partnerName,
+                  partner_birth_date: testFormData.partnerBirthDate,
+                  partner_birth_time: testFormData.partnerBirthTime,
+                  partner_gender: testFormData.partnerGender,
+                })
+
+                setLoading(true)
+                router.push(`/order-success?${params.toString()}`)
+              }}
+              className="px-4 py-2 bg-[#6E2334] text-[#FAF8F3] rounded-lg text-[13px] font-semibold hover:bg-[#5A1B29] transition-colors"
+            >
+              테스트 주문 생성 (즉시 결제완료 처리)
+            </button>
+          </div>
+        )}
+      </header>
+
+      {/* 본문 2단 레이아웃 (PC: 좌측 ~69% / 우측 ~31%, 간격 28~36px) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,69fr)_minmax(0,31fr)] gap-7 xl:gap-9 items-start">
+        {/* Left: 주문 입력 영역 */}
+        <div className="space-y-6 lg:space-y-8 min-w-0">
+          {/* 01. 주문 상품 */}
+          <section className={cardClass}>
+            <div className="flex items-center gap-3 pb-4 mb-6 border-b border-[#DED5C5]">
+              <span className="text-[14px] font-bold tracking-widest text-[#C7A97A]">01</span>
+              <h2 className="text-[22px] lg:text-[24px] font-bold text-[#2B211E]">주문 상품</h2>
             </div>
 
-            {/* 개발 환경 전용 테스트 버튼 */}
-            {process.env.NODE_ENV === 'development' && (
-              <div className="mb-8 p-4 bg-blue-500/10 border border-blue-500/20 rounded-2xl flex flex-wrap gap-4 items-center justify-center">
-                <span className="text-xs text-blue-400 font-bold uppercase tracking-widest">Dev Only Test:</span>
-                <button 
-                  onClick={() => {
-                    setFormData({
-                      name: '홍길동(테스트)',
-                      email: 'test@example.com',
-                      phone: '010-1234-5678',
-                      birthDate: '19900101',
-                      birthTime: '오후 2시',
-                      gender: 'female',
-                      partnerName: '상대방(테스트)',
-                      partnerBirthDate: '19920202',
-                      partnerBirthTime: '오전 11시',
-                      partnerGender: 'male',
-                      receiverName: '홍길동',
-                      zipcode: '12345',
-                      address: '서울시 강남구 테헤란로 123',
-                      detailAddress: '4층',
-                      deliveryNote: '부재 시 문 앞에 두세요',
-                      orderNote: '테스트 주문입니다.',
-                    })
-                    setAgreements({ terms: true, refund: true })
-                    if (product.options && product.options.length > 0) {
-                      setCheckoutOption(product.options[0].values[0])
-                    }
-                  }}
-                  className="px-4 py-2 bg-blue-500/20 text-blue-400 border border-blue-500/30 rounded-lg text-xs font-bold hover:bg-blue-500/30 transition-all"
-                >
-                  데이터 자동 채우기
-                </button>
-                <button 
-                  onClick={() => {
-                    // 테스트 데이터 강제 주입 및 즉시 이동
-                    const testFormData = {
-                      name: '홍길동(테스트)',
-                      email: 'test@example.com',
-                      phone: '010-1234-5678',
-                      birthDate: '19900101',
-                      birthTime: '오전 10시',
-                      gender: 'female',
-                      partnerName: '상대방(테스트)',
-                      partnerBirthDate: '19920202',
-                      partnerBirthTime: '오전 11시',
-                      partnerGender: 'male',
-                      receiverName: '홍길동',
-                      zipcode: '12345',
-                      address: '서울시 강남구 테헤란로 123',
-                      detailAddress: '4층',
-                      deliveryNote: '부재 시 문 앞에 두세요',
-                      orderNote: '테스트 주문입니다.',
-                    }
-                    
-                    const params = new URLSearchParams({
-                      productId: productId || '',
-                      product_name: product.name,
-                      product_type: productType,
-                      amount: product.price.toString(),
-                      name: testFormData.name,
-                      email: testFormData.email,
-                      phone: testFormData.phone,
-                      option: checkoutOption || '기본',
-                      receiverName: testFormData.receiverName,
-                      zipcode: testFormData.zipcode,
-                      address: testFormData.address,
-                      detailAddress: testFormData.detailAddress,
-                      deliveryNote: testFormData.deliveryNote,
-                      orderNote: testFormData.orderNote,
-                      payment_status: 'test_paid', // 테스트용 상태값
-                      payment_id: `test_${Date.now()}`,
-                      product_title: product.display_title || product.name,
-                      payment_name: product.payment_name || product.display_title || product.name,
-                      buyer_type: buyerType,
-                      birth_date: testFormData.birthDate,
-                      birth_time: testFormData.birthTime,
-                      gender: testFormData.gender,
-                      partner_name: testFormData.partnerName,
-                      partner_birth_date: testFormData.partnerBirthDate,
-                      partner_birth_time: testFormData.partnerBirthTime,
-                      partner_gender: testFormData.partnerGender,
-                    })
-                    
-                    setLoading(true)
-                    router.push(`/order-success?${params.toString()}`)
-                  }}
-                  className="px-4 py-2 bg-[var(--accent-gold)] text-[#1a0f2e] rounded-lg text-xs font-bold hover:brightness-110 transition-all shadow-lg"
-                >
-                  테스트 주문 생성 (즉시 결제완료 처리)
-                </button>
-              </div>
-            )}
-          </Reveal>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Left: Order Form */}
-          <div className="lg:col-span-2 space-y-8">
-            {/* 1. 상품 요약 */}
-            <Reveal delayMs={100}>
-              {isCart ? (
-                <div className="gungjung-glass p-6 space-y-4">
-                  <h3 className="text-sm font-bold tracking-widest text-white/40 uppercase border-b border-white/10 pb-2 mb-2">
-                    주문 상품 목록 ({cartItems.length}개)
-                  </h3>
-                  {cartItems.map((item, idx) => (
-                    <div key={`${item.slug}-${item.option || 'none'}`} className="flex items-center gap-4 py-2 border-b border-white/5 last:border-b-0">
-                      <div className="relative w-12 h-14 rounded overflow-hidden shrink-0 border border-white/10 bg-[#0a0514]">
-                        <Image 
-                          src={item.image || '/image/product-love-report.png'} 
+            {isCart ? (
+              <div className="space-y-4">
+                <p className="text-[14px] font-semibold text-[#6F6259]">
+                  장바구니 주문 상품 (총 {cartItems.length}건)
+                </p>
+                <div className="divide-y divide-[#DED5C5]/70">
+                  {cartItems.map((item) => (
+                    <div
+                      key={`${item.slug}-${item.option || 'none'}`}
+                      className="flex items-center gap-4 sm:gap-5 py-4 first:pt-1 last:pb-0"
+                    >
+                      <div className="relative w-16 h-20 sm:w-20 sm:h-24 rounded-xl overflow-hidden shrink-0 border border-[#DED5C5] bg-[#F7F3EB]">
+                        <Image
+                          src={item.image || '/image/product-love-report.png'}
                           alt={item.name}
                           fill
                           className="object-cover"
                         />
                       </div>
-                      <div className="flex-grow min-w-0">
-                        <h4 className="text-sm font-bold text-white truncate">{item.name}</h4>
-                        {item.option && <p className="text-[10px] text-white/40">옵션: {item.option}</p>}
-                        <p className="text-[10px] text-white/40">수량: {item.quantity}개</p>
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <h3 className="text-[16px] sm:text-[18px] font-bold text-[#2B211E] break-keep">
+                          {item.name}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-2 text-[14px] text-[#6F6259]">
+                          <span>수량 {item.quantity}개</span>
+                          {item.option && (
+                            <>
+                              <span className="text-[#DED5C5]">|</span>
+                              <span>옵션: {item.option}</span>
+                            </>
+                          )}
+                        </div>
                       </div>
-                      <p className="text-sm font-bold text-[var(--accent-gold)] shrink-0">₩{(item.price * item.quantity).toLocaleString()}</p>
+                      <p className="text-[17px] sm:text-[18px] font-bold text-[#6E2334] shrink-0">
+                        {(item.price * item.quantity).toLocaleString()}원
+                      </p>
                     </div>
                   ))}
                 </div>
-              ) : (
-                <div className="gungjung-glass p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-                  <div className="flex items-center gap-6">
-                    <div className="relative w-20 h-24 rounded-lg overflow-hidden shrink-0 border border-white/10 bg-black/40">
-                      <Image 
-                        src={product.image || '/image/product-love-report.png'} 
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                  <div className="flex items-center gap-4 sm:gap-6 min-w-0">
+                    <div className="relative w-20 h-24 sm:w-24 sm:h-28 rounded-xl overflow-hidden shrink-0 border border-[#DED5C5] bg-[#F7F3EB]">
+                      <Image
+                        src={product.image || '/image/product-love-report.png'}
                         alt={product.name}
                         fill
                         className="object-cover"
                       />
                     </div>
-                    <div>
-                      <div className="flex items-center gap-2 mb-1.5">
-                        <span className="text-[10px] tracking-widest text-[var(--accent-gold)] opacity-70 uppercase font-bold">
-                          {product.category || 'ENERGY CARE'}
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-block px-2.5 py-0.5 rounded-md text-[12px] font-bold bg-[#F7F3EB] border border-[#C7A97A]/70 text-[#6E2334]">
+                          {productTypeLabel}
                         </span>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-white/5 border border-white/10 text-white/50">
-                          {productType === 'physical' ? '실물상품' : '디지털 상품'}
+                        <span className="text-[12px] font-semibold tracking-wider uppercase text-[#6F6259]">
+                          {product.category || 'BAEKDOHWA'}
                         </span>
                       </div>
-                      <h2 className="text-xl font-bold text-white mb-1 flex items-baseline gap-2">
-                        {product.name}
-                        {(product.english_name || product.slug === 'dubom') && (
-                          <span className="text-xs text-white/40 tracking-wider font-light uppercase">
-                            {product.english_name || 'DUBOM'}
-                          </span>
-                        )}
-                      </h2>
-                      <div className="flex items-center gap-3">
-                        <p className="text-[var(--accent-gold)] font-bold">₩{unitPrice.toLocaleString()}</p>
+                      <h3 className="text-[19px] sm:text-[21px] font-bold text-[#2B211E] break-keep leading-snug">
+                        {product.name?.trim()}
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-3 pt-0.5">
+                        <p className="text-[19px] font-bold text-[#6E2334]">
+                          {unitPrice.toLocaleString()}원
+                        </p>
                         {(checkoutOption || (product.options && product.options.length > 0)) && (
-                          <>
-                            <span className="w-[1px] h-3 bg-white/10"></span>
+                          <span className="text-[14px] text-[#6F6259]">
                             {checkoutOption ? (
-                              <span className="text-[10px] text-white/40 bg-white/5 px-2 py-0.5 rounded border border-white/10">
+                              <span className="px-2.5 py-0.5 rounded-md bg-[#F7F3EB] border border-[#DED5C5] text-[#2B211E] font-medium">
                                 옵션: {checkoutOption}
                               </span>
                             ) : (
-                              <span className="text-[10px] text-red-400 animate-pulse">옵션 선택 필요</span>
+                              <span className="text-[#B42318] font-semibold">옵션 선택 필요</span>
                             )}
-                          </>
+                          </span>
                         )}
                       </div>
                     </div>
@@ -788,402 +906,571 @@ function CheckoutContent() {
 
                   {/* 단일 실물상품 수량 조절 버튼 */}
                   {productType === 'physical' && (
-                    <div className="flex items-center gap-3 bg-white/[0.03] border border-white/10 px-4 py-2.5 rounded-xl self-end sm:self-center">
-                      <span className="text-xs text-white/50 mr-1">수량</span>
-                      <button 
-                        type="button"
-                        onClick={() => setQuantity(prev => Math.max(1, prev - 1))}
-                        className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-white font-bold flex items-center justify-center transition-colors border border-white/10 disabled:opacity-30"
-                        disabled={quantity <= 1}
-                      >
-                        -
-                      </button>
-                      <span className="text-sm font-bold text-white w-6 text-center">{quantity}</span>
-                      <button 
-                        type="button"
-                        onClick={() => setQuantity(prev => prev + 1)}
-                        className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 text-white font-bold flex items-center justify-center transition-colors border border-white/10"
-                      >
-                        +
-                      </button>
+                    <div className="flex items-center justify-between sm:justify-start gap-3 bg-[#F7F3EB] border border-[#DED5C5] px-4 py-2.5 rounded-xl shrink-0">
+                      <span className="text-[14px] font-semibold text-[#6F6259] mr-1">수량</span>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setQuantity(prev => Math.max(1, prev - 1))}
+                          disabled={quantity <= 1}
+                          aria-label="수량 감소"
+                          className="w-9 h-9 rounded-lg bg-[#FFFFFF] border border-[#DED5C5] hover:border-[#6E2334] text-[#2B211E] flex items-center justify-center transition-colors disabled:opacity-40"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <span className="text-[16px] font-bold text-[#2B211E] w-7 text-center">
+                          {quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setQuantity(prev => prev + 1)}
+                          aria-label="수량 증가"
+                          className="w-9 h-9 rounded-lg bg-[#FFFFFF] border border-[#DED5C5] hover:border-[#6E2334] text-[#2B211E] flex items-center justify-center transition-colors"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
-              )}
-            </Reveal>
 
-            {/* 1.5 옵션 재선택 (옵션이 없거나 변경하고 싶을 때) */}
-            {!isCart && product.options && product.options.length > 0 && (
-              <Reveal delayMs={150}>
-                <div className={`gungjung-glass p-8 space-y-4 border ${showOptionError ? 'border-red-500/50' : 'border-white/5'}`}>
-                  <div className="flex justify-between items-center">
-                    <h3 className="text-lg font-bold text-white border-l-4 border-[var(--accent-gold)] pl-4">옵션 선택</h3>
-                    {showOptionError && <span className="text-xs text-red-400">색상을 선택해주세요.</span>}
-                  </div>
-                  <div className="relative group">
-                    <select 
-                      value={checkoutOption}
-                      onChange={(e) => {
-                        setCheckoutOption(e.target.value)
-                        setShowOptionError(false)
-                      }}
-                      className="w-full bg-white/[0.03] border border-white/10 rounded-xl px-5 py-3 text-white appearance-none outline-none focus:border-[var(--accent-gold)] transition-all cursor-pointer text-sm"
-                    >
-                      <option value="" className="bg-[#0a0514]">색상을 선택해주세요</option>
-                      {product.options[0].values.map((val: string) => (
-                        <option key={val} value={val} className="bg-[#0a0514]">{val}</option>
-                      ))}
-                    </select>
-                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-white/20">
-                      <i className="fas fa-chevron-down"></i>
+                {/* 옵션 선택 (해당 상품인 경우) */}
+                {product.options && product.options.length > 0 && (
+                  <div
+                    className={`pt-5 border-t border-[#DED5C5] space-y-2.5 ${
+                      showOptionError ? 'rounded-xl p-4 bg-[#FFF5F5] border border-[#B42318]/40' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <label className={labelClass}>옵션 선택 (필수)</label>
+                      {showOptionError && (
+                        <span className="text-[14px] font-semibold text-[#B42318]">
+                          색상을 선택해주세요.
+                        </span>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <select
+                        value={checkoutOption}
+                        onChange={(e) => {
+                          setCheckoutOption(e.target.value)
+                          setShowOptionError(false)
+                        }}
+                        className={`${inputClass} appearance-none pr-11 cursor-pointer`}
+                      >
+                        <option value="">색상을 선택해주세요</option>
+                        {product.options[0].values.map((val: string) => (
+                          <option key={val} value={val}>
+                            {val}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-5 h-5 text-[#6F6259] absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>
                   </div>
-                </div>
-              </Reveal>
+                )}
+              </div>
             )}
+          </section>
 
-            {/* 2. 주문자 정보 */}
-            <Reveal delayMs={200}>
-              <div className="gungjung-glass p-8 space-y-6">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-lg font-bold text-white border-l-4 border-[var(--accent-gold)] pl-4">주문자 정보</h3>
-                  {buyerType === 'member' && user && (
-                    <label className="flex items-center gap-2 cursor-pointer group">
-                      <input 
-                        type="checkbox" 
-                        checked={sameAsMember}
-                        onChange={(e) => setSameAsMember(e.target.checked)}
-                        className="w-4 h-4 accent-[var(--accent-gold)]" 
-                      />
-                      <span className="text-xs text-white/40 group-hover:text-white/60 transition-colors">회원정보와 동일</span>
-                    </label>
-                  )}
-                </div>
-                
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <label className="text-xs text-white/40 ml-1">이름</label>
-                    <input 
-                      type="text" name="name" value={formData.name} onChange={handleInputChange}
-                      placeholder="이름을 입력해주세요"
-                      className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-xs text-white/40 ml-1">연락처</label>
-                    <input 
-                      type="text" name="phone" value={formData.phone} onChange={handleInputChange}
-                      placeholder="010-0000-0000"
-                      className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
-                    />
-                  </div>
+          {/* 02. 주문자 정보 */}
+          <section className={cardClass}>
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-6 border-b border-[#DED5C5]">
+              <div className="flex items-center gap-3">
+                <span className="text-[14px] font-bold tracking-widest text-[#C7A97A]">02</span>
+                <h2 className="text-[22px] lg:text-[24px] font-bold text-[#2B211E]">주문자 정보</h2>
+              </div>
+              {buyerType === 'member' && user && (
+                <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={sameAsMember}
+                    onChange={(e) => setSameAsMember(e.target.checked)}
+                    className="w-4 h-4 accent-[#6E2334] rounded cursor-pointer"
+                  />
+                  <span className="text-[14px] font-medium text-[#6F6259]">회원정보와 동일</span>
+                </label>
+              )}
+            </div>
+
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div className="space-y-2">
+                  <label htmlFor="checkout-name" className={labelClass}>
+                    이름 <span className="text-[#6E2334]">*</span>
+                  </label>
+                  <input
+                    id="checkout-name"
+                    type="text"
+                    name="name"
+                    value={formData.name}
+                    onChange={handleInputChange}
+                    placeholder="성함을 입력해 주세요"
+                    className={inputClass}
+                  />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs text-white/40 ml-1">이메일</label>
-                  <input 
-                    type="email" name="email" value={formData.email} onChange={handleInputChange}
-                    placeholder="example@email.com"
-                    className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
+                  <label htmlFor="checkout-phone" className={labelClass}>
+                    연락처 <span className="text-[#6E2334]">*</span>
+                  </label>
+                  <input
+                    id="checkout-phone"
+                    type="tel"
+                    name="phone"
+                    value={formData.phone}
+                    onChange={handleInputChange}
+                    placeholder="010-0000-0000"
+                    className={inputClass}
                   />
                 </div>
               </div>
-            </Reveal>
+              <div className="space-y-2">
+                <label htmlFor="checkout-email" className={labelClass}>
+                  이메일 <span className="text-[#6E2334]">*</span>
+                </label>
+                <input
+                  id="checkout-email"
+                  type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleInputChange}
+                  placeholder="example@email.com"
+                  className={inputClass}
+                />
+                <p className="text-[14px] text-[#6F6259]">
+                  주문 내역 및 디지털 콘텐츠 안내가 입력하신 이메일로 발송됩니다.
+                </p>
+              </div>
+            </div>
+          </section>
 
-            {/* 3. 상품 타입별 추가 폼 */}
-            <Reveal delayMs={300}>
-              <div className="gungjung-glass p-8 space-y-6">
-                {productType === 'digital_report' ? (
-                  <>
-                    <h3 className="text-lg font-bold text-white border-l-4 border-[var(--accent-gold)] pl-4">신청자 정보 (사주 기반 리포트 제작용)</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* 03. 상품별 추가 정보 */}
+          <section className={cardClass}>
+            {productType === 'digital_report' ? (
+              <div className="space-y-6">
+                <div className="pb-4 border-b border-[#DED5C5]">
+                  <div className="flex items-center gap-3">
+                    <span className="text-[14px] font-bold tracking-widest text-[#C7A97A]">03</span>
+                    <h2 className="text-[22px] lg:text-[24px] font-bold text-[#2B211E]">
+                      맞춤 리포트 신청 정보
+                    </h2>
+                  </div>
+                  <p className="text-[14px] text-[#6F6259] mt-1.5 leading-relaxed">
+                    정확한 1:1 선천코드 분석을 위해 본인 정보를 입력해 주세요. (디지털 상품으로 배송지는 입력하지 않습니다.)
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div className="space-y-2">
+                    <label htmlFor="checkout-birthDate" className={labelClass}>본인 생년월일</label>
+                    <input
+                      id="checkout-birthDate"
+                      type="text"
+                      name="birthDate"
+                      value={formData.birthDate}
+                      onChange={handleInputChange}
+                      placeholder="예: 19900101 (양력 8자리)"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="checkout-birthTime" className={labelClass}>본인 태어난 시간</label>
+                    <input
+                      id="checkout-birthTime"
+                      type="text"
+                      name="birthTime"
+                      value={formData.birthTime}
+                      onChange={handleInputChange}
+                      placeholder="예: 오후 2시 30분 (모르면 미입력)"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <span className={labelClass}>본인 성별</span>
+                  <div className="grid grid-cols-2 gap-3.5">
+                    {['female', 'male'].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setFormData({ ...formData, gender: g })}
+                        className={`min-h-[50px] py-3 rounded-xl border text-[16px] font-bold transition-all ${
+                          formData.gender === g
+                            ? 'bg-[#6E2334] border-[#6E2334] text-[#FAF8F3]'
+                            : 'bg-[#FFFFFF] border-[#DED5C5] text-[#6F6259] hover:border-[#C7A97A] hover:text-[#2B211E]'
+                        }`}
+                      >
+                        {g === 'female' ? '여성' : '남성'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 궁합 리포트일 경우 상대방 정보 추가 */}
+                {productId === 'premium-compatibility-report' && (
+                  <div className="mt-8 pt-7 border-t border-[#DED5C5] space-y-5">
+                    <h3 className="text-[19px] font-bold text-[#6E2334]">상대방 정보 (궁합 분석용)</h3>
+                    <div className="space-y-2">
+                      <label htmlFor="checkout-partnerName" className={labelClass}>상대방 이름</label>
+                      <input
+                        id="checkout-partnerName"
+                        type="text"
+                        name="partnerName"
+                        value={formData.partnerName}
+                        onChange={handleInputChange}
+                        placeholder="상대방의 성함을 입력해 주세요"
+                        className={inputClass}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                       <div className="space-y-2">
-                        <label className="text-xs text-white/40 ml-1">본인 생년월일</label>
-                        <input 
-                          type="text" name="birthDate" value={formData.birthDate} onChange={handleInputChange}
+                        <label htmlFor="checkout-partnerBirthDate" className={labelClass}>상대방 생년월일</label>
+                        <input
+                          id="checkout-partnerBirthDate"
+                          type="text"
+                          name="partnerBirthDate"
+                          value={formData.partnerBirthDate}
+                          onChange={handleInputChange}
                           placeholder="예: 19900101 (8자리)"
-                          className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
+                          className={inputClass}
                         />
                       </div>
                       <div className="space-y-2">
-                        <label className="text-xs text-white/40 ml-1">본인 태어난 시간</label>
-                        <input 
-                          type="text" name="birthTime" value={formData.birthTime} onChange={handleInputChange}
-                          placeholder="예: 오후 2시 30분 (모르면 미입력)"
-                          className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
+                        <label htmlFor="checkout-partnerBirthTime" className={labelClass}>상대방 태어난 시간</label>
+                        <input
+                          id="checkout-partnerBirthTime"
+                          type="text"
+                          name="partnerBirthTime"
+                          value={formData.partnerBirthTime}
+                          onChange={handleInputChange}
+                          placeholder="예: 오후 2시 (모르면 미입력)"
+                          className={inputClass}
                         />
                       </div>
                     </div>
                     <div className="space-y-2">
-                      <label className="text-xs text-white/40 ml-1">본인 성별</label>
-                      <div className="flex gap-4">
+                      <span className={labelClass}>상대방 성별</span>
+                      <div className="grid grid-cols-2 gap-3.5">
                         {['female', 'male'].map((g) => (
-                          <button 
+                          <button
                             key={g}
                             type="button"
-                            onClick={() => setFormData({...formData, gender: g})}
-                            className={`flex-1 py-3 rounded-xl border text-sm font-bold transition-all ${formData.gender === g ? 'bg-[var(--accent-gold)]/20 border-[var(--accent-gold)] text-[var(--accent-gold)]' : 'bg-white/5 border-white/10 text-white/40'}`}
+                            onClick={() => setFormData({ ...formData, partnerGender: g })}
+                            className={`min-h-[50px] py-3 rounded-xl border text-[16px] font-bold transition-all ${
+                              formData.partnerGender === g
+                                ? 'bg-[#6E2334] border-[#6E2334] text-[#FAF8F3]'
+                                : 'bg-[#FFFFFF] border-[#DED5C5] text-[#6F6259] hover:border-[#C7A97A] hover:text-[#2B211E]'
+                            }`}
                           >
                             {g === 'female' ? '여성' : '남성'}
                           </button>
                         ))}
                       </div>
                     </div>
-
-                    {/* 궁합 리포트일 경우 상대방 정보 추가 */}
-                    {productId === 'premium-compatibility-report' && (
-                      <div className="mt-12 pt-12 border-t border-white/5 space-y-6">
-                        <h3 className="text-lg font-bold text-white border-l-4 border-[#BA8D7E] pl-4">상대방 정보</h3>
-                        <div className="space-y-2">
-                          <label className="text-xs text-white/40 ml-1">상대방 이름</label>
-                          <input 
-                            type="text" name="partnerName" value={formData.partnerName} onChange={handleInputChange}
-                            placeholder="상대방의 성함을 입력해주세요"
-                            className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
-                          />
-                        </div>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                          <div className="space-y-2">
-                            <label className="text-xs text-white/40 ml-1">상대방 생년월일</label>
-                            <input 
-                              type="text" name="partnerBirthDate" value={formData.partnerBirthDate} onChange={handleInputChange}
-                              placeholder="예: 19900101 (8자리)"
-                              className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
-                            />
-                          </div>
-                          <div className="space-y-2">
-                            <label className="text-xs text-white/40 ml-1">상대방 태어난 시간</label>
-                            <input 
-                              type="text" name="partnerBirthTime" value={formData.partnerBirthTime} onChange={handleInputChange}
-                              placeholder="예: 오후 2시 (모르면 미입력)"
-                              className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
-                            />
-                          </div>
-                        </div>
-                        <div className="space-y-2">
-                          <label className="text-xs text-white/40 ml-1">상대방 성별</label>
-                          <div className="flex gap-4">
-                            {['female', 'male'].map((g) => (
-                              <button 
-                                key={g}
-                                type="button"
-                                onClick={() => setFormData({...formData, partnerGender: g})}
-                                className={`flex-1 py-3 rounded-xl border text-sm font-bold transition-all ${formData.partnerGender === g ? 'bg-[#BA8D7E]/20 border-[#BA8D7E] text-[#BA8D7E]' : 'bg-white/5 border-white/10 text-white/40'}`}
-                              >
-                                {g === 'female' ? '여성' : '남성'}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                ) : productType === 'physical' ? (
-                  <>
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-bold text-white border-l-4 border-[var(--accent-gold)] pl-4">배송지 정보</h3>
-                      <label className="flex items-center gap-2 cursor-pointer group">
-                        <input 
-                          type="checkbox" 
-                          checked={sameAsOrderer}
-                          onChange={(e) => setSameAsOrderer(e.target.checked)}
-                          className="w-4 h-4 accent-[var(--accent-gold)]" 
-                        />
-                        <span className="text-xs text-white/40 group-hover:text-white/60 transition-colors">주문자 정보와 동일</span>
-                      </label>
-                    </div>
-                    <div className="space-y-4">
-                      <div className="space-y-2">
-                        <label className="text-xs text-white/40 ml-1">수령인 이름</label>
-                        <input 
-                          type="text" name="receiverName" value={formData.receiverName} onChange={handleInputChange}
-                          className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
-                        />
-                      </div>
-                      <div className="grid grid-cols-2 gap-4">
-                        <div className="space-y-2">
-                          <label className="text-xs text-white/40 ml-1">우편번호</label>
-                          <input 
-                            type="text" name="zipcode" value={formData.zipcode} onChange={handleInputChange}
-                            className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <label className="text-xs text-white/40 ml-1">주소</label>
-                        <input 
-                          type="text" name="address" value={formData.address} onChange={handleInputChange}
-                          className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label className="text-xs text-white/40 ml-1">상세주소</label>
-                        <input 
-                          type="text" name="detailAddress" value={formData.detailAddress} onChange={handleInputChange}
-                          className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label className="text-xs text-white/40 ml-1">배송 요청사항</label>
-                        <textarea 
-                          name="deliveryNote" value={formData.deliveryNote} onChange={handleInputChange}
-                          rows={2}
-                          className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all resize-none"
-                        />
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <h3 className="text-lg font-bold text-white border-l-4 border-[var(--accent-gold)] pl-4">안내 사항</h3>
-                    <div className="p-4 rounded-xl bg-accent-gold/10 border border-accent-gold/20 space-y-2">
-                      <p className="text-[11px] text-[var(--accent-gold)] leading-relaxed">
-                        ※ 전자책은 결제 완료 후 입력하신 이메일 또는 마이페이지에서 바로 다운로드 가능합니다.
-                        별도의 배송지 정보가 필요하지 않습니다.
-                      </p>
-                      <p className="text-[11px] text-[var(--accent-gold)] opacity-85 leading-relaxed">
-                        ※ 본 상품은 PDF 형태로 제공되는 디지털 전자책입니다.
-                        디지털 콘텐츠 특성상 다운로드 또는 열람 후에는 단순 변심에 의한 환불이 제한될 수 있습니다.
-                      </p>
-                    </div>
-                  </>
+                  </div>
                 )}
-                
-                {/* 주문 메모 (공통) */}
-                <div className="space-y-2 pt-6 border-t border-white/5">
-                  <label className="text-xs text-white/40 ml-1">기타 요청사항</label>
-                  <textarea 
-                    name="orderNote" value={formData.orderNote} onChange={handleInputChange}
-                    placeholder="요청사항이 있다면 입력해주세요."
+              </div>
+            ) : productType === 'physical' ? (
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#DED5C5]">
+                  <div className="flex items-center gap-3">
+                    <span className="text-[14px] font-bold tracking-widest text-[#C7A97A]">03</span>
+                    <h2 className="text-[22px] lg:text-[24px] font-bold text-[#2B211E]">배송지 정보</h2>
+                  </div>
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={sameAsOrderer}
+                      onChange={(e) => setSameAsOrderer(e.target.checked)}
+                      className="w-4 h-4 accent-[#6E2334] rounded cursor-pointer"
+                    />
+                    <span className="text-[14px] font-medium text-[#6F6259]">주문자 정보와 동일</span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div className="space-y-2">
+                    <label htmlFor="checkout-receiverName" className={labelClass}>
+                      수령인 이름 <span className="text-[#6E2334]">*</span>
+                    </label>
+                    <input
+                      id="checkout-receiverName"
+                      type="text"
+                      name="receiverName"
+                      value={formData.receiverName}
+                      onChange={handleInputChange}
+                      placeholder="받으실 분 성함"
+                      className={inputClass}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="checkout-zipcode" className={labelClass}>우편번호</label>
+                    <input
+                      id="checkout-zipcode"
+                      type="text"
+                      name="zipcode"
+                      value={formData.zipcode}
+                      onChange={handleInputChange}
+                      placeholder="예: 06234"
+                      className={inputClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="checkout-address" className={labelClass}>
+                    주소 <span className="text-[#6E2334]">*</span>
+                  </label>
+                  <input
+                    id="checkout-address"
+                    type="text"
+                    name="address"
+                    value={formData.address}
+                    onChange={handleInputChange}
+                    placeholder="도로명 또는 지번 주소를 입력해 주세요"
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="checkout-detailAddress" className={labelClass}>상세주소</label>
+                  <input
+                    id="checkout-detailAddress"
+                    type="text"
+                    name="detailAddress"
+                    value={formData.detailAddress}
+                    onChange={handleInputChange}
+                    placeholder="동·호수 등 상세 주소를 입력해 주세요"
+                    className={inputClass}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="checkout-deliveryNote" className={labelClass}>배송 요청사항</label>
+                  <textarea
+                    id="checkout-deliveryNote"
+                    name="deliveryNote"
+                    value={formData.deliveryNote}
+                    onChange={handleInputChange}
                     rows={2}
-                    className="w-full px-4 py-3 rounded-xl bg-white/[0.03] border border-white/10 text-white focus:border-[var(--accent-gold)] outline-none transition-all resize-none"
+                    placeholder="예: 부재 시 문 앞에 놓아주세요"
+                    className={textareaClass}
                   />
                 </div>
               </div>
-            </Reveal>
-          </div>
-
-          {/* Right: Summary & Payment */}
-          <div className="space-y-6">
-            <Reveal delayMs={400}>
-              <div className="gungjung-glass p-8 sticky top-24">
-                <h3 className="text-lg font-bold text-white mb-8">결제 금액</h3>
-                
-                <div className="space-y-4 mb-8">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-white/40">주문 상품</span>
-                    <span className="text-white font-medium text-right truncate max-w-[180px]">
-                      {isCart ? product.name : `${product.name} (${quantity}개)`}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-white/40">상품 금액</span>
-                    <span className="text-white">₩{productSubtotal.toLocaleString()}</span>
-                  </div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-white/40">배송비</span>
-                    <span className="text-white">
-                      {currentShippingFee === 0 ? '무료 배송' : `₩${currentShippingFee.toLocaleString()}`}
-                    </span>
-                  </div>
-                  <div className="pt-4 border-t border-white/10 flex justify-between items-center">
-                    <span className="text-white font-bold">최종 결제 금액</span>
-                    <span className="text-2xl font-bold text-[var(--accent-gold)]">₩{finalTotalAmount.toLocaleString()}</span>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 pb-4 border-b border-[#DED5C5]">
+                  <span className="text-[14px] font-bold tracking-widest text-[#C7A97A]">03</span>
+                  <h2 className="text-[22px] lg:text-[24px] font-bold text-[#2B211E]">디지털 상품 안내</h2>
+                </div>
+                <div className="p-5 rounded-xl bg-[#F7F3EB] border border-[#C7A97A]/70 space-y-2.5">
+                  <div className="flex items-start gap-2.5 text-[15px] text-[#2B211E] leading-relaxed">
+                    <Info className="w-5 h-5 text-[#6E2334] shrink-0 mt-0.5" />
+                    <div className="space-y-1.5">
+                      <p>
+                        전자책은 별도의 배송지나 사주 정보 입력 없이 결제 완료 후 이메일 및 마이페이지에서 이용하실 수 있습니다.
+                      </p>
+                      <p className="text-[14px] text-[#6F6259]">
+                        본 상품은 디지털 콘텐츠 특성상 열람 또는 다운로드 이후에는 단순 변심에 의한 환불이 제한될 수 있습니다.
+                      </p>
+                    </div>
                   </div>
                 </div>
-
-                {/* 결제수단 선택 UI */}
-                <div className="mb-8 space-y-3">
-                  <label className="text-xs text-white/40 ml-1 block font-bold">결제수단 선택</label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('card')}
-                      className={`py-3.5 rounded-xl border text-xs font-bold transition-all flex flex-col items-center justify-center gap-2 ${
-                        paymentMethod === 'card'
-                          ? 'bg-[var(--accent-gold)]/10 border-[var(--accent-gold)] text-[var(--accent-gold)] shadow-[0_0_15px_rgba(230,190,138,0.15)]'
-                          : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60 hover:bg-white/[0.07]'
-                      }`}
-                    >
-                      <i className="far fa-credit-card text-base"></i>
-                      <span>카드결제</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentMethod('bank_transfer_manual')}
-                      className={`py-3.5 rounded-xl border text-xs font-bold transition-all flex flex-col items-center justify-center gap-2 ${
-                        paymentMethod === 'bank_transfer_manual'
-                          ? 'bg-[var(--accent-gold)]/10 border-[var(--accent-gold)] text-[var(--accent-gold)] shadow-[0_0_15px_rgba(230,190,138,0.15)]'
-                          : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60 hover:bg-white/[0.07]'
-                      }`}
-                    >
-                      <i className="fas fa-university text-base"></i>
-                      <span>무통장입금</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-3 mb-8">
-                  <label className="flex items-start gap-3 cursor-pointer group">
-                    <input 
-                      type="checkbox" 
-                      checked={agreements.terms}
-                      onChange={(e) => setAgreements(prev => ({ ...prev, terms: e.target.checked }))}
-                      className="mt-1 accent-[var(--accent-gold)]" 
-                    />
-                    <span className="text-xs text-white/50 group-hover:text-white/70 transition-colors">
-                      <a href="/terms" target="_blank" className="underline hover:text-[var(--accent-gold)]">이용 약관</a> 및 <a href="/privacy" target="_blank" className="underline hover:text-[var(--accent-gold)]">개인정보 수집 이용</a> 동의 (필수)
-                    </span>
-                  </label>
-                  <label className="flex items-start gap-3 cursor-pointer group">
-                    <input 
-                      type="checkbox" 
-                      checked={agreements.refund}
-                      onChange={(e) => setAgreements(prev => ({ ...prev, refund: e.target.checked }))}
-                      className="mt-1 accent-[var(--accent-gold)]" 
-                    />
-                    <span className="text-xs text-white/50 group-hover:text-white/70 transition-colors">
-                      {productType === 'physical' ? 
-                        <a href="/refund" target="_blank" className="underline hover:text-[var(--accent-gold)]">배송 및 교환/반품 정책</a> : 
-                        <a href="/refund" target="_blank" className="underline hover:text-[var(--accent-gold)]">디지털 콘텐츠 환불 정책</a>
-                      } 동의 (필수)
-                    </span>
-                  </label>
-                </div>
-                <button 
-                  disabled={loading || !agreements.terms || !agreements.refund || (product.options && product.options.length > 0 && !checkoutOption)}
-                  onClick={handlePayment}
-                  className={`w-full py-4 rounded-xl font-bold tracking-widest transition-all ${
-                    loading || (!agreements.terms || !agreements.refund || (product.options && product.options.length > 0 && !checkoutOption))
-                    ? 'bg-white/5 text-white/20 cursor-not-allowed'
-                    : 'btn-primary shadow-[0_10px_30px_rgba(212,178,167,0.2)] hover:scale-[1.02] active:scale-95'
-                  }`}
-                >
-                  {loading ? '처리 중...' : getButtonText()}
-                </button>
-
-                <p className="mt-6 text-[10px] text-center text-white/30 leading-relaxed">
-                  안전한 결제 시스템을 통해 보호됩니다.<br />
-                  결제 완료 시 주문 정보가 이메일로 전송됩니다.
-                </p>
               </div>
-            </Reveal>
-          </div>
+            )}
+
+            {/* 기타 요청사항 (공통) */}
+            <div className="space-y-2 mt-6 pt-6 border-t border-[#DED5C5]">
+              <label htmlFor="checkout-orderNote" className={labelClass}>기타 요청사항 (선택)</label>
+              <textarea
+                id="checkout-orderNote"
+                name="orderNote"
+                value={formData.orderNote}
+                onChange={handleInputChange}
+                placeholder="전달하실 요청사항이 있다면 자유롭게 입력해 주세요."
+                rows={3}
+                className={textareaClass}
+              />
+            </div>
+          </section>
         </div>
+
+        {/* Right: 결제 요약 & 대표 결제 버튼 */}
+        <aside className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto min-w-0">
+          <div className={`${cardClass} border-[#C7A97A]/80`}>
+            <h2 className="text-[22px] font-bold text-[#2B211E] pb-4 mb-6 border-b border-[#DED5C5]">
+              결제 요약
+            </h2>
+
+            {/* 금액 상세 */}
+            <div className="space-y-3.5 text-[15px] sm:text-[16px]">
+              <div className="flex items-start justify-between gap-4">
+                <span className="text-[#6F6259] shrink-0">주문 상품</span>
+                <span className="text-[#2B211E] font-semibold text-right break-keep">
+                  {isCart ? product.name : product.name?.trim()}
+                </span>
+              </div>
+
+              {!isCart && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-[#6F6259]">수량</span>
+                  <span className="text-[#2B211E] font-medium">{quantity}개</span>
+                </div>
+              )}
+
+              {!isCart && checkoutOption && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-[#6F6259]">선택 옵션</span>
+                  <span className="text-[#2B211E] font-medium">{checkoutOption}</span>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-[#6F6259]">상품 금액</span>
+                <span className="text-[#2B211E] font-medium">{productSubtotal.toLocaleString()}원</span>
+              </div>
+
+              {isPhysicalProduct && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-[#6F6259]">배송비</span>
+                  <span className="text-[#2B211E] font-medium">
+                    {currentShippingFee === 0 ? '무료 배송' : `${currentShippingFee.toLocaleString()}원`}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* 약관 동의 */}
+            <div className="mt-6 pt-6 border-t border-[#DED5C5] space-y-3.5">
+              <p className="text-[14px] font-bold text-[#2B211E]">약관 및 정책 동의</p>
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={agreements.terms}
+                  onChange={(e) => setAgreements(prev => ({ ...prev, terms: e.target.checked }))}
+                  className="mt-1 w-4 h-4 accent-[#6E2334] rounded shrink-0 cursor-pointer"
+                />
+                <span className="text-[14px] text-[#2B211E] leading-relaxed">
+                  <a
+                    href="/terms"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-4 font-semibold text-[#6E2334] hover:text-[#5A1B29]"
+                  >
+                    이용약관
+                  </a>{' '}
+                  및{' '}
+                  <a
+                    href="/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-4 font-semibold text-[#6E2334] hover:text-[#5A1B29]"
+                  >
+                    개인정보처리방침
+                  </a>{' '}
+                  동의 <span className="text-[#6E2334] font-semibold">(필수)</span>
+                </span>
+              </label>
+
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={agreements.refund}
+                  onChange={(e) => setAgreements(prev => ({ ...prev, refund: e.target.checked }))}
+                  className="mt-1 w-4 h-4 accent-[#6E2334] rounded shrink-0 cursor-pointer"
+                />
+                <span className="text-[14px] text-[#2B211E] leading-relaxed">
+                  <a
+                    href="/refund"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-4 font-semibold text-[#6E2334] hover:text-[#5A1B29]"
+                  >
+                    {productType === 'physical' ? '배송 및 교환/환불 정책' : '디지털 콘텐츠 환불 정책'}
+                  </a>{' '}
+                  동의 <span className="text-[#6E2334] font-semibold">(필수)</span>
+                </span>
+              </label>
+            </div>
+
+            {/* 최종 결제금액 */}
+            <div className="mt-6 pt-6 border-t border-[#DED5C5]">
+              <div className="flex items-baseline justify-between gap-3 mb-5">
+                <span className="text-[16px] font-bold text-[#2B211E]">최종 결제금액</span>
+                <span className="text-[28px] sm:text-[32px] font-bold text-[#6E2334] tracking-tight">
+                  {finalTotalAmount.toLocaleString()}원
+                </span>
+              </div>
+
+              {/* 대표 결제 버튼 (클릭 시 결제수단 선택 모달 오픈) */}
+              <button
+                type="button"
+                disabled={isSubmitDisabled}
+                onClick={handleOpenPaymentModal}
+                className={`w-full min-h-[56px] px-6 py-4 rounded-xl text-[17px] font-bold tracking-wide transition-all flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E2334] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FCFBF8] ${
+                  isSubmitDisabled
+                    ? 'bg-[#D8CFC2] text-[#7D7066] border border-[#CFC5B5] cursor-not-allowed'
+                    : 'bg-[#6E2334] text-[#FAF8F3] border border-[#C7A97A] hover:bg-[#5A1B29] active:scale-[0.99] shadow-[0_6px_18px_rgba(110,35,52,0.22)] cursor-pointer'
+                }`}
+              >
+                <Lock className="w-4 h-4 shrink-0" />
+                <span>
+                  {loading ? '결제 처리 중...' : `${finalTotalAmount.toLocaleString()}원 결제하기`}
+                </span>
+              </button>
+
+              <p className="mt-4 flex items-center justify-center gap-1.5 text-[13px] text-[#6F6259] text-center leading-relaxed">
+                <ShieldCheck className="w-4 h-4 text-[#6E2334] shrink-0" />
+                <span>결제하기 버튼을 누르면 결제수단 선택 창이 열립니다.</span>
+              </p>
+            </div>
+          </div>
+        </aside>
       </div>
+
+      {/* 결제수단 선택 모달 */}
+      <PaymentMethodModal
+        isOpen={isPaymentModalOpen}
+        onClose={() => setIsPaymentModalOpen(false)}
+        onSelectMethod={handleSelectPaymentMethod}
+        amount={finalTotalAmount}
+        isProcessing={loading}
+      />
     </div>
   )
 }
 
 export default function CheckoutPage() {
   return (
-    <main className="relative min-h-screen bg-[#0a0514]">
-      <GlobalBackground src="/image/main4.png">
+    <main className="relative min-h-screen bg-[#F7F3EB] text-[#2B211E] overflow-x-clip">
+      {/* 페이지 배경 전용 은은한 한지 섬유결 (입력창/카드 뒤에는 비치지 않음) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 opacity-[0.14]"
+        style={{ backgroundImage: hanjiFiberSvg }}
+      />
+
+      {/* 상단 고정 네비게이션 가독성 확보용 배경 스트립 */}
+      <div className="relative z-10">
         <Navigation />
-        <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><p className="text-[var(--accent-gold)] animate-pulse">Loading...</p></div>}>
+        <div className="h-[68px] md:h-[72px] w-full bg-[#24131E] border-b border-[#C7A97A]/35" />
+
+        <Suspense
+          fallback={
+            <div className="min-h-[60vh] flex items-center justify-center">
+              <p className="text-[#6E2334] text-[17px] font-medium animate-pulse">
+                결제 페이지를 불러오는 중입니다...
+              </p>
+            </div>
+          }
+        >
           <CheckoutContent />
         </Suspense>
+
         <Footer />
-      </GlobalBackground>
+      </div>
     </main>
   )
 }
