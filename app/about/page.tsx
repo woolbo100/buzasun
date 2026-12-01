@@ -2,7 +2,7 @@ import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
 import Reveal from '@/components/Reveal'
-import Image from 'next/image'
+import AwakeningBanner from '@/components/about/AwakeningBanner'
 
 // 신규 및 확장 브랜드 소개 섹션 컴포넌트
 import PhilosophySection from '@/components/about/PhilosophySection'
@@ -47,22 +47,13 @@ export default function AboutPage() {
         </div>
 
         {/* =========================================================================
-            [신규 브랜드 시그니처 이미지] 3:1 와이드 배너 (1280px 기준선 정렬, 라운딩 16px)
+            [신규 브랜드 시그니처 인터랙티브 배너] 빛으로 깨어나는 백도화 (3:1 와이드, 1280px 기준선 정렬, 라운딩 16px)
             상단 설명 문구와 48px, 하단 메인 소개 카드와 40px 여백
             ========================================================================= */}
         <div className="relative z-10 pt-12 pb-10 px-4 sm:px-6 lg:px-8 w-full">
           <div className="max-w-[1280px] mx-auto w-full">
             <Reveal delayMs={150}>
-              <div className="relative w-full aspect-[3/1] rounded-[16px] overflow-hidden">
-                <Image
-                  src="/image/baekdohwa-signature-blossom.webp"
-                  alt="백도화 시그니처 블라썸"
-                  fill
-                  priority
-                  className="object-cover"
-                  sizes="(max-width: 1280px) 100vw, 1280px"
-                />
-              </div>
+              <AwakeningBanner />
             </Reveal>
           </div>
         </div>
