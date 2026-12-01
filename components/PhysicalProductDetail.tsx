@@ -14,6 +14,7 @@ import { ChevronDown, AlertCircle, Check, ArrowRight } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { addToCart } from '@/hooks/useCart'
 import RecommendedForCards from '@/components/RecommendedForCards'
+import InactiveProductBanner from '@/components/InactiveProductBanner'
 
 export interface Ingredient {
   title: string;
@@ -111,15 +112,17 @@ export default function PhysicalProductDetail({
   const [selectedOption, setSelectedOption] = useState<string>("")
   const [showError, setShowError] = useState(false)
   const [dbPrice, setDbPrice] = useState<string | number>(price)
+  const [isActive, setIsActive] = useState<boolean>(true)
+  const [dbMainImage, setDbMainImage] = useState<string>("")
 
   useEffect(() => {
     async function fetchProductData() {
       try {
         const { data, error } = await supabase
           .from('products')
-          .select('price, options')
-          .eq('slug', productId)
-          .single()
+          .select('price, options, is_active, main_image')
+          .or(`slug.eq."${productId}",product_id.eq."${productId}"`)
+          .maybeSingle()
 
         if (!error && data) {
           if (data.price !== undefined && data.price !== null) {
@@ -127,6 +130,12 @@ export default function PhysicalProductDetail({
           }
           if (data.options && !initialOptions) {
             setDbOptions(data.options)
+          }
+          if (data.is_active === false) {
+            setIsActive(false)
+          }
+          if (data.main_image) {
+            setDbMainImage(data.main_image)
           }
         }
       } catch (err) {
@@ -138,6 +147,10 @@ export default function PhysicalProductDetail({
 
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert("현재 판매하지 않는 상품입니다.")
+      return
+    }
     if (dbOptions.length > 0 && !selectedOption) {
       setShowError(true)
       alert("옵션을 선택해주세요.")
@@ -153,6 +166,10 @@ export default function PhysicalProductDetail({
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert("현재 판매하지 않는 상품입니다.")
+      return
+    }
     if (dbOptions.length > 0 && !selectedOption) {
       setShowError(true)
       alert("옵션을 선택해주세요.")
@@ -165,7 +182,7 @@ export default function PhysicalProductDetail({
       name: title,
       price: Number(dbPrice),
       option: selectedOption || undefined,
-      image: heroImage,
+      image: dbMainImage || heroImage,
       type: 'physical',
       category: 'PHYSICAL CARE'
     }, 1)
@@ -179,6 +196,7 @@ export default function PhysicalProductDetail({
     <main className="detail-page relative min-h-screen bg-[#0a0514] text-white selection:bg-[#E6BE8A] selection:text-black font-sans" style={{ '--accent-shadow': `${accentColor}26` } as any}>
       <GlobalBackground src="/image/shop-hero.png" brightCenter={false}>
         <Navigation />
+        {!isActive && <InactiveProductBanner />}
 
         <div className="relative z-10 pt-36 md:pt-44 pb-20">
           <div className="container-premium">
@@ -287,20 +305,30 @@ export default function PhysicalProductDetail({
                   <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md">
                     <button 
                       onClick={handleAddToCart}
-                      className="flex-1 py-4.5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-white/[0.02]"
+                      disabled={!isActive}
+                      className={`flex-1 py-4.5 rounded-2xl font-bold text-base transition-all duration-300 border ${
+                        !isActive
+                          ? 'border-white/10 text-white/30 bg-white/[0.02] cursor-not-allowed'
+                          : 'hover:scale-[1.02] active:scale-95 border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-white/[0.02]'
+                      }`}
                     >
                       장바구니 담기
                     </button>
                     <button 
                       onClick={handlePurchase}
-                      className="flex-grow-[1.3] py-4.5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E] flex items-center justify-center gap-2"
-                      style={{
+                      disabled={!isActive}
+                      className={`flex-grow-[1.3] py-4.5 rounded-2xl font-bold text-base transition-all duration-500 flex items-center justify-center gap-2 ${
+                        !isActive
+                          ? 'bg-white/10 text-white/40 cursor-not-allowed'
+                          : 'hover:scale-[1.02] active:scale-95 text-[#2D0A1E]'
+                      }`}
+                      style={isActive ? {
                         background: 'linear-gradient(135deg, #E6BE8A 0%, #D8A48F 100%)',
                         boxShadow: `0 0 30px ${accentColor}33`
-                      }}
+                      } : undefined}
                     >
-                      {heroButtonText || '바로 구매하기'}
-                      <ArrowRight className="w-4 h-4 text-[#2D0A1E]" />
+                      {!isActive ? '현재 판매하지 않는 상품입니다' : (heroButtonText || '바로 구매하기')}
+                      {isActive && <ArrowRight className="w-4 h-4 text-[#2D0A1E]" />}
                     </button>
                   </div>
 
@@ -654,21 +682,31 @@ export default function PhysicalProductDetail({
                   <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md relative z-10 mx-auto">
                     <button 
                       onClick={handleAddToCart}
-                      className="flex-1 py-4.5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/40 text-[#E6BE8A] hover:bg-[#0a0514]/90 bg-[#0a0514]/75"
+                      disabled={!isActive}
+                      className={`flex-1 py-4.5 rounded-2xl font-bold text-base transition-all duration-300 border ${
+                        !isActive
+                          ? 'border-white/10 text-white/30 bg-[#0a0514]/75 cursor-not-allowed'
+                          : 'hover:scale-[1.02] active:scale-95 border-[#E6BE8A]/40 text-[#E6BE8A] hover:bg-[#0a0514]/90 bg-[#0a0514]/75'
+                      }`}
                       style={{ backdropFilter: 'blur(5px)' }}
                     >
                       장바구니 담기
                     </button>
                     <button 
                       onClick={handlePurchase}
-                      className="flex-grow-[1.3] py-4.5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E] flex items-center justify-center gap-2" 
-                      style={{ 
+                      disabled={!isActive}
+                      className={`flex-grow-[1.3] py-4.5 rounded-2xl font-bold text-base transition-all duration-500 flex items-center justify-center gap-2 ${
+                        !isActive
+                          ? 'bg-white/10 text-white/40 cursor-not-allowed'
+                          : 'hover:scale-[1.02] active:scale-95 text-[#2D0A1E]'
+                      }`}
+                      style={isActive ? { 
                         background: 'linear-gradient(135deg, #E6BE8A 0%, #D8A48F 100%)', 
                         boxShadow: `0 0 40px ${accentColor}33` 
-                      }}
+                      } : undefined}
                     >
-                      {ctaButtonText || "바로 구매하기"}
-                      <ArrowRight className="w-4 h-4 text-[#2D0A1E]" />
+                      {!isActive ? '현재 판매하지 않는 상품입니다' : (ctaButtonText || "바로 구매하기")}
+                      {isActive && <ArrowRight className="w-4 h-4 text-[#2D0A1E]" />}
                     </button>
                   </div>
                 </Reveal>

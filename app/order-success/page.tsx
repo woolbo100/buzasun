@@ -9,8 +9,9 @@ import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
 import Reveal from '@/components/Reveal'
 import { supabase } from '@/lib/supabase'
-import { Check, ShieldCheck, Mail, Truck, Home, ShoppingBag, Copy, CheckCircle } from 'lucide-react'
+import { Check, ShieldCheck, Mail, Truck, Home, ShoppingBag, Copy, CheckCircle, Landmark } from 'lucide-react'
 import { getCartItems, clearCart } from '@/hooks/useCart'
+import { hanjiFiberSvg } from '@/components/RecommendedForCards'
 
 // 무통장입금 계좌 정보 설정
 const BANK_TRANSFER_INFO = {
@@ -55,10 +56,41 @@ function SuccessContent() {
   const [loading, setLoading] = useState(true)
   const [order, setOrder] = useState<any>(null)
   const [copied, setCopied] = useState(false)
+  const [bankInfo, setBankInfo] = useState(BANK_TRANSFER_INFO)
+
+  // 관리자 설정(settings 테이블)에 등록된 입금 계좌가 조회되면 우선 표시, 미조회 시 기존 계좌 유지
+  useEffect(() => {
+    if (searchParams.get('payment_method') !== 'bank_transfer_manual') return
+    let cancelled = false
+    async function fetchBankSettings() {
+      try {
+        const { data, error } = await supabase
+          .from('settings')
+          .select('bank_name, bank_account, account_holder')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+
+        if (!cancelled && !error && data && (data.bank_name || data.bank_account || data.account_holder)) {
+          setBankInfo({
+            bankName: data.bank_name || BANK_TRANSFER_INFO.bankName,
+            accountNumber: data.bank_account || BANK_TRANSFER_INFO.accountNumber,
+            accountHolder: data.account_holder || BANK_TRANSFER_INFO.accountHolder,
+          })
+        }
+      } catch (err) {
+        console.error('Failed to fetch bank settings:', err)
+      }
+    }
+    fetchBankSettings()
+    return () => {
+      cancelled = true
+    }
+  }, [searchParams])
 
   const handleCopy = () => {
     if (typeof window !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(BANK_TRANSFER_INFO.accountNumber)
+      navigator.clipboard.writeText(bankInfo.accountNumber)
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     }
@@ -261,13 +293,42 @@ function SuccessContent() {
     saveOrder()
   }, [searchParams])
 
+  const isManual = searchParams.get('payment_method') === 'bank_transfer_manual'
+
   if (loading) {
+    if (isManual) {
+      return (
+        <main className="relative min-h-screen bg-[#F7F3EB] text-[#2B211E] overflow-x-clip">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-0 opacity-[0.14]"
+            style={{ backgroundImage: hanjiFiberSvg }}
+          />
+          <div className="relative z-10">
+            <Navigation />
+            <div className="h-[68px] md:h-[72px] w-full bg-[#24131E] border-b border-[#C7A97A]/35" />
+            <div className="min-h-[60vh] flex items-center justify-center px-4">
+              <p className="text-[#6E2334] animate-pulse tracking-wider text-[17px] font-medium text-center">
+                주문 정보를 확인하고 입금 안내를 준비하는 중입니다...
+              </p>
+            </div>
+            <Footer />
+          </div>
+        </main>
+      )
+    }
     return (
-      <div className="min-h-[60vh] flex items-center justify-center">
-        <p className="text-[var(--accent-gold)] animate-pulse tracking-widest text-lg font-serif">
-          주문 정보를 확인하고 결제 내역을 저장하는 중입니다...
-        </p>
-      </div>
+      <main className="relative min-h-screen bg-[#0a0514]">
+        <GlobalBackground src="/image/main4.png">
+          <Navigation />
+          <div className="min-h-[60vh] flex items-center justify-center">
+            <p className="text-[var(--accent-gold)] animate-pulse tracking-widest text-lg font-serif">
+              주문 정보를 확인하고 결제 내역을 저장하는 중입니다...
+            </p>
+          </div>
+          <Footer />
+        </GlobalBackground>
+      </main>
     )
   }
 
@@ -283,124 +344,190 @@ function SuccessContent() {
     ? '/image/pinklady/p7.webp' 
     : (searchParams.get('productId') === 'premium-bookmark' ? '/image/pre/p7.webp' : '/image/product-love-report.png');
 
-  const isManual = searchParams.get('payment_method') === 'bank_transfer_manual'
   const amount = parseInt(searchParams.get('amount') || '0')
   const name = searchParams.get('name') || ''
 
   if (isManual) {
     return (
-      <div className="container-premium py-28 md:py-36">
-        <div className="max-w-2xl mx-auto text-center">
-          <Reveal>
-            {/* 완벽 완료 배지 */}
-            <div className="w-24 h-24 bg-gradient-to-tr from-[#2D0A1E] to-[#1A0514] rounded-full flex items-center justify-center mx-auto mb-10 border border-[#E6BE8A]/40 shadow-[0_0_40px_rgba(230,190,138,0.2)]">
-              <ShoppingBag className="w-10 h-10 text-[#E6BE8A]" />
-            </div>
+      <main className="relative min-h-screen bg-[#F7F3EB] text-[#2B211E] overflow-x-clip">
+        {/* 페이지 배경 전용 은은한 한지 섬유결 (카드 뒤에는 비치지 않음) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 opacity-[0.14]"
+          style={{ backgroundImage: hanjiFiberSvg }}
+        />
 
-            <h1 className="text-4xl md:text-5xl font-elegant font-bold mb-6 text-white leading-tight tracking-wide">
-              무통장입금 <span className="text-[#E6BE8A]">안내</span>
-            </h1>
-            
-            <p className="text-base md:text-lg text-[#EDE6DA] opacity-80 mb-12 max-w-lg mx-auto break-keep leading-relaxed font-light">
-              주문이 접수되었습니다.<br />
-              아래 계좌로 입금해주시면 입금 확인 후 리포트 제작 또는 상품 준비가 시작됩니다.
-            </p>
+        <div className="relative z-10">
+          <Navigation />
+          <div className="h-[68px] md:h-[72px] w-full bg-[#24131E] border-b border-[#C7A97A]/35" />
 
-            {/* 계좌 안내 카드 */}
-            <div className="gungjung-glass p-8 md:p-10 mb-8 text-left border border-white/5 relative overflow-hidden rounded-[24px] bg-gradient-to-br from-white/[0.02] to-[#2D0A1E]/10">
-              <div className="absolute -bottom-16 -right-16 w-48 h-48 bg-[#E6BE8A]/5 blur-3xl rounded-full pointer-events-none" />
-              
-              <h3 className="text-xs tracking-[0.25em] text-[#E6BE8A] font-bold uppercase mb-6 pb-3 border-b border-white/10 flex items-center justify-between">
-                <span>BANK ACCOUNT INFO</span>
-                <span className="text-[10px] text-white/40 normal-case">클릭 시 계좌번호 복사</span>
-              </h3>
+          <div className="w-full max-w-[840px] mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 lg:py-20">
+            {/* 상단 헤더 */}
+            <header className="text-center mb-8 sm:mb-10">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#FCFBF8] border-2 border-[#C7A97A] shadow-[0_4px_16px_rgba(43,33,30,0.06)] flex items-center justify-center mx-auto mb-6">
+                <Landmark className="w-8 h-8 sm:w-9 sm:h-9 text-[#6E2334]" />
+              </div>
 
-              <div className="space-y-6">
-                <div>
-                  <label className="text-[10px] uppercase tracking-widest text-white/30 block mb-1">은행명</label>
-                  <p className="text-xl font-bold text-white">{BANK_TRANSFER_INFO.bankName}</p>
+              <p className="text-[12px] font-bold tracking-[0.25em] uppercase text-[#C7A97A] mb-2">
+                BANK TRANSFER GUIDE
+              </p>
+
+              <h1 className="text-[30px] sm:text-[36px] font-elegant font-bold text-[#2B211E] leading-tight mb-3">
+                무통장입금 <span className="text-[#6E2334]">안내</span>
+              </h1>
+
+              <p className="text-[18px] sm:text-[20px] font-bold text-[#2B211E] mb-2">
+                주문이 접수되었습니다.
+              </p>
+              <p className="text-[15px] sm:text-[16px] text-[#6F6259] leading-relaxed break-keep max-w-xl mx-auto">
+                아래 계좌로 입금해 주시면 입금 확인 후 상품 준비 또는 리포트 제작이 진행됩니다.
+              </p>
+            </header>
+
+            <div className="space-y-6 sm:space-y-8">
+              {/* 입금 계좌 카드 */}
+              <section className="bg-[#FCFBF8] border-2 border-[#C7A97A]/85 rounded-2xl p-6 sm:p-8 lg:p-10 shadow-[0_4px_20px_rgba(43,33,30,0.05)]">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-4 mb-6 border-b border-[#DED5C5]">
+                  <h2 className="text-[20px] sm:text-[22px] font-bold text-[#2B211E]">
+                    입금 계좌 정보
+                  </h2>
+                  {order?.merchant_uid && (
+                    <span className="text-[13px] font-mono text-[#6F6259] bg-[#F7F3EB] border border-[#DED5C5] px-3 py-1 rounded-lg">
+                      주문번호 {order.merchant_uid}
+                    </span>
+                  )}
                 </div>
-                
-                <div>
-                  <label className="text-[10px] uppercase tracking-widest text-white/30 block mb-1">계좌번호</label>
-                  <div 
-                    onClick={handleCopy}
-                    className="flex items-center justify-between bg-white/5 border border-white/10 rounded-xl px-5 py-4 cursor-pointer hover:bg-white/[0.08] active:scale-[0.99] transition-all group"
-                  >
-                    <span className="text-lg md:text-xl font-mono font-bold text-[#E6BE8A] tracking-wider">
-                      {BANK_TRANSFER_INFO.accountNumber}
-                    </span>
-                    <span className="flex items-center gap-1.5 text-xs text-white/40 group-hover:text-[var(--accent-gold)] transition-colors">
-                      {copied ? (
-                        <>
-                          <CheckCircle className="w-4 h-4 text-green-400" />
-                          <span className="text-green-400 font-bold">복사 완료</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-4 h-4" />
-                          <span>복사</span>
-                        </>
-                      )}
-                    </span>
+
+                <div className="space-y-6">
+                  {/* 은행명 & 예금주 */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+                    <div className="p-4 sm:p-5 rounded-xl bg-[#F7F3EB]/70 border border-[#DED5C5]">
+                      <p className="text-[13px] font-semibold text-[#6F6259] mb-1">은행명</p>
+                      <p className="text-[20px] sm:text-[22px] font-bold text-[#2B211E]">
+                        {bankInfo.bankName}
+                      </p>
+                    </div>
+                    <div className="p-4 sm:p-5 rounded-xl bg-[#F7F3EB]/70 border border-[#DED5C5]">
+                      <p className="text-[13px] font-semibold text-[#6F6259] mb-1">예금주</p>
+                      <p className="text-[20px] sm:text-[22px] font-bold text-[#2B211E]">
+                        {bankInfo.accountHolder}
+                      </p>
+                    </div>
                   </div>
-                </div>
 
-                <div className="flex justify-between items-center pt-2">
+                  {/* 계좌번호 + 복사 버튼 */}
                   <div>
-                    <label className="text-[10px] uppercase tracking-widest text-white/30 block mb-0.5">예금주</label>
-                    <p className="text-base font-bold text-white">{BANK_TRANSFER_INFO.accountHolder}</p>
+                    <p className="text-[14px] font-semibold text-[#6F6259] mb-2">계좌번호</p>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FFFFFF] border-2 border-[#DED5C5] rounded-xl px-5 py-4">
+                      <span className="text-[22px] sm:text-[26px] font-mono font-bold text-[#2B211E] tracking-wide break-all">
+                        {bankInfo.accountNumber}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleCopy}
+                        className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl text-[14px] font-bold transition-all shrink-0 cursor-pointer ${
+                          copied
+                            ? 'bg-[#2E6F40] text-[#FFFFFF] border border-[#2E6F40]'
+                            : 'bg-[#6E2334] text-[#FAF8F3] border border-[#C7A97A] hover:bg-[#5A1B29] active:scale-[0.98]'
+                        }`}
+                      >
+                        {copied ? (
+                          <>
+                            <CheckCircle className="w-4 h-4" />
+                            <span>복사 완료</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-4 h-4" />
+                            <span>계좌번호 복사</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <label className="text-[10px] uppercase tracking-widest text-white/30 block mb-0.5">입금 금액</label>
-                    <p className="text-2xl font-serif font-bold text-[#E6BE8A]">₩{(order?.amount || amount).toLocaleString()}</p>
+
+                  {/* 최종 입금 금액 */}
+                  <div className="pt-5 border-t border-[#DED5C5] flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+                    <div>
+                      <p className="text-[15px] font-bold text-[#2B211E]">최종 입금 금액</p>
+                      {(order?.product_name || searchParams.get('product_name')) && (
+                        <p className="text-[14px] text-[#6F6259] mt-0.5">
+                          주문 상품: {order?.product_name || searchParams.get('product_name')}
+                        </p>
+                      )}
+                    </div>
+                    <p className="text-[28px] sm:text-[34px] font-bold text-[#6E2334] tracking-tight">
+                      {(order?.amount || amount).toLocaleString()}원
+                    </p>
                   </div>
                 </div>
+              </section>
+
+              {/* 하단 입금 유의사항 및 안내 카드 */}
+              <section className="bg-[#FCFBF8] border border-[#DED5C5] rounded-2xl p-6 sm:p-8 shadow-[0_2px_12px_rgba(43,33,30,0.04)]">
+                <h2 className="text-[19px] sm:text-[20px] font-bold text-[#6E2334] flex items-center gap-2.5 pb-4 mb-5 border-b border-[#DED5C5]">
+                  <ShieldCheck className="w-5 h-5 text-[#6E2334] shrink-0" />
+                  <span>입금 유의사항 및 안내</span>
+                </h2>
+
+                <ul className="space-y-3.5 text-[15px] sm:text-[16px] text-[#2B211E] leading-[1.65] break-keep">
+                  <li className="flex items-start gap-3">
+                    <span className="mt-2.5 w-1.5 h-1.5 rounded-full bg-[#C7A97A] shrink-0" />
+                    <span>
+                      입금자명은 주문자명(<strong className="font-bold text-[#6E2334]">{order?.customer_name || name || '주문자'}</strong>)과 동일하게 입금해 주세요.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="mt-2.5 w-1.5 h-1.5 rounded-full bg-[#C7A97A] shrink-0" />
+                    <span>
+                      입금 확인은 <strong className="font-semibold text-[#2B211E]">영업일 기준 24시간 이내</strong>에 순차적으로 처리됩니다.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="mt-2.5 w-1.5 h-1.5 rounded-full bg-[#C7A97A] shrink-0" />
+                    <span>
+                      입금 확인이 완료된 후 상품 준비 또는 1:1 맞춤 리포트 제작이 시작됩니다.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-3 p-3.5 rounded-xl bg-[#F7F3EB] border border-[#C7A97A]/60 text-[14px] sm:text-[15px] text-[#6E2334] font-medium">
+                    <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[#6E2334] shrink-0" />
+                    <span>
+                      입금 전에는 리포트 제작, 상품 출고 및 PDF 다운로드가 진행되지 않습니다.
+                    </span>
+                  </li>
+                </ul>
+              </section>
+
+              {/* 하단 이동 버튼 */}
+              <div className="flex flex-col sm:flex-row gap-3.5 justify-center pt-2">
+                <Link
+                  href="/"
+                  className="inline-flex items-center justify-center gap-2 min-h-[54px] px-9 py-3.5 rounded-xl font-bold text-[16px] bg-[#6E2334] text-[#FAF8F3] border border-[#C7A97A] hover:bg-[#5A1B29] active:scale-[0.99] transition-all shadow-[0_6px_18px_rgba(110,35,52,0.2)]"
+                >
+                  <Home className="w-4 h-4" />
+                  <span>홈으로 이동</span>
+                </Link>
+                <Link
+                  href="/mypage"
+                  className="inline-flex items-center justify-center gap-2 min-h-[54px] px-9 py-3.5 rounded-xl font-bold text-[16px] bg-[#FCFBF8] text-[#2B211E] border border-[#DED5C5] hover:border-[#6E2334] hover:text-[#6E2334] transition-all"
+                >
+                  <span>마이페이지 주문조회</span>
+                </Link>
               </div>
             </div>
+          </div>
 
-            {/* 안내문구 리스트 */}
-            <div className="gungjung-glass p-8 mb-12 text-left border border-white/5 rounded-[24px]">
-              <h4 className="text-[#E6BE8A] font-bold text-base flex items-center gap-2 mb-4">
-                <ShieldCheck className="w-5 h-5 text-[#E6BE8A]" /> 입금 유의사항 및 안내
-              </h4>
-              <ul className="text-xs md:text-sm text-[#EDE6DA]/70 leading-relaxed font-light space-y-3 break-keep list-disc pl-5">
-                <li>입금자명은 주문자명(<strong className="text-white font-bold">{order?.customer_name || name}</strong>)과 동일하게 입금해주세요.</li>
-                <li className="text-white font-medium pl-1 border-l-2 border-[#E6BE8A] py-0.5 list-none">
-                  입금 확인 후 리포트 제작이 시작됩니다.
-                </li>
-                <li>입금 확인은 영업일 기준 24시간 이내 처리됩니다.</li>
-                <li className="text-red-400/80">입금 전에는 리포트 제작 및 PDF 다운로드가 진행되지 않습니다.</li>
-              </ul>
-            </div>
-
-            {/* 하단 이동 버튼 */}
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link 
-                href="/" 
-                className="inline-flex items-center justify-center gap-2 px-10 py-4.5 rounded-xl font-bold tracking-widest text-sm hover:scale-[1.03] transition-all duration-300"
-                style={{
-                  background: 'linear-gradient(135deg, #E6BE8A 0%, #BA8D7E 100%)',
-                  color: '#2D0A1E'
-                }}
-              >
-                <Home className="w-4 h-4" /> 홈으로 이동
-              </Link>
-              <Link 
-                href="/mypage" 
-                className="inline-flex items-center justify-center gap-2 px-10 py-4.5 rounded-xl border border-white/10 text-white/60 hover:text-white hover:bg-white/5 transition-all duration-300 text-sm"
-              >
-                마이페이지 주문조회
-              </Link>
-            </div>
-          </Reveal>
+          <Footer />
         </div>
-      </div>
+      </main>
     )
   }
 
   return (
-    <div className="container-premium py-28 md:py-36">
+    <main className="relative min-h-screen bg-[#0a0514]">
+      <GlobalBackground src="/image/main4.png">
+        <Navigation />
+        <div className="container-premium py-28 md:py-36">
       <div className="max-w-2xl mx-auto text-center">
         <Reveal>
           
@@ -535,24 +662,23 @@ function SuccessContent() {
           </div>
         </Reveal>
       </div>
-    </div>
+        </div>
+        <Footer />
+      </GlobalBackground>
+    </main>
   )
 }
 
 export default function OrderSuccessPage() {
   return (
-    <main className="relative min-h-screen bg-[#0a0514]">
-      <GlobalBackground src="/image/main4.png">
-        <Navigation />
-        <Suspense fallback={
-          <div className="min-h-screen flex items-center justify-center">
-            <p className="text-[var(--accent-gold)] animate-pulse font-serif">로딩 중...</p>
-          </div>
-        }>
-          <SuccessContent />
-        </Suspense>
-        <Footer />
-      </GlobalBackground>
-    </main>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#F7F3EB] flex items-center justify-center">
+          <p className="text-[#6E2334] animate-pulse text-[17px] font-medium">로딩 중...</p>
+        </div>
+      }
+    >
+      <SuccessContent />
+    </Suspense>
   )
 }

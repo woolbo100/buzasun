@@ -6,6 +6,7 @@ interface MobileStickyBuyBarProps {
   price?: string | number
   onPurchase: (e: React.MouseEvent) => void
   buttonText?: string
+  disabled?: boolean
 }
 
 /**
@@ -17,6 +18,7 @@ export default function MobileStickyBuyBar({
   price = '19,000원',
   onPurchase,
   buttonText = '구매하기 →',
+  disabled = false,
 }: MobileStickyBuyBarProps) {
   const displayPrice = typeof price === 'number' ? `${price.toLocaleString()}원` : price
 
@@ -47,10 +49,15 @@ export default function MobileStickyBuyBar({
           {/* 오른쪽: 구매 버튼 */}
           <button
             type="button"
-            onClick={onPurchase}
-            className="h-[46px] min-h-[44px] px-6 rounded-xl font-bold text-sm bg-[#C49A58] text-[#291B16] hover:bg-[#B38A49] active:scale-[0.98] transition-all flex items-center justify-center gap-1.5 shadow-md cursor-pointer shrink-0"
+            disabled={disabled}
+            onClick={disabled ? undefined : onPurchase}
+            className={`h-[46px] min-h-[44px] px-6 rounded-xl font-bold text-sm transition-all flex items-center justify-center gap-1.5 shadow-md shrink-0 ${
+              disabled
+                ? 'bg-white/10 text-white/40 cursor-not-allowed'
+                : 'bg-[#C49A58] text-[#291B16] hover:bg-[#B38A49] active:scale-[0.98] cursor-pointer'
+            }`}
           >
-            <span>{buttonText}</span>
+            <span>{disabled ? '판매 중지된 상품' : buttonText}</span>
           </button>
         </div>
       </div>

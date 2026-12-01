@@ -8,6 +8,8 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { addToCart } from '@/hooks/useCart'
+import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
+import InactiveProductBanner from '@/components/InactiveProductBanner'
 import { ChevronRight } from 'lucide-react'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import RecommendedForCards from '@/components/RecommendedForCards'
@@ -70,16 +72,25 @@ const ABUNDANCE_STORY_IMAGE_2 = {
 export default function AbundanceReportPage() {
   const router = useRouter()
   useScrollAnimation()
+  const { isActive } = useProductActiveStatus('abundance-report')
 
   // 1. 바로 신청하기 로직 (풍요 리포트 결제 페이지 이동)
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
     router.push('/checkout?productId=abundance-report')
   }
 
   // 2. 장바구니 담기 로직
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
     addToCart({
       id: 'abundance-report',
       slug: 'abundance-report',
@@ -140,6 +151,7 @@ export default function AbundanceReportPage() {
         }
       >
         <Navigation />
+        {!isActive && <InactiveProductBanner />}
 
         <div className="relative z-10 pt-36 md:pt-40 pb-20">
           <div className="container-premium">
@@ -1036,6 +1048,7 @@ export default function AbundanceReportPage() {
         <MobileStickyBuyBar
           price={39000}
           onPurchase={handlePurchase}
+          disabled={!isActive}
           buttonText="리포트 신청하기 →"
         />
       </GlobalBackground>

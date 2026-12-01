@@ -12,19 +12,30 @@ import { useRouter } from 'next/navigation'
 import { Check, ArrowRight, ShieldCheck, HelpCircle } from 'lucide-react'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import { addToCart } from '@/hooks/useCart'
+import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
+import InactiveProductBanner from '@/components/InactiveProductBanner'
 import RecommendedForCards from '@/components/RecommendedForCards'
 
 export default function PinkLadyDetailPage() {
   useScrollAnimation()
   const router = useRouter()
+  const { isActive } = useProductActiveStatus('pink-lady')
 
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
     router.push('/checkout?productId=pink-lady')
   }
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
     addToCart({
       id: 'pink-lady',
       slug: 'pink-lady',
@@ -89,6 +100,7 @@ export default function PinkLadyDetailPage() {
     <main className="detail-page relative min-h-screen bg-[#0a0514] text-white selection:bg-[#E6BE8A] selection:text-black font-sans">
       <GlobalBackground src="/image/shop-hero.png" brightCenter={false}>
         <Navigation />
+        {!isActive && <InactiveProductBanner />}
 
         <div className="relative z-10 pt-36 md:pt-44 pb-20 overflow-hidden">
           

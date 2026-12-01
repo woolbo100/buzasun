@@ -104,8 +104,9 @@ export default function ShopPage() {
               name: currentName,
               slug: currentSlug,
               description: currentDescription,
-              main_image: isLoveReport ? '/image/love-code-bg.png' : 
-                          isAbundanceReport ? (p.main_image || '/image/abundance/a3.webp') :
+              main_image: p.main_image || (
+                          isLoveReport ? '/image/love-code-bg.png' : 
+                          isAbundanceReport ? '/image/abundance/a3.webp' :
                           isMissHighlander ? '/image/miss/m1.webp' : 
                           isWangbitna ? '/image/wangbitna/w7.webp' :
                           isGoldenForever ? '/image/golden/m7.webp' :
@@ -116,93 +117,12 @@ export default function ShopPage() {
                           isReunionSecret ? '/image/reunion-secret-thumb.png' :
                           isSeoncheonCodeBigi ? '/image/seoncheon-code-bigi/book-main-mockup.webp' :
                           isPremiumBookmark ? '/image/pre/p7.webp' :
-                          (isCompatibility ? '/image/premium_compatibility_v3.png?v=4' : p.main_image)
+                          (isCompatibility ? '/image/premium_compatibility_v3.png?v=4' : '')
+              )
             };
           })
 
-          // 미스하이랜더 플러스가 DB에 없을 경우 수동 추가
-          const hasMissHighlander = mappedData.some(p => p.slug === 'miss-highlander')
-          if (!hasMissHighlander) {
-            mappedData.push({
-              id: 'manual-miss-highlander',
-              name: '미스하이랜더 플러스',
-              slug: 'miss-highlander',
-              category: 'ENERGY CARE',
-              description: '프리미엄 이너뷰티 루틴을 위한 럭셔리 뷰티 케어 셀렉션',
-              price: 69000,
-              main_image: '/image/miss/m1.webp',
-              is_active: true,
-              type: 'physical'
-            })
-          }
-
-          // 왕빛나 크림 수동 추가
-          const hasWangbitna = mappedData.some(p => p.slug === 'wangbitna-cream')
-          if (!hasWangbitna) {
-            mappedData.push({
-              id: 'manual-wangbitna-cream',
-              name: '어디서나 왕빛나 크림',
-              slug: 'wangbitna-cream',
-              category: 'ENERGY CARE',
-              description: '여성의 우아한 자신감과 탄력 있는 피부를 위한 프리미엄 바디 케어 리추얼',
-              price: 59000,
-              main_image: '/image/wangbitna/w7.webp',
-              is_active: true,
-              type: 'physical'
-            })
-          }
-
-          // 골든 포에버 레이디 수동 추가
-          const hasGoldenForever = mappedData.some(p => p.slug === 'golden-forever-lady')
-          if (!hasGoldenForever) {
-            mappedData.push({
-              id: 'manual-golden-forever-lady',
-              name: 'Golden Forever Lady',
-              slug: 'golden-forever-lady',
-              category: 'ENERGY CARE',
-              description: '갱년기 여성 건강의 균형을 위한 프리미엄 여성 건강기능식품',
-              price: 89000,
-              main_image: '/image/golden/m7.webp',
-              is_active: true,
-              type: 'physical'
-            })
-          }
-
-          // 두봄 수동 추가 (DB에 없을 경우)
-          const hasDubom = mappedData.some(p => p.slug === 'dubom')
-          if (!hasDubom) {
-            mappedData.push({
-              id: 'manual-dubom',
-              name: '두봄',
-              slug: 'dubom',
-              category: 'ENERGY CARE',
-              description: '여성의 두 번째 봄을 위한 프리미엄 데일리 밸런스 케어 건강기능식품',
-              price: 89000,
-              main_image: '/image/dubom/m7.webp',
-              is_active: true,
-              type: 'physical'
-            })
-          }
-
-          // 프리미엄 북마크 수동 추가
-          const hasPremiumBookmark = mappedData.some(p => p.slug === 'premium-bookmark')
-          if (!hasPremiumBookmark) {
-            mappedData.push({
-              id: 'manual-premium-bookmark',
-              name: '플라워 북마크 세트',
-              slug: 'premium-bookmark',
-              category: 'PRIVATE OBJECT',
-              description: '섬세한 금속 디테일과 우아한 태슬 장식이 더해진 프리미엄 플라워 북마크 세트입니다.',
-              price: 9900,
-              main_image: '/image/pre/p7.webp',
-              is_active: true,
-              type: 'physical',
-              featured: true,
-              sort_order: 10
-            })
-          }
-
-          // [Hiding Logic] 전자책 3종 숨김 처리 해제 (노출 복구)
+          // DB에서 is_active = true 로 조회된 상품만 노출 (비활성 상품이 fallback으로 재노출되지 않도록 하드코딩 수동 추가 제거)
           setProducts(mappedData)
         }
       } catch (err) {

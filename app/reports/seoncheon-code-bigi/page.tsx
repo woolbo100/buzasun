@@ -11,6 +11,8 @@ import Image from 'next/image'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import { useRouter } from 'next/navigation'
 import { addToCart } from '@/hooks/useCart'
+import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
+import InactiveProductBanner from '@/components/InactiveProductBanner'
 import {
   Check,
   BookOpen,
@@ -565,15 +567,25 @@ export default function SeoncheonCodeBigiPage() {
     setCaseSlideIndex((prev) => (prev - 1 + transformationSlides.length) % transformationSlides.length)
   }
 
+  const { isActive } = useProductActiveStatus(productData.productId)
+
   // 구매 버튼 클릭 핸들러 (실제 결제 페이지 이동)
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
     router.push(productData.checkoutUrl)
   }
 
   // 장바구니 추가 핸들러 (실제 장바구니 연동)
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
     addToCart({
       id: productData.productId,
       slug: productData.slug,
@@ -676,6 +688,7 @@ export default function SeoncheonCodeBigiPage() {
         }
       >
         <Navigation />
+        {!isActive && <InactiveProductBanner />}
 
         <div className="relative z-10 pt-44 pb-20">
           <div className="container-premium w-full max-w-[1280px] mx-auto px-4 sm:px-6">
@@ -4178,6 +4191,7 @@ export default function SeoncheonCodeBigiPage() {
         <MobileStickyBuyBar
           price={productData.price}
           onPurchase={handlePurchase}
+          disabled={!isActive}
           buttonText="선천코드 비기 구매하기 →"
         />
 

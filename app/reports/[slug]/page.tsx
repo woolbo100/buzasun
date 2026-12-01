@@ -12,6 +12,7 @@ import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { ChevronDown, AlertCircle } from 'lucide-react'
 import { addToCart } from '@/hooks/useCart'
+import InactiveProductBanner from '@/components/InactiveProductBanner'
 
 export default function DynamicReportPage() {
   const params = useParams()
@@ -21,11 +22,16 @@ export default function DynamicReportPage() {
   const [loading, setLoading] = useState(true)
   const [selectedOption, setSelectedOption] = useState<string>("")
   const [showError, setShowError] = useState(false)
+  const isActive = product ? product.is_active !== false : true
 
   useScrollAnimation()
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert("현재 판매하지 않는 상품입니다.")
+      return
+    }
     if (displayData.options && displayData.options.length > 0 && !selectedOption) {
       setShowError(true)
       alert("옵션을 선택해주세요.")
@@ -65,9 +71,8 @@ export default function DynamicReportPage() {
         const { data, error } = await supabase
           .from('products')
           .select('*')
-          .eq('slug', slug)
-          .eq('is_active', true)
-          .single()
+          .or(`slug.eq."${slug}",product_id.eq."${slug}"`)
+          .maybeSingle()
 
         if (!error && data) {
           // 데이터의 slug를 신규 ID로 유지 (checkout 매칭용)
@@ -122,6 +127,10 @@ export default function DynamicReportPage() {
 
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert("현재 판매하지 않는 상품입니다.")
+      return
+    }
     if (displayData.options && displayData.options.length > 0 && !selectedOption) {
       setShowError(true)
       alert("옵션을 선택해주세요.")
@@ -141,6 +150,7 @@ export default function DynamicReportPage() {
     <main className="detail-page relative min-h-screen bg-[#0a0514]">
       <GlobalBackground src={(slug === 'love-code' || slug === 'love-code-report') ? "/image/love-code-bg.png" : "/image/main.png"}>
         <Navigation />
+        {!isActive && <InactiveProductBanner />}
 
         <div className="relative z-10 pt-44 pb-20">
           <div className="container-premium">

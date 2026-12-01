@@ -12,6 +12,8 @@ import BaekdohwaFlowerMark from '@/components/BaekdohwaFlowerMark'
 import RecommendedForCards from '@/components/RecommendedForCards'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import { addToCart } from '@/hooks/useCart'
+import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
+import InactiveProductBanner from '@/components/InactiveProductBanner'
 import { supabase } from '@/lib/supabase'
 import { Check, ArrowRight } from 'lucide-react'
 
@@ -47,6 +49,7 @@ export default function DubomProductPage() {
   const ctaImage = '/image/dubom/m6.webp'
 
   // DB 연동 상태
+  const { isActive } = useProductActiveStatus(productId)
   const [dbPrice, setDbPrice] = useState<number | string>('89,000')
   const [dbOptions, setDbOptions] = useState<any[]>([])
   const [selectedOption, setSelectedOption] = useState<string>('')
@@ -58,8 +61,8 @@ export default function DubomProductPage() {
         const { data, error } = await supabase
           .from('products')
           .select('price, options')
-          .eq('productId', productId)
-          .single()
+          .or(`slug.eq."${productId}",product_id.eq."${productId}"`)
+          .maybeSingle()
 
         if (data && !error) {
           if (data.price) setDbPrice(data.price)
@@ -79,6 +82,10 @@ export default function DubomProductPage() {
 
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
     if (dbOptions.length > 0 && !selectedOption) {
       setShowError(true)
       alert('옵션을 선택해주세요.')
@@ -93,6 +100,10 @@ export default function DubomProductPage() {
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
     if (dbOptions.length > 0 && !selectedOption) {
       setShowError(true)
       alert('옵션을 선택해주세요.')
@@ -256,6 +267,7 @@ Golden Age가 아닌,
     >
       <GlobalBackground src="/image/shop-hero.png" brightCenter={false}>
         <Navigation />
+        {!isActive && <InactiveProductBanner />}
 
         <div className="relative z-10 pt-36 md:pt-44 pb-20">
           {/* /reports/love-secret과 완전히 동일한 와이드 1440px container-premium 적용 */}

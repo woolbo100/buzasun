@@ -19,6 +19,7 @@ export default function AdminProductsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isGalleryUploading, setIsGalleryUploading] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
   // 상품 등록 폼 상태 (개선 지침 반영)
   const [formData, setFormData] = useState({
@@ -170,7 +171,8 @@ export default function AdminProductsPage() {
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, field: 'main' | 'gallery') => {
-    const files = e.target.files;
+    const inputEl = e.target;
+    const files = inputEl.files;
     if (!files || files.length === 0) return;
 
     try {
@@ -181,7 +183,10 @@ export default function AdminProductsPage() {
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        const fileExt = file.name.split('.').pop();
+        if (!file.type.startsWith('image/')) {
+          throw new Error(`이미지 파일만 업로드할 수 있습니다. (${file.name})`);
+        }
+        const fileExt = file.name.split('.').pop() || 'png';
         const fileName = `${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt}`;
         const filePath = `products/${fileName}`;
 
@@ -198,16 +203,17 @@ export default function AdminProductsPage() {
         uploadedUrls.push(publicUrl);
       }
 
-      if (field === 'main') {
+      if (field === 'main' && uploadedUrls[0]) {
         setFormData(prev => ({ ...prev, main_image: uploadedUrls[0] }));
-      } else {
+      } else if (field === 'gallery' && uploadedUrls.length > 0) {
         setFormData(prev => ({ ...prev, gallery_images: [...prev.gallery_images, ...uploadedUrls] }));
       }
 
-      alert("이미지가 성공적으로 업로드되었습니다.");
+      alert(field === 'main' ? "대표 이미지가 성공적으로 업로드되었습니다." : "이미지가 성공적으로 업로드되었습니다.");
     } catch (err: any) {
-      alert("업로드 실패: " + err.message);
+      alert("이미지 업로드 실패 (기존 이미지는 그대로 유지됩니다): " + (err?.message || "알 수 없는 오류"));
     } finally {
+      inputEl.value = '';
       setIsUploading(false);
       setIsGalleryUploading(false);
     }
@@ -248,8 +254,30 @@ export default function AdminProductsPage() {
     setIsFormOpen(true);
   };
 
+  const handleToggleActive = async (product: any) => {
+    const nextActive = !product.is_active;
+    const actionLabel = nextActive ? '판매 중(활성)' : '비활성(판매 중지)';
+    if (!confirm(`'${product.name?.trim()}' 상품을 [${actionLabel}] 상태로 변경하시겠습니까?`)) return;
+
+    try {
+      setTogglingId(product.id);
+      const { error } = await supabase
+        .from('products')
+        .update({ is_active: nextActive })
+        .eq('id', product.id);
+
+      if (error) throw error;
+      setProducts(prev => prev.map(p => p.id === product.id ? { ...p, is_active: nextActive } : p));
+      alert(`'${product.name?.trim()}' 상품이 [${actionLabel}] 상태로 변경되었습니다.`);
+    } catch (err: any) {
+      alert("상태 변경 실패: " + (err?.message || "권한 또는 네트워크 상태를 확인해주세요."));
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
   const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`'${name}' 상품을 정말 삭제하시겠습니까?`)) return;
+    if (!confirm(`'${name}' 상품을 영구 삭제하시겠습니까?\n(판매만 중단하려면 삭제 대신 [비활성] 버튼을 사용해 주세요.)`)) return;
 
     try {
       const { error } = await supabase.from('products').delete().eq('id', id);
@@ -355,23 +383,50 @@ export default function AdminProductsPage() {
                       <p className="text-base font-bold text-white">₩{product.price?.toLocaleString()}</p>
                     </td>
                     <td className="px-6 py-6">
-                      <div className="flex items-center gap-4">
-                        <div className="flex flex-col items-center gap-1">
-                          <span className="text-[8px] text-white/30">활성</span>
-                          {product.is_active ? <Eye className="w-4 h-4 text-green-400" /> : <EyeOff className="w-4 h-4 text-red-400" />}
-                        </div>
-                        <div className="flex flex-col items-center gap-1">
-                          <span className="text-[8px] text-white/30">재고</span>
-                          {product.in_stock ? <CheckCircle2 className="w-4 h-4 text-accent-gold" /> : <XCircle className="w-4 h-4 text-white/10" />}
-                        </div>
+                      <div className="flex items-center gap-3 flex-wrap">
+                        {product.is_active ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-green-500/15 text-green-400 border border-green-500/30">
+                            <Eye className="w-3.5 h-3.5" /> 판매 중
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                            <EyeOff className="w-3.5 h-3.5" /> 비활성
+                          </span>
+                        )}
+                        <span className={`text-[10px] px-2 py-0.5 rounded border ${product.in_stock ? 'border-accent-gold/30 text-accent-gold/80 bg-accent-gold/5' : 'border-white/10 text-white/30 bg-white/5'}`}>
+                          {product.in_stock ? '재고 있음' : '품절'}
+                        </span>
                       </div>
                     </td>
                     <td className="px-6 py-6 text-right">
-                      <div className="flex justify-end gap-2">
-                        <button onClick={() => openEditForm(product)} className="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-accent-gold/50 text-white/40 hover:text-accent-gold transition-all">
+                      <div className="flex justify-end items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleActive(product)}
+                          disabled={togglingId === product.id}
+                          title={product.is_active ? '고객 사이트에서 숨기기 (비활성화)' : '고객 사이트에 다시 노출하기 (활성화)'}
+                          className={`px-3 py-2 rounded-lg border text-[11px] font-bold transition-all disabled:opacity-50 whitespace-nowrap ${
+                            product.is_active
+                              ? 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/20'
+                              : 'bg-green-500/10 border-green-500/30 text-green-400 hover:bg-green-500/20'
+                          }`}
+                        >
+                          {togglingId === product.id ? '변경 중...' : (product.is_active ? '비활성화' : '다시 판매')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(product)}
+                          title="상품 수정"
+                          className="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-accent-gold/50 text-white/60 hover:text-accent-gold transition-all"
+                        >
                           <Pencil className="w-4 h-4" />
                         </button>
-                        <button onClick={() => handleDelete(product.id, product.name)} className="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-red-500/50 text-white/40 hover:text-red-500 transition-all">
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(product.id, product.name)}
+                          title="상품 영구 삭제"
+                          className="p-2 rounded-lg bg-white/5 border border-white/10 hover:border-red-500/50 text-white/40 hover:text-red-400 transition-all"
+                        >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
@@ -545,22 +600,48 @@ export default function AdminProductsPage() {
                     {/* Main Image */}
                     <div className="space-y-4">
                       <label className="text-[11px] text-white/40 uppercase font-bold tracking-tighter block">대표 이미지 (Main Image)</label>
-                      <div className="relative aspect-[3/4] max-w-[240px] rounded-2xl overflow-hidden border-2 border-dashed border-white/10 bg-white/5 flex items-center justify-center group/main">
+                      <label
+                        htmlFor="main-upload"
+                        className="relative aspect-[3/4] max-w-[240px] rounded-2xl overflow-hidden border-2 border-dashed border-white/20 hover:border-accent-gold/60 bg-white/5 hover:bg-white/10 flex items-center justify-center group/main cursor-pointer transition-all"
+                      >
                         {formData.main_image ? (
                           <>
                             <Image src={formData.main_image} alt="Main" fill className="object-cover" />
-                            <div className="absolute inset-0 bg-black/60 opacity-0 group-hover/main:opacity-100 transition-opacity flex items-center justify-center p-4">
-                              <label htmlFor="main-upload" className="cursor-pointer bg-white/20 px-4 py-2 rounded-lg text-xs font-bold backdrop-blur-md">이미지 변경</label>
+                            <div className="absolute inset-0 bg-black/50 opacity-0 group-hover/main:opacity-100 transition-opacity flex items-center justify-center p-4">
+                              <span className="bg-white/20 px-4 py-2 rounded-lg text-xs font-bold backdrop-blur-md text-white">
+                                대표 이미지 변경
+                              </span>
                             </div>
                           </>
                         ) : (
-                          <div className="text-center p-4">
-                            <Upload className="w-8 h-8 text-white/20 mx-auto mb-2" />
-                            <p className="text-[10px] text-white/30">대표 이미지를 업로드하세요</p>
+                          <div className="text-center p-5 space-y-2">
+                            <Upload className="w-8 h-8 text-accent-gold/70 mx-auto" />
+                            <p className="text-xs font-semibold text-white/70">클릭하여 대표 이미지 선택</p>
+                            <p className="text-[10px] text-white/35">JPG, PNG, WEBP 지원</p>
                           </div>
                         )}
-                        {isUploading && <div className="absolute inset-0 bg-black/60 flex items-center justify-center"><Loader2 className="w-6 h-6 text-accent-gold animate-spin" /></div>}
-                        <input type="file" id="main-upload" className="hidden" accept="image/*" onChange={e => handleFileUpload(e, 'main')} />
+                        {isUploading && (
+                          <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center gap-2">
+                            <Loader2 className="w-6 h-6 text-accent-gold animate-spin" />
+                            <span className="text-[11px] text-accent-gold font-semibold">업로드 중...</span>
+                          </div>
+                        )}
+                      </label>
+                      <input
+                        type="file"
+                        id="main-upload"
+                        className="hidden"
+                        accept="image/*"
+                        disabled={isUploading}
+                        onChange={e => handleFileUpload(e, 'main')}
+                      />
+                      <div className="flex items-center gap-3 max-w-[240px]">
+                        <label
+                          htmlFor="main-upload"
+                          className="flex-1 text-center cursor-pointer px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white transition-all"
+                        >
+                          {isUploading ? '업로드 중...' : (formData.main_image ? '이미지 변경' : '이미지 업로드')}
+                        </label>
                       </div>
                     </div>
 

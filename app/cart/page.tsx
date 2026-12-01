@@ -9,17 +9,55 @@ import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
 import Reveal from '@/components/Reveal'
 import { useCart, CartItem } from '@/hooks/useCart'
-import { Plus, Minus, Trash2, ShoppingBag, ArrowRight } from 'lucide-react'
+import { supabase } from '@/lib/supabase'
+import { Plus, Minus, Trash2, ShoppingBag, ArrowRight, AlertCircle } from 'lucide-react'
 
 export default function CartPage() {
   const router = useRouter()
   const { cartItems, removeFromCart, updateCartQuantity, totalPrice } = useCart()
   const [mounted, setMounted] = useState(false)
+  const [inactiveSlugs, setInactiveSlugs] = useState<string[]>([])
 
   // SSR 환경에서 클라이언트가 마운트될 때까지 대기하여 hydration 오류를 방지합니다
   useEffect(() => {
     setMounted(true)
   }, [])
+
+  // 장바구니에 담긴 상품들의 판매 활성화 여부(is_active) 실시간 확인
+  useEffect(() => {
+    if (!mounted || cartItems.length === 0) {
+      setInactiveSlugs([])
+      return
+    }
+    let cancelled = false
+    async function checkCartActiveStatus() {
+      try {
+        const slugs = Array.from(new Set(cartItems.map(item => item.slug).filter(Boolean)))
+        if (slugs.length === 0) return
+        const { data, error } = await supabase
+          .from('products')
+          .select('slug, product_id, is_active')
+          .eq('is_active', false)
+
+        if (!cancelled && !error && data) {
+          const inactiveSet = new Set<string>()
+          for (const row of data) {
+            if (row.slug) inactiveSet.add(row.slug)
+            if (row.product_id) inactiveSet.add(row.product_id)
+          }
+          setInactiveSlugs(slugs.filter(s => inactiveSet.has(s)))
+        }
+      } catch (err) {
+        console.error('Failed to check cart items active status:', err)
+      }
+    }
+    checkCartActiveStatus()
+    return () => {
+      cancelled = true
+    }
+  }, [mounted, cartItems])
+
+  const hasInactiveItems = inactiveSlugs.length > 0
 
   if (!mounted) {
     return (
@@ -103,7 +141,14 @@ export default function CartPage() {
                           <span className="text-[9px] tracking-widest text-[var(--accent-gold)] opacity-60 uppercase font-bold mb-0.5 block">
                             {item.category || (item.type === 'physical' ? 'PHYSICAL CARE' : 'DIGITAL CONTENT')}
                           </span>
-                          <h3 className="text-base md:text-lg font-bold text-white truncate mb-1">{item.name}</h3>
+                          <div className="flex items-center gap-2 flex-wrap mb-1">
+                            <h3 className="text-base md:text-lg font-bold text-white truncate">{item.name}</h3>
+                            {inactiveSlugs.includes(item.slug) && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-red-500/20 border border-red-500/40 text-red-300">
+                                <AlertCircle className="w-3 h-3" /> 현재 판매 중지
+                              </span>
+                            )}
+                          </div>
                           
                           {/* 옵션 표시 */}
                           {item.option && (
@@ -185,12 +230,29 @@ export default function CartPage() {
                       </div>
 
                       <div className="space-y-3">
+                        {hasInactiveItems && (
+                          <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-200 leading-relaxed flex items-start gap-2">
+                            <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                            <span>현재 판매하지 않는 상품이 포함되어 있습니다. 해당 상품을 삭제하신 후 주문해 주세요.</span>
+                          </div>
+                        )}
                         <button
-                          onClick={() => router.push('/checkout')}
-                          className="w-full py-4 bg-gradient-to-r from-[#E6BE8A] to-[#BA8D7E] text-[#2D0A1E] font-bold rounded-xl tracking-widest hover:scale-[1.02] active:scale-95 transition-all shadow-[0_10px_20px_rgba(212,178,167,0.15)] flex items-center justify-center gap-2"
+                          disabled={hasInactiveItems}
+                          onClick={() => {
+                            if (hasInactiveItems) {
+                              alert('판매 중지된 상품을 장바구니에서 삭제한 후 주문해 주세요.')
+                              return
+                            }
+                            router.push('/checkout')
+                          }}
+                          className={`w-full py-4 font-bold rounded-xl tracking-widest transition-all flex items-center justify-center gap-2 ${
+                            hasInactiveItems
+                              ? 'bg-white/10 text-white/30 cursor-not-allowed'
+                              : 'bg-gradient-to-r from-[#E6BE8A] to-[#BA8D7E] text-[#2D0A1E] hover:scale-[1.02] active:scale-95 shadow-[0_10px_20px_rgba(212,178,167,0.15)]'
+                          }`}
                         >
-                          주문하기
-                          <ArrowRight className="w-4 h-4" />
+                          {hasInactiveItems ? '판매 중지 상품 포함 (주문 불가)' : '주문하기'}
+                          {!hasInactiveItems && <ArrowRight className="w-4 h-4" />}
                         </button>
                         <button
                           onClick={() => router.push('/shop')}

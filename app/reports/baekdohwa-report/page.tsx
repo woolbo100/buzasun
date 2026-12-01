@@ -12,6 +12,8 @@ import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import ReportCommonInfo from '@/components/ReportCommonInfo'
 import { useRouter } from 'next/navigation'
 import { addToCart } from '@/hooks/useCart'
+import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
+import InactiveProductBanner from '@/components/InactiveProductBanner'
 import RecommendedForCards from '@/components/RecommendedForCards'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
 
@@ -81,16 +83,25 @@ const AWAKENING_STORY_IMAGE_CONFIG = {
 export default function BaekdohwaReportPage() {
   useScrollAnimation()
   const router = useRouter()
+  const { isActive } = useProductActiveStatus('baekdohwa-report')
 
   // 1. 기존 바로 결제 로직 보존
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
     router.push('/checkout?productId=baekdohwa-report')
   }
 
   // 2. 기존 장바구니 담기 로직 보존
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!isActive) {
+      alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
     addToCart({
       id: 'baekdohwa-report',
       slug: 'baekdohwa-report',
@@ -172,6 +183,7 @@ export default function BaekdohwaReportPage() {
         }
       >
         <Navigation />
+        {!isActive && <InactiveProductBanner />}
 
         <div className="relative z-10 pt-36 md:pt-40 pb-20">
           <div className="container-premium">
@@ -964,6 +976,7 @@ export default function BaekdohwaReportPage() {
         <MobileStickyBuyBar
           price={39000}
           onPurchase={handlePurchase}
+          disabled={!isActive}
           buttonText="리포트 신청하기 →"
         />
       </GlobalBackground>

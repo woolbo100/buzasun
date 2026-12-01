@@ -39,55 +39,26 @@ export default function FeaturedProducts() {
           .order('sort_order', { ascending: true })
           .limit(3)
 
-        if (!error && data && data.length > 0) {
+        if (!error && data) {
           const mappedData = data.map(p => {
             const slug = p.slug?.trim().toLowerCase();
             let main_image = p.main_image;
             
-            // 비밀상점(Shop)과 동일한 이미지 매핑 적용
-            if (slug === 'miss-highlander') main_image = '/image/miss/m1.webp';
-            else if (slug === 'wangbitna-cream') main_image = '/image/wangbitna/w7.webp';
-            else if (slug === 'golden-forever-lady') main_image = '/image/golden/m7.webp';
-            else if (slug === 'premium-bookmark') main_image = '/image/pre/p7.webp';
-            else if (slug === 'dubom') main_image = '/image/dubom/m7.webp';
+            // 관리자가 등록한 대표 이미지가 있으면 우선 사용, 없을 때만 기본 이미지 사용
+            if (!main_image) {
+              if (slug === 'miss-highlander') main_image = '/image/miss/m1.webp';
+              else if (slug === 'wangbitna-cream') main_image = '/image/wangbitna/w7.webp';
+              else if (slug === 'golden-forever-lady') main_image = '/image/golden/m7.webp';
+              else if (slug === 'premium-bookmark') main_image = '/image/pre/p7.webp';
+              else if (slug === 'dubom') main_image = '/image/dubom/m7.webp';
+            }
             
             return { ...p, main_image };
           });
           setProducts(mappedData as any)
         } else {
-          // 데이터가 없을 경우 기본값(Fallback) 사용
-          setProducts([
-            {
-              id: 'f1',
-              name: '미스하이랜더 플러스',
-              slug: 'miss-highlander',
-              category: 'ENERGY CARE',
-              description: '자신감을 위한 프리미엄 여성 이너뷰티 아이템',
-              price: 69000,
-              main_image: '/image/miss/m1.webp',
-              type: 'physical'
-            },
-            {
-              id: 'f2',
-              name: '어디서나 왕빛나 크림',
-              slug: 'wangbitna-cream',
-              category: 'ENERGY CARE',
-              description: '여성의 빛나는 품격을 위한 바디 케어 아이템',
-              price: 59000,
-              main_image: '/image/wangbitna/w7.webp',
-              type: 'physical'
-            },
-            {
-              id: 'f3',
-              name: '프리미엄 플라워 북마크 세트',
-              slug: 'premium-bookmark',
-              category: 'PRIVATE OBJECT',
-              description: '소중한 사람에게 선물하기 좋은 프리미엄 감성 오브제',
-              price: 9900,
-              main_image: '/image/pre/p7.webp',
-              type: 'physical'
-            }
-          ])
+          // DB 조회 실패 또는 활성 상품 0건 시 비활성 상품이 fallback으로 노출되지 않도록 빈 목록 유지
+          setProducts([])
         }
       } catch (err) {
         console.error("Failed to fetch featured products:", err)
@@ -98,6 +69,10 @@ export default function FeaturedProducts() {
 
     fetchFeaturedProducts()
   }, [])
+
+  if (!loading && products.length === 0) {
+    return null
+  }
 
   return (
     <section id="featured-selection" className="relative w-full overflow-hidden py-20 md:py-32 scroll-mt-28">
