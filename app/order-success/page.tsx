@@ -98,6 +98,11 @@ function SuccessContent() {
 
   useEffect(() => {
     async function saveOrder() {
+      const PAYMENT_MAINTENANCE_MODE = true;
+      if (PAYMENT_MAINTENANCE_MODE) {
+        setLoading(false)
+        return
+      }
       const isCart = searchParams.get('is_cart') === 'true'
       const isManual = searchParams.get('payment_method') === 'bank_transfer_manual'
       const paymentId = searchParams.get('payment_id') || (isManual ? `manual_${Date.now()}` : `manual_err_${Date.now()}`)

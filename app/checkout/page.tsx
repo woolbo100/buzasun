@@ -356,8 +356,15 @@ function CheckoutContent() {
     return `BDH-${dateStr}-${randomStr}`;
   };
 
-  // 결제수단 선택 모달 열기 전 기존 필수 입력 및 동의 검증
+// 긴급 보안 점검 기간 동안 신규 결제 실행을 일시 중단하는 안전 플래그
+const PAYMENT_MAINTENANCE_MODE = true;
+
+// 결제수단 선택 모달 열기 전 기존 필수 입력 및 동의 검증
   const handleOpenPaymentModal = () => {
+    if (PAYMENT_MAINTENANCE_MODE) {
+      alert("현재 결제 시스템 보안 점검 중으로 신규 결제가 일시 중단되었습니다. 잠시 후 다시 이용해 주세요.");
+      return;
+    }
     if (loading || isSubmittingRef.current) return;
 
     if (!formData.name || !formData.email || !formData.phone) {
@@ -386,6 +393,11 @@ function CheckoutContent() {
 
   // 모달에서 결제수단 선택 시 상태 동기화 후 기존 handlePayment 실행 (중복 요청 방지)
   const handleSelectPaymentMethod = (method: 'card' | 'bank_transfer_manual') => {
+    if (PAYMENT_MAINTENANCE_MODE) {
+      setIsPaymentModalOpen(false);
+      alert("현재 결제 시스템 보안 점검 중으로 신규 결제가 일시 중단되었습니다.");
+      return;
+    }
     if (loading || isSubmittingRef.current) return;
     setPaymentMethod(method);
     setIsPaymentModalOpen(false);
@@ -393,6 +405,10 @@ function CheckoutContent() {
   };
 
   const handlePayment = async (selectedMethod?: 'card' | 'bank_transfer_manual') => {
+    if (PAYMENT_MAINTENANCE_MODE) {
+      alert("현재 결제 시스템 보안 점검 중으로 신규 결제가 일시 중단되었습니다.");
+      return;
+    }
     if (isSubmittingRef.current) return;
     const activeMethod = selectedMethod ?? paymentMethod;
     const isTestMode = process.env.NEXT_PUBLIC_PAYMENT_TEST_MODE === 'true';
@@ -640,6 +656,7 @@ function CheckoutContent() {
     'bg-[#FCFBF8] border border-[#DED5C5] rounded-2xl p-6 sm:p-8 lg:p-9 shadow-[0_2px_12px_rgba(43,33,30,0.04)]'
 
   const isSubmitDisabled =
+    PAYMENT_MAINTENANCE_MODE ||
     loading ||
     !agreements.terms ||
     !agreements.refund ||
@@ -1404,6 +1421,16 @@ function CheckoutContent() {
                 </span>
               </div>
 
+              {/* 긴급 보안 점검 안내 배너 */}
+              {PAYMENT_MAINTENANCE_MODE && (
+                <div className="mb-4 p-4 rounded-xl bg-[#6E2334]/10 border border-[#6E2334]/30 text-[#6E2334] text-[14px] leading-relaxed">
+                  <p className="font-bold mb-1">결제 시스템 보안 점검 안내</p>
+                  <p className="text-[#2B211E]/80 text-[13px]">
+                    보다 안전한 결제 환경을 위해 시스템 점검을 진행하고 있습니다. 점검 중에는 카드·간편결제 및 무통장입금 신규 접수가 일시 중단됩니다.
+                  </p>
+                </div>
+              )}
+
               {/* 대표 결제 버튼 (클릭 시 결제수단 선택 모달 오픈) */}
               <button
                 type="button"
@@ -1417,7 +1444,11 @@ function CheckoutContent() {
               >
                 <Lock className="w-4 h-4 shrink-0" />
                 <span>
-                  {loading ? '결제 처리 중...' : `${finalTotalAmount.toLocaleString()}원 결제하기`}
+                  {PAYMENT_MAINTENANCE_MODE
+                    ? '결제 시스템 점검 중'
+                    : loading
+                    ? '결제 처리 중...'
+                    : `${finalTotalAmount.toLocaleString()}원 결제하기`}
                 </span>
               </button>
 

@@ -17,6 +17,11 @@ function SuccessContent() {
 
   useEffect(() => {
     async function saveOrder() {
+      const PAYMENT_MAINTENANCE_MODE = true;
+      if (PAYMENT_MAINTENANCE_MODE) {
+        setLoading(false)
+        return
+      }
       const paymentId = searchParams.get('payment_id') || `manual_${Date.now()}`
       const merchantUid = searchParams.get('merchant_uid') || `order_${Date.now()}`
       const productId = searchParams.get('productId')
