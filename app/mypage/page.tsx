@@ -1,406 +1,816 @@
-'use client';
+'use client'
 
-import { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
-import Link from 'next/link';
-import Navigation from '@/components/Navigation';
-import { 
-  Package, 
-  FileText, 
-  MapPin, 
-  User, 
-  LogOut, 
-  ChevronRight, 
-  ShoppingBag, 
-  Download, 
-  Loader2, 
-  BookOpen, 
-  Truck, 
-  ExternalLink, 
-  CheckCircle2 
-} from 'lucide-react';
+import { Suspense, useState, useEffect, useCallback } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
+import { supabase } from '@/lib/supabase'
+import Navigation from '@/components/Navigation'
+import Footer from '@/components/Footer'
+import {
+  BookOpen,
+  FileText,
+  ShoppingBag,
+  User,
+  Headphones,
+  LogOut,
+  Download,
+  Loader2,
+  RefreshCw,
+  AlertCircle,
+  CheckCircle2,
+  Landmark,
+  Smartphone,
+  ExternalLink,
+  Mail,
+  MessageCircle,
+  ChevronRight,
+} from 'lucide-react'
 
-// 상품 분류 및 열람 경로 판별 함수
-function getProductCategory(order: any) {
-  const name = (order.product_name || order.product_title || '').toLowerCase();
-  const pid = (order.product_id || '').toLowerCase();
-  const memo = order.shipping_memo || '';
-  
-  const isPhysical = 
-    memo.includes('[실물 상품 배송 정보]') || 
-    pid === '6472fa45-4657-4c71-a79f-6979ffad1dac' || 
-    pid === '2921df33-c570-488c-b4e7-618fbed5930c' || 
-    pid === '62ecefad-cb8d-43e0-983a-ac4655313cc4' || 
-    pid === '99325a06-3afe-40bf-8165-72a303be73d0' || 
-    pid === 'a36e938d-0a6d-407c-88cf-6d3b4d3b52cc' || 
-    name.includes('향수') || name.includes('크림') || name.includes('책갈피') || name.includes('하이랜더') || name.includes('레이디');
+type MyPageTab = 'ebooks' | 'reports' | 'orders' | 'profile' | 'support'
 
-  const isEbook = 
-    !isPhysical && (
-      pid === 'bb61bbaa-365e-41d4-adc8-132f9043270d' ||
-      pid === '5594bf01-0b83-443d-8a33-1235b4053d82' ||
-      pid === '10898351-7c14-4912-a970-f079dd477b1a' ||
-      name.includes('비급') || name.includes('비책') || name.includes('비방') || name.includes('전자책') || name.includes('ebook') || name.includes('가이드')
-    );
+interface LibraryEbook {
+  entitlementId: string
+  orderId: string
+  merchantUid: string
+  ebookId: string
+  title: string
+  version: string
+  coverImage: string | null
+  purchasedAt: string
+  isFileReady: boolean
+  sourceOrderItemName: string
+}
 
-  let ebookReadUrl = '/birok/love';
-  if (isEbook) {
-    if (name.includes('재회') || pid === '5594bf01-0b83-443d-8a33-1235b4053d82') {
-      ebookReadUrl = '/birok/reunion';
-    } else if (name.includes('풍요') || name.includes('부의') || pid === '10898351-7c14-4912-a970-f079dd477b1a') {
-      ebookReadUrl = '/birok/abundance';
-    } else {
-      ebookReadUrl = '/birok/love';
+interface LibraryReport {
+  entitlementId: string
+  orderId: string
+  merchantUid: string
+  title: string
+  purchasedAt: string
+  stage: 'received' | 'writing' | 'reviewing' | 'completed'
+  stageLabel: string
+  version: string | null
+  deliveredAt: string | null
+  canDownload: boolean
+}
+
+interface LibraryOrder {
+  id: string
+  merchantUid: string
+  createdAt: string
+  productName: string
+  paymentMethod: string | null
+  paymentStatus: string
+  orderStatus: string
+  refundStatus: string
+  shippingFee?: number
+  totalAmount: number
+  reportStatus: string | null
+  reportReviewStatus: string | null
+  hasPhysical?: boolean
+  shipping?: {
+    status: string
+    courier: string | null
+    trackingNumber: string | null
+    shippedAt: string | null
+    deliveredAt: string | null
+    receiverName: string | null
+    zipcode: string | null
+    address: string | null
+    detailAddress: string | null
+  } | null
+  bankSnapshot: {
+    bankName: string | null
+    bankAccount: string | null
+    accountHolder: string | null
+    depositorName: string | null
+    notice: string | null
+    confirmedAt: string | null
+  } | null
+  items: Array<{
+    id: string
+    productName: string
+    productType: string
+    quantity: number
+    lineTotal: number
+  }>
+}
+
+const REPORT_STEPS = [
+  { key: 'received', label: '접수 완료' },
+  { key: 'writing', label: '제작 중' },
+  { key: 'reviewing', label: '검수 중' },
+  { key: 'completed', label: '제작 완료' },
+] as const
+
+function MyPageContent() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const initialTab = (searchParams.get('tab') as MyPageTab) || 'ebooks'
+
+  const [user, setUser] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [activeTab, setActiveTab] = useState<MyPageTab>(
+    ['ebooks', 'reports', 'orders', 'profile', 'support'].includes(initialTab) ? initialTab : 'ebooks'
+  )
+
+  const [ebooks, setEbooks] = useState<LibraryEbook[]>([])
+  const [reports, setReports] = useState<LibraryReport[]>([])
+  const [orders, setOrders] = useState<LibraryOrder[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null)
+
+  // 다운로드 상태 (중복 클릭 방지 & 항목별 오류/재시도)
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null)
+  const [downloadErrors, setDownloadErrors] = useState<Record<string, string>>({})
+  const [downloadSuccesses, setDownloadSuccesses] = useState<Record<string, string>>({})
+
+  const fetchLibrary = useCallback(async () => {
+    try {
+      setLoading(true)
+      setLoadError(null)
+      const res = await fetch('/api/mypage/library', { cache: 'no-store' })
+      if (res.status === 401) {
+        router.push('/login?returnUrl=/mypage')
+        return
+      }
+      const json = await res.json()
+      if (!res.ok || !json.ok) {
+        throw new Error(json?.message || '비밀서재 정보를 불러오지 못했습니다.')
+      }
+      setEbooks(json.ebooks || [])
+      setReports(json.reports || [])
+      setOrders(json.orders || [])
+    } catch (err: any) {
+      setLoadError(err?.message || '데이터를 불러오는 중 오류가 발생했습니다.')
+    } finally {
+      setLoading(false)
+    }
+  }, [router])
+
+  useEffect(() => {
+    let mounted = true
+    supabase.auth.getUser().then(({ data: { user: currentUser } }) => {
+      if (!mounted) return
+      if (!currentUser) {
+        router.push('/login?returnUrl=/mypage')
+        return
+      }
+      setUser(currentUser)
+      fetchLibrary()
+    })
+    return () => {
+      mounted = false
+    }
+  }, [router, fetchLibrary])
+
+  const handleLogout = async () => {
+    await supabase.auth.signOut()
+    router.push('/')
+    router.refresh()
+  }
+
+  const triggerDownload = async (params: {
+    key: string
+    endpoint: '/api/downloads/ebook' | '/api/downloads/report'
+    payload: Record<string, unknown>
+  }) => {
+    if (downloadingKey) return
+    try {
+      setDownloadingKey(params.key)
+      setDownloadErrors((prev) => {
+        const next = { ...prev }
+        delete next[params.key]
+        return next
+      })
+      setDownloadSuccesses((prev) => {
+        const next = { ...prev }
+        delete next[params.key]
+        return next
+      })
+
+      const res = await fetch(params.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params.payload),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok || !json.signedUrl) {
+        throw new Error(json?.message || '보안 다운로드 링크 발급에 실패했습니다.')
+      }
+
+      const opened = window.open(json.signedUrl, '_blank', 'noopener,noreferrer')
+      if (!opened) {
+        window.location.href = json.signedUrl
+      }
+
+      setDownloadSuccesses((prev) => ({
+        ...prev,
+        [params.key]: `보안 다운로드 링크가 발급되었습니다 (${json.expiresInSeconds}초 유효 · ${json.fileName}). 링크가 만료되면 다시 눌러 새 링크를 받으실 수 있습니다.`,
+      }))
+    } catch (err: any) {
+      setDownloadErrors((prev) => ({
+        ...prev,
+        [params.key]: err?.message || '다운로드 준비 중 오류가 발생했습니다. 다시 시도해 주세요.',
+      }))
+    } finally {
+      setDownloadingKey(null)
     }
   }
 
-  return {
-    isPhysical,
-    isEbook,
-    isReport: !isPhysical && !isEbook,
-    ebookReadUrl
-  };
+  const menuItems: Array<{ id: MyPageTab; label: string; icon: any; count?: number }> = [
+    { id: 'ebooks', label: '나의 전자책', icon: BookOpen, count: ebooks.length },
+    { id: 'reports', label: '나의 선천코드 리포트', icon: FileText, count: reports.length },
+    { id: 'orders', label: '주문 및 결제 내역', icon: ShoppingBag, count: orders.length },
+    { id: 'profile', label: '회원 정보', icon: User },
+    { id: 'support', label: '고객지원', icon: Headphones },
+  ]
+
+  return (
+    <div className="min-h-screen bg-[#F7F1E5] text-[#2B1D1A] flex flex-col">
+      <Navigation />
+
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-20 space-y-8">
+        {/* 상단: 나의 비밀서재 / 고객 정보 */}
+        <section className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] p-6 sm:p-8 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold tracking-[0.2em] text-[#9B7847] uppercase">
+              BAEKDOHWA PRIVATE LIBRARY
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-serif font-bold text-[#3B151E]">
+              나의 비밀서재
+            </h1>
+            <p className="text-sm text-[#6B584E]">
+              {user?.email ? (
+                <>
+                  <strong className="text-[#2B1D1A]">{user.email}</strong> 님의 구매 상품과 리포트 진행 현황을 안전하게 확인하세요.
+                </>
+              ) : (
+                '회원 정보를 확인하는 중입니다.'
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={fetchLibrary}
+              disabled={loading}
+              className="px-4 py-2.5 rounded-xl bg-[#F3EAD9] hover:bg-[#EADBC2] border border-[#D8C7AE] text-xs font-semibold text-[#4A2E23] flex items-center gap-1.5 transition-colors"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              새로고침
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-4 py-2.5 rounded-xl border border-[#C9B396] hover:bg-[#F5ECE0] text-xs font-semibold text-[#5C3A31] flex items-center gap-1.5 transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              로그아웃
+            </button>
+          </div>
+        </section>
+
+        {/* 주요 메뉴 탭 */}
+        <nav aria-label="마이페이지 메뉴" className="flex flex-wrap gap-2">
+          {menuItems.map((tab) => {
+            const Icon = tab.icon
+            const isActive = activeTab === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-4 sm:px-5 py-3 rounded-2xl text-xs sm:text-sm font-semibold border transition-all flex items-center gap-2 ${
+                  isActive
+                    ? 'bg-[#6B1D2F] text-[#FAF5EC] border-[#6B1D2F] shadow-sm'
+                    : 'bg-[#FFFDF8] text-[#5C473D] border-[#D8C7AE] hover:border-[#B8925A] hover:text-[#3B151E]'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                <span>{tab.label}</span>
+                {typeof tab.count === 'number' && (
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      isActive ? 'bg-[#FAF5EC]/20 text-[#FAF5EC]' : 'bg-[#F2E8D7] text-[#6B1D2F]'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </nav>
+
+        {loadError && (
+          <div className="rounded-2xl bg-[#FFF5F5] border border-[#E5B4B4] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm text-[#8A2432]">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-5 h-5 shrink-0" />
+              <span>{loadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={fetchLibrary}
+              className="px-4 py-2 rounded-xl bg-[#6B1D2F] text-[#FAF5EC] text-xs font-bold self-start sm:self-auto"
+            >
+              다시 불러오기
+            </button>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] py-24 text-center space-y-3">
+            <Loader2 className="w-8 h-8 text-[#6B1D2F] animate-spin mx-auto" />
+            <p className="text-sm text-[#6B584E]">나의 비밀서재를 불러오는 중입니다...</p>
+          </div>
+        ) : (
+          <>
+            {/* 1. 나의 전자책 */}
+            {activeTab === 'ebooks' && (
+              <section className="space-y-5">
+                <div className="rounded-2xl bg-[#F3EAD9] border border-[#D8C7AE] px-5 py-3.5 flex items-start gap-2.5 text-xs text-[#5C473D]">
+                  <Smartphone className="w-4 h-4 text-[#6B1D2F] shrink-0 mt-0.5" />
+                  <p className="leading-relaxed">
+                    <strong>모바일 PDF 안내:</strong> 다운로드 버튼을 누르면 60초간 유효한 보안 링크가 열립니다. 아이폰(Safari)은 하단 공유 버튼 → &lsquo;파일에 저장&rsquo;, 안드로이드는 상단 알림 또는 &lsquo;내 파일 → 다운로드&rsquo;에서 저장된 PDF를 확인하실 수 있습니다.
+                  </p>
+                </div>
+
+                {ebooks.length === 0 ? (
+                  <div className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] py-20 px-6 text-center space-y-4">
+                    <BookOpen className="w-10 h-10 text-[#B8925A] mx-auto" />
+                    <div className="space-y-1">
+                      <h2 className="text-lg font-bold text-[#3B151E]">보유 중인 전자책이 없습니다</h2>
+                      <p className="text-sm text-[#6B584E]">결제 검증이 완료된 전자책·번들 상품이 여기에 표시됩니다.</p>
+                    </div>
+                    <Link
+                      href="/shop"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#6B1D2F] hover:bg-[#551423] text-[#FAF5EC] text-sm font-bold transition-colors"
+                    >
+                      전자책 둘러보기 <ChevronRight className="w-4 h-4" />
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {ebooks.map((eb) => {
+                      const dlKey = `ebook:${eb.orderId}:${eb.ebookId}`
+                      const isDownloading = downloadingKey === dlKey
+                      const errMsg = downloadErrors[dlKey]
+                      const okMsg = downloadSuccesses[dlKey]
+
+                      return (
+                        <article
+                          key={eb.entitlementId}
+                          className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] p-6 shadow-sm flex flex-col justify-between gap-5"
+                        >
+                          <div className="flex gap-4">
+                            <div className="w-20 h-28 rounded-xl bg-[#EFE5D3] border border-[#D8C7AE] overflow-hidden shrink-0 flex items-center justify-center">
+                              {eb.coverImage ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img src={eb.coverImage} alt={eb.title} className="w-full h-full object-cover" />
+                              ) : (
+                                <BookOpen className="w-7 h-7 text-[#9B7847]" />
+                              )}
+                            </div>
+
+                            <div className="space-y-1.5 min-w-0">
+                              <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EBF5EE] text-[#22663D] border border-[#B7DEC4]">
+                                이용 가능 ({eb.version})
+                              </span>
+                              <h3 className="text-base font-bold text-[#2B1D1A] leading-snug">{eb.title}</h3>
+                              <p className="text-xs text-[#6B584E]">
+                                구매일 {new Date(eb.purchasedAt).toLocaleDateString('ko-KR')}
+                              </p>
+                              <p className="text-[11px] font-mono text-[#8C7564] truncate">{eb.merchantUid}</p>
+                            </div>
+                          </div>
+
+                          <div className="space-y-2.5">
+                            <button
+                              type="button"
+                              disabled={!eb.isFileReady || Boolean(downloadingKey)}
+                              onClick={() =>
+                                triggerDownload({
+                                  key: dlKey,
+                                  endpoint: '/api/downloads/ebook',
+                                  payload: { orderId: eb.orderId, ebookId: eb.ebookId },
+                                })
+                              }
+                              className="w-full py-3 rounded-xl bg-[#6B1D2F] hover:bg-[#551423] text-[#FAF5EC] text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-40"
+                            >
+                              {isDownloading ? (
+                                <>
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                  다운로드 준비 중...
+                                </>
+                              ) : (
+                                <>
+                                  <Download className="w-4 h-4" />
+                                  {eb.isFileReady ? 'PDF 다운로드' : '파일 준비 중'}
+                                </>
+                              )}
+                            </button>
+
+                            {okMsg && (
+                              <p className="text-xs text-[#22663D] bg-[#EBF5EE] border border-[#B7DEC4] rounded-xl p-3 leading-relaxed">
+                                {okMsg}
+                              </p>
+                            )}
+
+                            {errMsg && (
+                              <div className="text-xs text-[#8A2432] bg-[#FFF5F5] border border-[#E5B4B4] rounded-xl p-3 space-y-2">
+                                <p>{errMsg}</p>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      triggerDownload({
+                                        key: dlKey,
+                                        endpoint: '/api/downloads/ebook',
+                                        payload: { orderId: eb.orderId, ebookId: eb.ebookId },
+                                      })
+                                    }
+                                    className="px-3 py-1.5 rounded-lg bg-[#6B1D2F] text-[#FAF5EC] font-bold"
+                                  >
+                                    다시 시도
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveTab('support')}
+                                    className="px-3 py-1.5 rounded-lg border border-[#D8C7AE] text-[#4A2E23] font-semibold"
+                                  >
+                                    고객지원 안내
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </article>
+                      )
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* 2. 나의 선천코드 리포트 */}
+            {activeTab === 'reports' && (
+              <section className="space-y-5">
+                {reports.length === 0 ? (
+                  <div className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] py-20 px-6 text-center space-y-4">
+                    <FileText className="w-10 h-10 text-[#B8925A] mx-auto" />
+                    <div className="space-y-1">
+                      <h2 className="text-lg font-bold text-[#3B151E]">신청하신 맞춤형 리포트가 없습니다</h2>
+                      <p className="text-sm text-[#6B584E]">결제가 완료된 개인 맞춤형 리포트의 제작·검수 현황을 이곳에서 확인하실 수 있습니다.</p>
+                    </div>
+                    <Link
+                      href="/reports"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#6B1D2F] hover:bg-[#551423] text-[#FAF5EC] text-sm font-bold transition-colors"
+                    >
+                      리포트 살펴보기 <ChevronRight className="w-4 h-4" />
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {reports.map((rep) => {
+                      const dlKey = `report:${rep.orderId}`
+                      const isDownloading = downloadingKey === dlKey
+                      const errMsg = downloadErrors[dlKey]
+                      const okMsg = downloadSuccesses[dlKey]
+                      const currentStepIdx = REPORT_STEPS.findIndex((s) => s.key === rep.stage)
+
+                      return (
+                        <article
+                          key={rep.entitlementId}
+                          className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] p-6 sm:p-7 shadow-sm space-y-5"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div>
+                              <p className="text-xs font-mono text-[#8C7564]">{rep.merchantUid}</p>
+                              <h3 className="text-lg font-bold text-[#2B1D1A] mt-0.5">{rep.title}</h3>
+                              <p className="text-xs text-[#6B584E] mt-1">
+                                주문일 {new Date(rep.purchasedAt).toLocaleDateString('ko-KR')}
+                                {rep.version && ` · 최종 버전 ${rep.version}`}
+                              </p>
+                            </div>
+                            <span
+                              className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                                rep.canDownload
+                                  ? 'bg-[#EBF5EE] text-[#22663D] border-[#B7DEC4]'
+                                  : 'bg-[#F3EAD9] text-[#6B1D2F] border-[#D8C7AE]'
+                              }`}
+                            >
+                              {rep.stageLabel}
+                            </span>
+                          </div>
+
+                          {/* 4단계 진행 표시 */}
+                          <div className="grid grid-cols-4 gap-2">
+                            {REPORT_STEPS.map((st, idx) => {
+                              const doneOrCurrent = idx <= currentStepIdx
+                              return (
+                                <div key={st.key} className="space-y-1.5">
+                                  <div
+                                    className={`h-2 rounded-full ${
+                                      doneOrCurrent ? 'bg-[#6B1D2F]' : 'bg-[#EADFD0]'
+                                    }`}
+                                  />
+                                  <p
+                                    className={`text-[11px] text-center font-semibold ${
+                                      doneOrCurrent ? 'text-[#3B151E]' : 'text-[#A08E7E]'
+                                    }`}
+                                  >
+                                    {st.label}
+                                  </p>
+                                </div>
+                              )
+                            })}
+                          </div>
+
+                          {rep.canDownload ? (
+                            <div className="space-y-2.5">
+                              <button
+                                type="button"
+                                disabled={Boolean(downloadingKey)}
+                                onClick={() =>
+                                  triggerDownload({
+                                    key: dlKey,
+                                    endpoint: '/api/downloads/report',
+                                    payload: { orderId: rep.orderId },
+                                  })
+                                }
+                                className="w-full py-3 rounded-xl bg-[#6B1D2F] hover:bg-[#551423] text-[#FAF5EC] text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-40"
+                              >
+                                {isDownloading ? (
+                                  <>
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                    다운로드 준비 중...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Download className="w-4 h-4" />
+                                    완성된 리포트 PDF 다운로드
+                                  </>
+                                )}
+                              </button>
+
+                              {okMsg && (
+                                <p className="text-xs text-[#22663D] bg-[#EBF5EE] border border-[#B7DEC4] rounded-xl p-3 leading-relaxed">
+                                  {okMsg}
+                                </p>
+                              )}
+
+                              {errMsg && (
+                                <div className="text-xs text-[#8A2432] bg-[#FFF5F5] border border-[#E5B4B4] rounded-xl p-3 space-y-2">
+                                  <p>{errMsg}</p>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      triggerDownload({
+                                        key: dlKey,
+                                        endpoint: '/api/downloads/report',
+                                        payload: { orderId: rep.orderId },
+                                      })
+                                    }
+                                    className="px-3 py-1.5 rounded-lg bg-[#6B1D2F] text-[#FAF5EC] font-bold"
+                                  >
+                                    다시 시도
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="rounded-xl bg-[#F7F1E5] border border-[#D8C7AE] p-3.5 text-xs text-[#5C473D]">
+                              정성껏 제작 및 검수를 진행하고 있습니다. 관리자 최종 검수 승인 후 다운로드 버튼이 활성화됩니다.
+                            </div>
+                          )}
+                        </article>
+                      )
+                    })}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {/* 3. 주문 및 결제 내역 */}
+            {activeTab === 'orders' && (
+              <section className="space-y-4">
+                {orders.length === 0 ? (
+                  <div className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] py-20 px-6 text-center space-y-4">
+                    <ShoppingBag className="w-10 h-10 text-[#B8925A] mx-auto" />
+                    <div className="space-y-1">
+                      <h2 className="text-lg font-bold text-[#3B151E]">주문 및 결제 내역이 없습니다</h2>
+                      <p className="text-sm text-[#6B584E]">비회원으로 주문하신 내역이 있다면 비회원 주문 조회에서 회원 계정으로 연결하실 수 있습니다.</p>
+                    </div>
+                    <Link
+                      href="/orders/guest"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl border border-[#6B1D2F] text-[#6B1D2F] hover:bg-[#6B1D2F] hover:text-[#FAF5EC] text-sm font-bold transition-colors"
+                    >
+                      비회원 주문 조회하기
+                    </Link>
+                  </div>
+                ) : (
+                  orders.map((o) => {
+                    const isExpanded = expandedOrderId === o.id
+                    return (
+                      <article
+                        key={o.id}
+                        className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] p-6 shadow-sm space-y-4"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs font-mono text-[#8C7564]">{o.merchantUid}</span>
+                              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#F3EAD9] text-[#6B1D2F] border border-[#D8C7AE]">
+                                {o.paymentStatus}
+                              </span>
+                              {o.refundStatus !== 'none' && (
+                                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FFF5F5] text-[#8A2432] border border-[#E5B4B4]">
+                                  환불/제한 ({o.refundStatus})
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="text-base font-bold text-[#2B1D1A]">{o.productName}</h3>
+                            <p className="text-xs text-[#6B584E]">
+                              {new Date(o.createdAt).toLocaleString('ko-KR')} ·{' '}
+                              {o.paymentMethod === 'bank_transfer_manual'
+                                ? '무통장 입금'
+                                : o.paymentMethod === 'easy_pay'
+                                ? '간편결제'
+                                : '카드결제'}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center justify-between sm:justify-end gap-4">
+                            <p className="text-lg font-bold text-[#3B151E]">
+                              ₩{Number(o.totalAmount || 0).toLocaleString()}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedOrderId(isExpanded ? null : o.id)}
+                              className="px-3.5 py-2 rounded-xl border border-[#D8C7AE] hover:border-[#B8925A] text-xs font-semibold text-[#4A2E23]"
+                            >
+                              {isExpanded ? '닫기' : '주문 상세보기'}
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* 무통장 입금대기 계좌 스냅샷 */}
+                        {o.paymentStatus === '결제대기' && o.bankSnapshot && (
+                          <div className="rounded-2xl bg-[#F7F1E5] border border-[#D8C7AE] p-4 space-y-1.5 text-xs text-[#4A2E23]">
+                            <p className="font-bold text-[#6B1D2F] flex items-center gap-1.5">
+                              <Landmark className="w-4 h-4" />
+                              무통장 입금 안내 (입금 확인 전까지 다운로드가 제한됩니다)
+                            </p>
+                            <p>
+                              입금 계좌: <strong>{o.bankSnapshot.bankName} {o.bankSnapshot.bankAccount}</strong> (예금주: {o.bankSnapshot.accountHolder})
+                            </p>
+                            <p>
+                              입금 예정 금액: <strong>₩{Number(o.totalAmount).toLocaleString()}</strong> · 입금자명: <strong>{o.bankSnapshot.depositorName}</strong>
+                            </p>
+                            {o.bankSnapshot.notice && <p className="text-[#6B584E]">{o.bankSnapshot.notice}</p>}
+                          </div>
+                        )}
+
+                        {isExpanded && (
+                          <div className="pt-4 border-t border-[#EADFD0] space-y-2 text-xs text-[#5C473D]">
+                            <p className="font-bold text-[#3B151E]">주문 상품 구성</p>
+                            {o.items.map((item) => (
+                              <div key={item.id} className="flex items-center justify-between py-1">
+                                <span>
+                                  {item.productName} × {item.quantity}
+                                </span>
+                                <span className="font-semibold">₩{Number(item.lineTotal).toLocaleString()}</span>
+                              </div>
+                            ))}
+                            {o.hasPhysical && (
+                              <div className="mt-3 pt-3 border-t border-[#EADFD0] space-y-1.5">
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-[#3B151E]">실물 배송 정보</span>
+                                  <span className="px-2 py-0.5 rounded-full bg-[#F7F1E5] border border-[#D8C7AE] text-[#6B1D2F] font-semibold">
+                                    {o.shipping?.status === 'delivered'
+                                      ? '배송완료'
+                                      : o.shipping?.status === 'shipped'
+                                      ? '배송중'
+                                      : o.shipping?.status === 'preparing'
+                                      ? '배송 준비중'
+                                      : o.paymentStatus === '결제완료'
+                                      ? '배송 대기'
+                                      : '입금/결제 확인 후 발송'}
+                                  </span>
+                                </div>
+                                <p>
+                                  배송비: {Number(o.shippingFee || 0) === 0 ? '무료 배송' : `₩${Number(o.shippingFee || 0).toLocaleString()}`}
+                                </p>
+                                {o.shipping?.courier && o.shipping?.trackingNumber && (
+                                  <p>
+                                    택배사/송장: <strong>{o.shipping.courier}</strong> · <strong>{o.shipping.trackingNumber}</strong>
+                                  </p>
+                                )}
+                                {o.shipping?.address && (
+                                  <p>
+                                    배송지: {o.shipping.receiverName ? `${o.shipping.receiverName} / ` : ''}
+                                    {o.shipping.zipcode ? `(${o.shipping.zipcode}) ` : ''}
+                                    {o.shipping.address} {o.shipping.detailAddress || ''}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    )
+                  })
+                )}
+              </section>
+            )}
+
+            {/* 4. 회원 정보 */}
+            {activeTab === 'profile' && (
+              <section className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] p-6 sm:p-8 shadow-sm space-y-6">
+                <h2 className="text-lg font-bold text-[#3B151E]">회원 정보</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                  <div className="p-4 rounded-2xl bg-[#F7F1E5] border border-[#D8C7AE]">
+                    <p className="text-xs text-[#6B584E]">로그인 이메일</p>
+                    <p className="font-bold text-[#2B1D1A] mt-1">{user?.email || '-'}</p>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-[#F7F1E5] border border-[#D8C7AE]">
+                    <p className="text-xs text-[#6B584E]">비회원 주문 연결</p>
+                    <p className="text-xs text-[#4A2E23] mt-1">
+                      비회원으로 결제한 주문은{' '}
+                      <Link href="/orders/guest" className="text-[#6B1D2F] font-bold underline">
+                        비회원 주문 조회
+                      </Link>
+                      에서 이메일 인증 후 현재 회원 계정으로 연결할 수 있습니다.
+                    </p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* 5. 고객지원 */}
+            {activeTab === 'support' && (
+              <section className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] p-6 sm:p-8 shadow-sm space-y-6">
+                <div>
+                  <h2 className="text-lg font-bold text-[#3B151E]">백도화 고객지원</h2>
+                  <p className="text-sm text-[#6B584E] mt-1">
+                    다운로드가 반복적으로 실패하거나 주문 확인이 필요하시면 주문번호와 함께 문의해 주세요.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <a
+                    href="https://pf.kakao.com/_CxdfxgG"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-6 rounded-2xl bg-[#F7F1E5] border border-[#D8C7AE] hover:border-[#B8925A] transition-colors flex items-start gap-4"
+                  >
+                    <div className="w-11 h-11 rounded-xl bg-[#6B1D2F] text-[#FAF5EC] flex items-center justify-center shrink-0">
+                      <MessageCircle className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className="font-bold text-[#3B151E] flex items-center gap-1.5">
+                        카카오톡 채널 상담 <ExternalLink className="w-3.5 h-3.5" />
+                      </p>
+                      <p className="text-xs text-[#6B584E]">가장 빠른 실시간 상담이 필요하실 때 이용해 주세요.</p>
+                    </div>
+                  </a>
+
+                  <a
+                    href="mailto:buzasun@naver.com"
+                    className="p-6 rounded-2xl bg-[#F7F1E5] border border-[#D8C7AE] hover:border-[#B8925A] transition-colors flex items-start gap-4"
+                  >
+                    <div className="w-11 h-11 rounded-xl bg-[#6B1D2F] text-[#FAF5EC] flex items-center justify-center shrink-0">
+                      <Mail className="w-5 h-5" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className="font-bold text-[#3B151E]">이메일 문의 (buzasun@naver.com)</p>
+                      <p className="text-xs text-[#6B584E]">운영시간: 평일 10:00 - 18:00 (점심시간 12:00 - 13:30, 주말·공휴일 휴무)</p>
+                    </div>
+                  </a>
+                </div>
+              </section>
+            )}
+          </>
+        )}
+      </main>
+
+      <Footer />
+    </div>
+  )
 }
 
 export default function MyPage() {
-  const router = useRouter();
-  const [user, setUser] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('orders');
-  const [orders, setOrders] = useState<any[]>([]);
-
-  useEffect(() => {
-    const checkUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        router.push('/login?returnUrl=/mypage');
-        return;
-      }
-      setUser(user);
-      fetchData(user);
-      setLoading(false);
-    };
-
-    checkUser();
-  }, [router]);
-
-  const fetchData = async (currentUser: any) => {
-    if (!currentUser) return;
-    try {
-      let query = supabase.from('orders').select('*');
-      if (currentUser.email && currentUser.id) {
-        query = query.or(`customer_email.eq.${currentUser.email},user_id.eq.${currentUser.id}`);
-      } else if (currentUser.email) {
-        query = query.eq('customer_email', currentUser.email);
-      } else if (currentUser.id) {
-        query = query.eq('user_id', currentUser.id);
-      }
-
-      const { data: ordersData, error } = await query.order('created_at', { ascending: false });
-      if (error) {
-        console.error("Failed to fetch orders:", error);
-      }
-      if (ordersData) setOrders(ordersData);
-    } catch (err) {
-      console.error("Error fetching orders in MyPage:", err);
-    }
-  };
-
-  const handleLogout = async () => {
-    await supabase.auth.signOut();
-    router.push('/');
-    router.refresh();
-  };
-
-  const handleDownload = async (path?: string, directUrl?: string) => {
-    try {
-      if (directUrl && (directUrl.startsWith('http://') || directUrl.startsWith('https://'))) {
-        window.open(directUrl, '_blank');
-        return;
-      }
-      if (path) {
-        const { data, error } = await supabase.storage
-          .from('reports')
-          .createSignedUrl(path, 60);
-
-        if (error) throw error;
-        if (data?.signedUrl) {
-          window.open(data.signedUrl, '_blank');
-          return;
-        }
-      }
-      alert("다운로드 가능한 파일이 아직 등록되지 않았습니다. 관리자에게 문의해 주세요.");
-    } catch (err) {
-      console.error("Failed to generate signed URL:", err);
-      alert("파일을 불러오는 데 실패했습니다.");
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#0B0612] flex items-center justify-center">
-        <div className="text-accent-gold animate-pulse font-elegant">불러오는 중...</div>
-      </div>
-    );
-  }
-
-  const tabs = [
-    { id: 'orders', label: '주문/리포트 내역', icon: Package },
-    { id: 'address', label: '배송지 관리', icon: MapPin },
-    { id: 'profile', label: '회원정보', icon: User },
-  ];
-
   return (
-    <main className="min-h-screen bg-[radial-gradient(circle_at_top,_#2A103D,_#160B24,_#0B0612)] text-white pt-24 pb-20">
-      <Navigation />
-      <div className="container mx-auto px-4 max-w-5xl">
-        <div className="flex flex-col md:flex-row gap-8">
-          {/* Sidebar */}
-          <aside className="w-full md:w-64 space-y-6">
-            <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-6">
-              <div className="flex items-center gap-4 mb-6">
-                <div className="w-12 h-12 bg-accent-gold/20 rounded-full flex items-center justify-center text-accent-gold font-bold">
-                  {user.email?.[0].toUpperCase()}
-                </div>
-                <div className="overflow-hidden">
-                  <p className="text-xs text-white/40 mb-0.5">반갑습니다</p>
-                  <p className="text-sm font-medium truncate">{user.email}</p>
-                </div>
-              </div>
-              
-              <nav className="space-y-1">
-                {tabs.map((tab) => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm transition-all ${
-                      activeTab === tab.id 
-                        ? 'bg-accent-gold text-[#1A0626] font-bold shadow-[0_0_15px_rgba(212,175,55,0.3)]' 
-                        : 'text-white/60 hover:bg-white/5 hover:text-white'
-                    }`}
-                  >
-                    <tab.icon className="w-4 h-4" />
-                    {tab.label}
-                  </button>
-                ))}
-              </nav>
-
-              <button 
-                onClick={handleLogout}
-                className="w-full flex items-center gap-3 px-4 py-3 mt-8 rounded-xl text-sm text-red-400 hover:bg-red-500/10 transition-all border border-transparent hover:border-red-500/20"
-              >
-                <LogOut className="w-4 h-4" />
-                로그아웃
-              </button>
-            </div>
-
-            <div className="bg-gradient-to-br from-accent-gold/10 to-transparent border border-accent-gold/20 rounded-3xl p-6">
-              <h4 className="text-xs font-bold text-accent-gold mb-2 uppercase tracking-widest">도움이 필요하신가요?</h4>
-              <p className="text-xs text-white/60 mb-4 leading-relaxed">
-                궁금하신 점이나 불편한 사항은<br />언제든 문의해 주세요.
-              </p>
-              <Link href="/contact" className="text-xs font-bold flex items-center gap-1 text-white hover:text-accent-gold transition-colors">
-                1:1 문의하기 <ChevronRight className="w-3 h-3" />
-              </Link>
-            </div>
-          </aside>
-
-          {/* Content Area */}
-          <section className="flex-1">
-            <div className="bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-6 md:p-8 min-h-[500px]">
-              <h2 className="text-2xl font-elegant font-bold mb-8">
-                {tabs.find(t => t.id === activeTab)?.label}
-              </h2>
-
-              {activeTab === 'orders' && (
-                <div className="space-y-6">
-                  {orders.length === 0 ? (
-                    <div className="text-center py-20 bg-white/5 rounded-3xl border border-dashed border-white/10">
-                      <ShoppingBag className="w-12 h-12 text-white/10 mx-auto mb-4" />
-                      <p className="text-white/60 mb-6">아직 주문 내역이 없습니다.</p>
-                      <Link href="/shop" className="inline-block bg-white/10 hover:bg-white/20 text-white px-6 py-3 rounded-xl transition-all text-sm font-medium">
-                        백도화 비밀상점에서 당신의 첫 번째 셀렉션을 만나보세요.
-                      </Link>
-                    </div>
-                  ) : (
-                    <div className="space-y-4">
-                      {orders.map((order) => {
-                        const cat = getProductCategory(order);
-                        const isPaid = order.payment_status === '결제완료' || order.payment_status === 'paid' || order.payment_status === 'test_paid';
-                        const isPendingBank = order.payment_status === '결제대기' || order.payment_status === 'pending_bank_transfer';
-                        const hasDownloadFile = Boolean(order.report_file_url || order.report_file_path);
-
-                        const getStatusText = () => {
-                          if (cat.isEbook) {
-                            if (isPaid) return '전자책 구매 완료 (즉시 열람 및 다운로드 가능)';
-                            if (isPendingBank) return '무통장 입금 대기 중 (입금 확인 후 즉시 열람)';
-                            return '결제 확인 중';
-                          }
-                          if (cat.isPhysical) {
-                            if (isPaid) return '주문 완료 (출고 준비 중 - 영업일 2~5일 이내 발송)';
-                            if (isPendingBank) return '무통장 입금 대기 중 (입금 확인 후 배송 준비)';
-                            return '결제 확인 중';
-                          }
-                          // Report
-                          switch (order.report_status) {
-                            case '작성중':
-                            case 'writing': 
-                              return '마스터가 사주 리포트를 정밀 제작 중입니다. (1~2일 소요)';
-                            case '발송완료':
-                            case 'ready':
-                            case 'sent': 
-                              return '리포트가 완성되었습니다. 다운로드할 수 있습니다.';
-                            case '접수완료':
-                            case 'pending':
-                            default: 
-                              return isPaid ? '리포트 신청 접수 완료 (제작 대기)' : '입금/결제 대기 중';
-                          }
-                        };
-                        
-                        return (
-                          <div key={order.id} className="p-6 rounded-2xl bg-white/5 border border-white/5 hover:border-accent-gold/20 transition-all">
-                            <div className="flex flex-col md:flex-row justify-between gap-4">
-                              <div className="space-y-2">
-                                <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                  <span className="text-[10px] text-white/40 uppercase tracking-widest">
-                                    {order.created_at ? new Date(order.created_at).toLocaleDateString('ko-KR') : '-'}
-                                  </span>
-                                  <span className="text-[10px] text-white/30">주문ID: {order.id?.slice(0, 8)}</span>
-                                  
-                                  {/* 상품 분류 태그 */}
-                                  {cat.isEbook && (
-                                    <span className="text-[9px] px-2 py-0.5 rounded-full border border-purple-500/30 bg-purple-500/10 text-purple-300">
-                                      전자책
-                                    </span>
-                                  )}
-                                  {cat.isReport && (
-                                    <span className="text-[9px] px-2 py-0.5 rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-300">
-                                      사주 리포트
-                                    </span>
-                                  )}
-                                  {cat.isPhysical && (
-                                    <span className="text-[9px] px-2 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
-                                      실물 배송
-                                    </span>
-                                  )}
-
-                                  {/* 결제 상태 배지 */}
-                                  <span className={`text-[9px] px-2 py-0.5 rounded-full border ${
-                                    isPaid 
-                                      ? 'border-green-500/30 bg-green-500/10 text-green-400' 
-                                      : isPendingBank
-                                      ? 'border-amber-500/30 bg-amber-500/10 text-amber-400'
-                                      : 'border-white/10 bg-white/5 text-white/40'
-                                  }`}>
-                                    {isPaid ? '결제완료' : isPendingBank ? '입금대기' : '대기중'}
-                                  </span>
-                                </div>
-
-                                <h3 className="text-base font-bold text-white">{order.product_name || order.product_title || '백도화 상품'}</h3>
-                                <p className="text-xs text-accent-gold/90 font-medium">{getStatusText()}</p>
-                              </div>
-                              
-                              <div className="flex items-center md:items-end justify-between md:flex-col gap-3">
-                                <p className="text-sm font-elegant text-white/70">{order.amount?.toLocaleString()}원</p>
-                                
-                                <div className="flex items-center gap-2">
-                                  {/* 전자책일 경우: 파일 다운로드 또는 비첩 즉시 열람 */}
-                                  {cat.isEbook && (
-                                    <>
-                                      {hasDownloadFile ? (
-                                        <button 
-                                          onClick={() => handleDownload(order.report_file_path, order.report_file_url)}
-                                          className="flex items-center gap-1.5 bg-accent-gold text-[#1A0626] px-4 py-2 rounded-xl text-[11px] font-bold hover:brightness-110 transition-all shadow-lg shadow-accent-gold/20"
-                                        >
-                                          <Download className="w-3.5 h-3.5" /> 전자책 다운로드
-                                        </button>
-                                      ) : (
-                                        <Link 
-                                          href={cat.ebookReadUrl}
-                                          className="flex items-center gap-1.5 bg-accent-gold text-[#1A0626] px-4 py-2 rounded-xl text-[11px] font-bold hover:brightness-110 transition-all shadow-lg shadow-accent-gold/20"
-                                        >
-                                          <BookOpen className="w-3.5 h-3.5" /> 전자책 열람하기
-                                        </Link>
-                                      )}
-                                    </>
-                                  )}
-
-                                  {/* 리포트 상품일 경우: 완성 시 다운로드 버튼 */}
-                                  {cat.isReport && (
-                                    <>
-                                      {hasDownloadFile ? (
-                                        <button 
-                                          onClick={() => handleDownload(order.report_file_path, order.report_file_url)}
-                                          className="flex items-center gap-1.5 bg-accent-gold text-[#1A0626] px-4 py-2 rounded-xl text-[11px] font-bold hover:brightness-110 transition-all shadow-lg shadow-accent-gold/20"
-                                        >
-                                          <Download className="w-3.5 h-3.5" /> 리포트 다운로드
-                                        </button>
-                                      ) : (
-                                        <span className="text-[11px] text-white/40 bg-white/5 px-3 py-1.5 rounded-xl border border-white/10">
-                                          {order.report_status === '작성중' || order.report_status === 'writing' ? '제작 진행 중' : '리포트 준비 중'}
-                                        </span>
-                                      )}
-                                    </>
-                                  )}
-
-                                  {/* 실물 배송 상품일 경우 */}
-                                  {cat.isPhysical && (
-                                    <span className="text-[11px] text-white/40 bg-white/5 px-3 py-1.5 rounded-xl border border-white/10 flex items-center gap-1">
-                                      <Truck className="w-3 h-3 text-white/40" /> 출고 준비 중
-                                    </span>
-                                  )}
-
-                                  <Link 
-                                    href="/mypage/orders"
-                                    className="text-[10px] text-white/40 hover:text-white underline underline-offset-4 pl-1"
-                                  >
-                                    상세보기
-                                  </Link>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {activeTab === 'address' && (
-                <div className="space-y-8">
-                  <div className="flex justify-between items-center">
-                    <p className="text-sm text-white/60">자주 사용하시는 배송지를 관리하세요.</p>
-                    <button className="text-xs bg-white/10 hover:bg-white/20 px-4 py-2 rounded-lg transition-all">신규 등록</button>
-                  </div>
-                  
-                  <div className="p-6 rounded-2xl border border-white/10 bg-white/5">
-                    <p className="text-white/20 text-center py-10 italic">저장된 배송지가 없습니다.</p>
-                  </div>
-                </div>
-              )}
-
-              {activeTab === 'profile' && (
-                <div className="max-w-md space-y-6">
-                  <div>
-                    <label className="block text-xs font-medium text-accent-gold/70 mb-2 uppercase tracking-widest">이메일 계정</label>
-                    <div className="bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-white/60">
-                      {user.email}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-accent-gold/70 mb-2 uppercase tracking-widest">비밀번호 관리</label>
-                    <button className="w-full text-left bg-white/5 border border-white/10 rounded-2xl px-5 py-4 text-sm hover:bg-white/10 transition-all flex justify-between items-center">
-                      비밀번호 변경하기 <ChevronRight className="w-4 h-4 text-white/20" />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#F7F1E5] flex items-center justify-center">
+          <Loader2 className="w-8 h-8 text-[#6B1D2F] animate-spin" />
         </div>
-      </div>
-    </main>
-  );
+      }
+    >
+      <MyPageContent />
+    </Suspense>
+  )
 }

@@ -1,0 +1,445 @@
+if (typeof window !== 'undefined') {
+  throw new Error('lib/server/email-outbox-repo must only be used on the server')
+}
+
+import { resolveTransactionalEmailSender } from './email-sender'
+import {
+  enqueueOrderEmail,
+  processEmailOutboxBatch,
+  type EmailOutboxJob,
+  type EmailOutboxRepository,
+  type EmailOutboxStatus,
+  type OrderEmailContext,
+} from './email-outbox-service'
+import type { OrderEmailType } from './email-templates'
+import { createSupabaseAdminClient } from './supabase-admin'
+
+function isBundleSnapshotContaining(snapshot: unknown, targetType: 'ebook' | 'digital_report'): boolean {
+  if (!Array.isArray(snapshot)) return false
+  return snapshot.some(
+    (entry) =>
+      entry &&
+      typeof entry === 'object' &&
+      (entry as { product_type?: unknown }).product_type === targetType
+  )
+}
+
+export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
+  const admin = createSupabaseAdminClient()
+
+  return {
+    async loadOrderEmailContext(orderId: string): Promise<OrderEmailContext | null> {
+      const { data: order, error } = await admin
+        .from('orders')
+        .select(
+          'id, merchant_uid, user_id, buyer_type, customer_name, customer_email, is_test, is_legacy, order_status, payment_status, refund_status, payment_method, total_amount, updated_at, created_at, product_name, report_review_status, report_file_version, bank_name, bank_account, account_holder, depositor_name, refund_reason, refund_amount, refund_completed_at, cancel_reason, cancelled_at'
+        )
+        .eq('id', orderId)
+        .maybeSingle()
+
+      if (error || !order) {
+        return null
+      }
+
+      const [{ data: items }, { data: payment }] = await Promise.all([
+        admin
+          .from('order_items')
+          .select('product_type, bundle_snapshot')
+          .eq('order_id', orderId),
+        admin
+          .from('payments')
+          .select('id, status, amount, verified_at, created_at')
+          .eq('order_id', orderId)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ])
+
+      let hasEbook = false
+      let hasReport = false
+      for (const item of items ?? []) {
+        if (item.product_type === 'ebook') hasEbook = true
+        if (item.product_type === 'digital_report') hasReport = true
+        if (item.product_type === 'bundle') {
+          if (isBundleSnapshotContaining(item.bundle_snapshot, 'ebook')) hasEbook = true
+          if (isBundleSnapshotContaining(item.bundle_snapshot, 'digital_report')) hasReport = true
+        }
+      }
+
+      return {
+        orderId: String(order.id),
+        merchantUid: String(order.merchant_uid ?? order.id),
+        buyerType: typeof order.buyer_type === 'string' ? order.buyer_type : null,
+        customerName: typeof order.customer_name === 'string' ? order.customer_name : '고객',
+        recipientEmail: typeof order.customer_email === 'string' ? order.customer_email.trim() : null,
+        isTest: Boolean(order.is_test),
+        isLegacy: Boolean(order.is_legacy),
+        orderStatus: typeof order.order_status === 'string' ? order.order_status : null,
+        paymentStatus: typeof order.payment_status === 'string' ? order.payment_status : null,
+        refundStatus: typeof order.refund_status === 'string' ? order.refund_status : null,
+        paymentMethod: typeof order.payment_method === 'string' ? order.payment_method : null,
+        totalAmount: Number(order.total_amount ?? 0),
+        paidAt:
+          (typeof payment?.verified_at === 'string' ? payment.verified_at : null) ??
+          (typeof order.updated_at === 'string' ? order.updated_at : null),
+        createdAt: String(order.created_at ?? new Date().toISOString()),
+        productName: typeof order.product_name === 'string' ? order.product_name : '백도화 상품',
+        hasEbook,
+        hasReport,
+        latestPaymentId: typeof payment?.id === 'string' ? payment.id : null,
+        reportReviewStatus:
+          typeof order.report_review_status === 'string' ? order.report_review_status : null,
+        currentReportVersionNo:
+          typeof order.report_file_version === 'number' ? order.report_file_version : null,
+        bankSnapshot: {
+          bankName: typeof order.bank_name === 'string' ? order.bank_name : null,
+          bankAccount: typeof order.bank_account === 'string' ? order.bank_account : null,
+          accountHolder: typeof order.account_holder === 'string' ? order.account_holder : null,
+          depositorName: typeof order.depositor_name === 'string' ? order.depositor_name : null,
+        },
+        cancelOrRefundReason:
+          (typeof order.refund_reason === 'string' && order.refund_reason) ||
+          (typeof order.cancel_reason === 'string' && order.cancel_reason) ||
+          null,
+        refundAmount:
+          typeof order.refund_amount === 'number' && order.refund_amount > 0
+            ? order.refund_amount
+            : Number(order.total_amount ?? 0),
+        refundProcessedAt:
+          (typeof order.refund_completed_at === 'string' ? order.refund_completed_at : null) ??
+          (typeof order.cancelled_at === 'string' ? order.cancelled_at : null),
+      }
+    },
+
+    async enqueueJob(input) {
+      const { data: inserted, error } = await admin
+        .from('email_outbox')
+        .upsert(
+          {
+            order_id: input.orderId,
+            email_type: input.emailType,
+            recipient_email: input.recipientEmail,
+            is_test: input.isTest,
+            payment_id: input.paymentId,
+            report_version_no: input.reportVersionNo,
+            idempotency_key: input.idempotencyKey,
+            status: 'pending',
+          },
+          {
+            onConflict: 'idempotency_key',
+            ignoreDuplicates: true,
+          }
+        )
+        .select('*')
+        .maybeSingle()
+
+      if (error) {
+        throw new Error(`Failed to enqueue email_outbox: ${error.message}`)
+      }
+
+      if (inserted) {
+        return { job: inserted as EmailOutboxJob, deduplicated: false }
+      }
+
+      const { data: existing, error: fetchErr } = await admin
+        .from('email_outbox')
+        .select('*')
+        .eq('idempotency_key', input.idempotencyKey)
+        .single()
+
+      if (fetchErr || !existing) {
+        throw new Error(`Failed to load deduplicated email_outbox row: ${fetchErr?.message ?? 'missing'}`)
+      }
+      return { job: existing as EmailOutboxJob, deduplicated: true }
+    },
+
+    async claimDueJobs(limit: number, targetJobId?: string | null): Promise<EmailOutboxJob[]> {
+      const { data, error } = await admin.rpc('claim_email_outbox_jobs', {
+        p_limit: limit,
+        p_target_job_id: targetJobId ?? null,
+        p_stale_lock_seconds: 300,
+      })
+
+      if (error) {
+        throw new Error(`claim_email_outbox_jobs failed: ${error.message}`)
+      }
+      return (data ?? []) as EmailOutboxJob[]
+    },
+
+    async finishJob(input: {
+      jobId: string
+      claimToken: string
+      status: EmailOutboxStatus
+      attemptCount: number
+      nextRetryAt?: string | null
+      providerMessageId?: string | null
+      errorCode?: string | null
+      errorMessage?: string | null
+    }): Promise<boolean> {
+      const { data, error } = await admin.rpc('finish_email_outbox_job', {
+        p_job_id: input.jobId,
+        p_claim_token: input.claimToken,
+        p_status: input.status,
+        p_attempt_count: input.attemptCount,
+        p_next_retry_at: input.nextRetryAt ?? null,
+        p_provider_message_id: input.providerMessageId ?? null,
+        p_error_code: input.errorCode ?? null,
+        p_error_message: input.errorMessage ?? null,
+      })
+
+      if (error) {
+        throw new Error(`finish_email_outbox_job failed: ${error.message}`)
+      }
+      return Boolean(data)
+    },
+
+    async getJobById(jobId: string): Promise<EmailOutboxJob | null> {
+      const { data, error } = await admin
+        .from('email_outbox')
+        .select('*')
+        .eq('id', jobId)
+        .maybeSingle()
+
+      if (error || !data) return null
+      return data as EmailOutboxJob
+    },
+
+    async requeueJobForManualRetry(jobId: string): Promise<EmailOutboxJob | null> {
+      const existing = await this.getJobById(jobId)
+      if (!existing) return null
+
+      const nextMaxAttempts = Math.max(existing.max_attempts, existing.attempt_count + 1)
+      const { data, error } = await admin
+        .from('email_outbox')
+        .update({
+          status: 'pending',
+          max_attempts: nextMaxAttempts,
+          next_retry_at: new Date().toISOString(),
+          processing_claim_token: null,
+          processing_started_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', jobId)
+        .neq('status', 'accepted_by_provider')
+        .select('*')
+        .maybeSingle()
+
+      if (error || !data) return null
+      return data as EmailOutboxJob
+    },
+
+    async insertAdminAuditLog(input) {
+      const { error } = await admin.from('admin_audit_logs').insert({
+        admin_user_id: input.adminUserId,
+        action: input.action,
+        target_table: 'email_outbox',
+        target_id: input.targetId,
+        after_summary: input.metadata,
+        note: `관리자 이메일 수동 재발송 (${String(input.metadata.email_type ?? '')})`,
+      })
+      if (error) {
+        throw new Error(`Failed to insert admin_audit_logs: ${error.message}`)
+      }
+    },
+
+    async findRecentMissingEmailTargets(limit: number) {
+      const safeLimit = Math.max(1, Math.min(limit, 50))
+      const sinceIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+
+      const { data: orders, error } = await admin
+        .from('orders')
+        .select('id, order_status, payment_status, refund_status, payment_method, report_review_status, report_file_version')
+        .eq('is_legacy', false)
+        .in('order_status', ['awaiting_deposit', 'paid', 'cancelled', 'refunded'])
+        .or(`updated_at.gte.${sinceIso},cancelled_at.gte.${sinceIso},refund_completed_at.gte.${sinceIso}`)
+        .order('updated_at', { ascending: false })
+        .limit(safeLimit)
+
+      if (error || !orders || orders.length === 0) return []
+
+      const orderIds = orders.map((o) => String(o.id))
+      const { data: existingJobs } = await admin
+        .from('email_outbox')
+        .select('order_id, email_type, report_version_no')
+        .in('order_id', orderIds)
+
+      const existingSet = new Set(
+        (existingJobs ?? []).map(
+          (j) => `${j.order_id}:${j.email_type}:${j.report_version_no ?? ''}`
+        )
+      )
+
+      const targets: Array<{
+        orderId: string
+        emailType: OrderEmailType
+        reportVersionNo?: number | null
+      }> = []
+
+      for (const o of orders) {
+        const oid = String(o.id)
+        if (o.order_status === 'awaiting_deposit' && o.payment_method === 'bank_transfer_manual' && o.refund_status === 'none') {
+          if (!existingSet.has(`${oid}:bank_deposit_guide:`)) {
+            targets.push({ orderId: oid, emailType: 'bank_deposit_guide' })
+          }
+        } else if (o.order_status === 'paid' && o.refund_status === 'none') {
+          if (!existingSet.has(`${oid}:purchase_complete:`)) {
+            targets.push({ orderId: oid, emailType: 'purchase_complete' })
+          }
+          if (o.report_review_status === 'approved' && typeof o.report_file_version === 'number') {
+            if (!existingSet.has(`${oid}:report_ready:${o.report_file_version}`)) {
+              targets.push({
+                orderId: oid,
+                emailType: 'report_ready',
+                reportVersionNo: o.report_file_version,
+              })
+            }
+          }
+        } else if (o.order_status === 'cancelled' || o.payment_status === '취소완료') {
+          if (!existingSet.has(`${oid}:order_cancelled:`)) {
+            targets.push({ orderId: oid, emailType: 'order_cancelled' })
+          }
+        } else if (
+          (o.order_status === 'refunded' || o.payment_status === '환불완료') &&
+          o.refund_status === 'completed'
+        ) {
+          if (!existingSet.has(`${oid}:refund_complete:`)) {
+            targets.push({ orderId: oid, emailType: 'refund_complete' })
+          }
+        }
+      }
+
+      return targets
+    },
+  }
+}
+
+export interface SafeOrderEmailTriggerResult {
+  triggered: boolean
+  enqueued?: boolean
+  jobId?: string
+  status?: string
+  reason?: string
+}
+
+/**
+ * 주문/결제/리포트 승인 등 핵심 비즈니스 트랜잭션 이후 비차단 방식으로 이메일을 대기열에 넣고 즉시 1회 발송 시도한다.
+ * 이메일 발송 또는 대기열 오류가 발생해도 호출자 트랜잭션을 절대 실패시키지 않는다.
+ */
+export async function triggerOrderEmailSafe(input: {
+  orderId: string
+  emailType: OrderEmailType
+  paymentId?: string | null
+  reportVersionNo?: number | null
+}): Promise<SafeOrderEmailTriggerResult> {
+  try {
+    const repo = createSupabaseEmailOutboxRepo()
+    const enqueued = await enqueueOrderEmail(repo, input)
+    if (!enqueued.enqueued || !enqueued.job) {
+      return {
+        triggered: false,
+        enqueued: false,
+        reason: enqueued.reason,
+      }
+    }
+
+    if (enqueued.job.status === 'accepted_by_provider') {
+      return {
+        triggered: true,
+        enqueued: false,
+        jobId: enqueued.job.id,
+        status: enqueued.job.status,
+      }
+    }
+
+    const summary = await processEmailOutboxBatch(repo, resolveTransactionalEmailSender, {
+      limit: 1,
+      targetJobId: enqueued.job.id,
+    })
+
+    return {
+      triggered: true,
+      enqueued: !enqueued.deduplicated,
+      jobId: enqueued.job.id,
+      status: summary.sent > 0 ? 'accepted_by_provider' : 'queued_or_retry',
+    }
+  } catch (err) {
+    console.error('[email-outbox] non-blocking trigger error', {
+      orderId: input.orderId,
+      emailType: input.emailType,
+      message: err instanceof Error ? err.message.slice(0, 160) : 'unknown_error',
+    })
+    return {
+      triggered: false,
+      reason: 'EMAIL_OUTBOX_ERROR',
+    }
+  }
+}
+
+export async function triggerOrderEmailByMerchantUidSafe(input: {
+  merchantUid: string
+  emailType: OrderEmailType
+  paymentId?: string | null
+  reportVersionNo?: number | null
+}): Promise<SafeOrderEmailTriggerResult> {
+  try {
+    const admin = createSupabaseAdminClient()
+    const { data, error } = await admin
+      .from('orders')
+      .select('id')
+      .eq('merchant_uid', input.merchantUid)
+      .maybeSingle()
+
+    if (error || !data?.id) {
+      return { triggered: false, reason: 'ORDER_NOT_FOUND_BY_MERCHANT_UID' }
+    }
+
+    return await triggerOrderEmailSafe({
+      orderId: String(data.id),
+      emailType: input.emailType,
+      paymentId: input.paymentId,
+      reportVersionNo: input.reportVersionNo,
+    })
+  } catch (err) {
+    console.error('[email-outbox] non-blocking merchant_uid lookup error', {
+      merchantUid: input.merchantUid,
+      emailType: input.emailType,
+      message: err instanceof Error ? err.message.slice(0, 160) : 'unknown_error',
+    })
+    return { triggered: false, reason: 'EMAIL_OUTBOX_LOOKUP_ERROR' }
+  }
+}
+
+export interface SanitizedAdminEmailLog {
+  id: string
+  email_type: OrderEmailType
+  recipient_email: string
+  is_test: boolean
+  report_version_no: number | null
+  status: EmailOutboxStatus
+  attempt_count: number
+  max_attempts: number
+  next_retry_at: string
+  provider_message_id: string | null
+  error_code: string | null
+  error_message: string | null
+  sent_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export async function listOrderEmailOutboxLogs(orderId: string): Promise<SanitizedAdminEmailLog[]> {
+  const admin = createSupabaseAdminClient()
+  const { data, error } = await admin
+    .from('email_outbox')
+    .select(
+      'id, email_type, recipient_email, is_test, report_version_no, status, attempt_count, max_attempts, next_retry_at, provider_message_id, error_code, error_message, sent_at, created_at, updated_at'
+    )
+    .eq('order_id', orderId)
+    .order('created_at', { ascending: false })
+    .limit(50)
+
+  if (error) {
+    throw new Error(`Failed to load email_outbox logs: ${error.message}`)
+  }
+  return (data ?? []) as SanitizedAdminEmailLog[]
+}

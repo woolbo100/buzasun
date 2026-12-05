@@ -10,6 +10,8 @@ import {
   Settings, Layers, AlignLeft
 } from "lucide-react";
 import Image from "next/image";
+import EbookBundleManager from "@/components/admin/EbookBundleManager";
+import { isoToKstDateTimeLocal, kstDateTimeLocalToIso, resolveEffectiveProductPricing } from "@/lib/pricing";
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<any[]>([]);
@@ -29,6 +31,10 @@ export default function AdminProductsPage() {
     type: "physical",
     category: "ENERGY CARE",
     price: 0,
+    sale_price: "" as string | number,
+    is_sale_active: false,
+    sale_start_at: "",
+    sale_end_at: "",
     short_description: "",
     description: "",
     main_image: "",
@@ -82,7 +88,30 @@ export default function AdminProductsPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.slug || !formData.name || formData.price <= 0) {
-      alert("상품명, 슬러그, 가격은 필수 입력 사항입니다.");
+      alert("상품명, 슬러그, 기본 판매가격은 필수 입력 사항입니다.");
+      return;
+    }
+
+    const parsedSalePrice =
+      formData.sale_price === "" || formData.sale_price === null
+        ? null
+        : Number(formData.sale_price);
+
+    if (parsedSalePrice !== null) {
+      if (!Number.isInteger(parsedSalePrice) || parsedSalePrice <= 0 || parsedSalePrice >= formData.price) {
+        alert(`할인 판매가격(${parsedSalePrice}원)은 기본 판매가격(${formData.price.toLocaleString()}원)보다 낮은 1원 이상의 정수여야 합니다. 기본가를 낮추려면 할인가도 함께 낮추거나 비워 주세요.`);
+        return;
+      }
+    }
+    if (formData.is_sale_active && parsedSalePrice === null) {
+      alert("할인을 활성화하려면 할인 판매가격을 입력해 주세요.");
+      return;
+    }
+
+    const saleStartIso = kstDateTimeLocalToIso(formData.sale_start_at);
+    const saleEndIso = kstDateTimeLocalToIso(formData.sale_end_at);
+    if (saleStartIso && saleEndIso && Date.parse(saleEndIso) <= Date.parse(saleStartIso)) {
+      alert("할인 종료 일시는 시작 일시보다 이후여야 합니다.");
       return;
     }
 
@@ -96,6 +125,10 @@ export default function AdminProductsPage() {
         type: formData.type,
         category: formData.category,
         price: formData.price,
+        sale_price: parsedSalePrice,
+        is_sale_active: formData.is_sale_active,
+        sale_start_at: saleStartIso,
+        sale_end_at: saleEndIso,
         short_description: formData.short_description,
         description: formData.description,
         main_image: formData.main_image,
@@ -152,6 +185,10 @@ export default function AdminProductsPage() {
       type: "physical",
       category: "ENERGY CARE",
       price: 0,
+    sale_price: "" as string | number,
+    is_sale_active: false,
+    sale_start_at: "",
+    sale_end_at: "",
       short_description: "",
       description: "",
       main_image: "",
@@ -166,7 +203,7 @@ export default function AdminProductsPage() {
       use_options: false,
       option_name: "",
       option_values: "",
-      payment_name: ""
+      payment_name: "",
     });
   };
 
@@ -234,6 +271,10 @@ export default function AdminProductsPage() {
       type: product.type || "physical",
       category: product.category || "ENERGY CARE",
       price: product.price,
+      sale_price: product.sale_price ?? "",
+      is_sale_active: Boolean(product.is_sale_active),
+      sale_start_at: isoToKstDateTimeLocal(product.sale_start_at),
+      sale_end_at: isoToKstDateTimeLocal(product.sale_end_at),
       short_description: product.short_description || "",
       description: product.description || "",
       main_image: product.main_image || "",
@@ -380,7 +421,31 @@ export default function AdminProductsPage() {
                       </div>
                     </td>
                     <td className="px-6 py-6">
-                      <p className="text-base font-bold text-white">₩{product.price?.toLocaleString()}</p>
+                      {(() => {
+                        const pr = resolveEffectiveProductPricing(product);
+                        const statusMap: Record<string, { label: string; cls: string }> = {
+                          none: { label: '할인 미적용', cls: 'text-white/40 border-white/10 bg-white/5' },
+                          scheduled: { label: '할인 예정', cls: 'text-sky-300 border-sky-500/30 bg-sky-500/10' },
+                          active: { label: `할인 진행 중 (${pr.discountPercent}%↓)`, cls: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/15' },
+                          ended: { label: '할인 종료', cls: 'text-amber-300 border-amber-500/30 bg-amber-500/10' },
+                        };
+                        const st = statusMap[pr.saleStatus] || statusMap.none;
+                        return (
+                          <div className="space-y-1">
+                            {pr.isSaleApplied ? (
+                              <div className="flex items-baseline gap-2">
+                                <span className="text-xs text-white/40 line-through">₩{pr.basePrice.toLocaleString()}</span>
+                                <span className="text-base font-bold text-emerald-300">₩{pr.effectivePrice.toLocaleString()}</span>
+                              </div>
+                            ) : (
+                              <p className="text-base font-bold text-white">₩{pr.basePrice.toLocaleString()}</p>
+                            )}
+                            <span className={`inline-block text-[10px] px-2 py-0.5 rounded border ${st.cls}`}>
+                              {st.label}
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="px-6 py-6">
                       <div className="flex items-center gap-3 flex-wrap">
@@ -439,6 +504,8 @@ export default function AdminProductsPage() {
         </div>
       </div>
 
+      <EbookBundleManager onProductsChanged={fetchProducts} />
+
       {/* [모달] 상품 등록/수정 폼 */}
       {isFormOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/90 backdrop-blur-xl">
@@ -491,6 +558,7 @@ export default function AdminProductsPage() {
                       <select value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})}
                         className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 focus:border-accent-gold/50 outline-none appearance-none">
                         <option value="digital_ebook">Digital E-book (전자책)</option>
+                        <option value="digital_bundle">Digital Bundle (전자책 번들)</option>
                         <option value="digital_report">Digital Report (리포트)</option>
                         <option value="physical">Physical (실물 상품)</option>
                       </select>
@@ -506,9 +574,85 @@ export default function AdminProductsPage() {
                       </select>
                     </div>
                     <div className="space-y-2">
-                      <label className="text-[11px] text-white/40 uppercase font-bold tracking-tighter">가격 (Price) *</label>
+                      <label className="text-[11px] text-white/40 uppercase font-bold tracking-tighter">기본 판매가격 (Base Price) *</label>
                       <input type="number" required value={formData.price} onChange={e => setFormData({...formData, price: parseInt(e.target.value) || 0})}
                         className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 focus:border-accent-gold/50 outline-none text-accent-gold font-bold" />
+                    </div>
+                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/10 space-y-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-bold text-white">할인 가격 및 기간 설정 (선택)</p>
+                          <p className="text-[10px] text-white/40">한국 시간(KST) 기준이며, 기간 미입력 시 상시 할인이 적용됩니다.</p>
+                        </div>
+                        <label className="inline-flex items-center gap-2 text-xs font-bold text-accent-gold cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={formData.is_sale_active}
+                            onChange={e => setFormData({ ...formData, is_sale_active: e.target.checked })}
+                            className="w-4 h-4 accent-[#d4af37]"
+                          />
+                          <span>할인 적용</span>
+                        </label>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[10px] text-white/50">할인 판매가격 (원)</label>
+                          <input
+                            type="number"
+                            min={1}
+                            placeholder="예: 15000"
+                            value={formData.sale_price}
+                            onChange={e => setFormData({ ...formData, sale_price: e.target.value === '' ? '' : (parseInt(e.target.value) || 0) })}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-emerald-300 font-bold outline-none"
+                          />
+                        </div>
+                        <div className="space-y-1 flex flex-col justify-end">
+                          {(() => {
+                            const preview = resolveEffectiveProductPricing({
+                              price: formData.price,
+                              sale_price: formData.sale_price === '' ? null : Number(formData.sale_price),
+                              is_sale_active: formData.is_sale_active,
+                              sale_start_at: kstDateTimeLocalToIso(formData.sale_start_at),
+                              sale_end_at: kstDateTimeLocalToIso(formData.sale_end_at),
+                            });
+                            const rate =
+                              formData.price > 0 && formData.sale_price !== '' && Number(formData.sale_price) < formData.price && Number(formData.sale_price) > 0
+                                ? Math.round(((formData.price - Number(formData.sale_price)) / formData.price) * 100)
+                                : 0;
+                            const labelMap: Record<string, string> = {
+                              none: '미적용',
+                              scheduled: '예정',
+                              active: '진행 중',
+                              ended: '종료',
+                            };
+                            return (
+                              <div className="text-xs px-3 py-2.5 rounded-xl bg-black/30 border border-white/10 text-white/80">
+                                할인율 <strong>{rate}%</strong> · 상태 <strong>{labelMap[preview.saleStatus]}</strong>
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[10px] text-white/50">할인 시작 일시 (KST, 선택)</label>
+                          <input
+                            type="datetime-local"
+                            value={formData.sale_start_at}
+                            onChange={e => setFormData({ ...formData, sale_start_at: e.target.value })}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10px] text-white/50">할인 종료 일시 (KST, 선택)</label>
+                          <input
+                            type="datetime-local"
+                            value={formData.sale_end_at}
+                            onChange={e => setFormData({ ...formData, sale_end_at: e.target.value })}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none"
+                          />
+                        </div>
+                      </div>
                     </div>
                     <div className="space-y-2">
                       <label className="text-[11px] text-white/40 uppercase font-bold tracking-tighter text-accent-gold">결제용 상품명 (Payment Name)</label>

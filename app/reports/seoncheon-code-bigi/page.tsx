@@ -38,6 +38,7 @@ import {
 } from 'lucide-react'
 import RecommendedForCards, { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
+import EbookPurchaseSelector from '@/components/EbookPurchaseSelector'
 import { seoncheonCodeAssets } from './assets'
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -824,6 +825,13 @@ export default function SeoncheonCodeBigiPage() {
                             <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
                           </button>
                         </div>
+
+                        <EbookPurchaseSelector
+                          baseProductId={productData.productId}
+                          fallbackName={productData.title}
+                          fallbackPrice={productData.price}
+                          fallbackImage={productData.heroImage}
+                        />
                       </div>
                     </div>
 

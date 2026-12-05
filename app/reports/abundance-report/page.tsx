@@ -7,6 +7,7 @@ import GlobalBackground from '@/components/GlobalBackground'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
+import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
 import { addToCart } from '@/hooks/useCart'
 import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
@@ -71,6 +72,7 @@ const ABUNDANCE_STORY_IMAGE_2 = {
 
 export default function AbundanceReportPage() {
   const router = useRouter()
+  const livePrice = useLiveProductPrice('abundance-report', 39000)
   useScrollAnimation()
   const { isActive } = useProductActiveStatus('abundance-report')
 
@@ -249,7 +251,7 @@ export default function AbundanceReportPage() {
                         <div className="pt-2">
                           <div className="flex flex-wrap items-baseline gap-3">
                             <span className="text-3xl sm:text-4xl md:text-[42px] font-elegant font-bold text-[#FAF7F2] tracking-tight">
-                              39,000원
+                              {livePrice.effectivePrice.toLocaleString()}원
                             </span>
                             <span className="text-xs sm:text-sm text-[#8FD3B6] font-medium tracking-wide">
                               1:1 맞춤 PDF 리포트 · 오행 아트카드 + 오행 수호자 카드 증정
@@ -719,7 +721,7 @@ export default function AbundanceReportPage() {
                         onClick={handlePurchase}
                         className="w-full sm:w-auto min-w-[280px] sm:min-w-[320px] lg:min-w-[340px] py-4 sm:py-4.5 px-7 sm:px-8 rounded-2xl font-bold text-base sm:text-[16.5px] hover:scale-[1.01] active:scale-95 transition-all duration-300 bg-gradient-to-br from-[#3A5F53] to-[#25443B] border border-[#E5C378]/90 text-[#FAF7F2] shadow-[0_4px_18px_rgba(20,43,36,0.35)] hover:shadow-[0_0_22px_rgba(96,143,130,0.45)] hover:brightness-110 text-center"
                       >
-                        나의 선천코드 풍요 리포트 신청하기 · 39,000원
+                        나의 선천코드 풍요 리포트 신청하기 · {livePrice.effectivePrice.toLocaleString()}원
                       </button>
                       <p className="mt-2.5 text-[12px] sm:text-[13px] text-[#8FB4A4]/85 font-light tracking-wide text-center lg:text-right">
                         1:1 맞춤 PDF · 오행 아트카드 + 수호자 카드 2종 증정
@@ -797,7 +799,7 @@ export default function AbundanceReportPage() {
                   </p>
 
                   <div className="inline-flex items-center justify-center px-5 py-2 rounded-full bg-[#1A3830]/60 border border-[#608F82]/40 text-xs md:text-sm text-[#8FD3B6] font-medium mb-8">
-                    39,000원 · 1:1 맞춤 PDF · 오행 아트카드 + 수호자 카드 2종 포함
+                    {livePrice.effectivePrice.toLocaleString()}원 · 1:1 맞춤 PDF · 오행 아트카드 + 수호자 카드 2종 포함
                   </div>
 
                   {/* 구매 버튼 2개 (장바구니 담기 + 바로 신청하기) */}
@@ -1001,8 +1003,18 @@ export default function AbundanceReportPage() {
 
                     {/* 3. 가격 */}
                     <div className="mb-5">
+                      {livePrice.isSaleApplied && (
+                        <div className="flex items-center justify-center gap-2 mb-1">
+                          <span className="text-sm text-[#EDE6DA]/50 line-through">
+                            {livePrice.basePrice.toLocaleString()}원
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#2F5B4E] text-[#FAF7F2] text-xs font-bold">
+                            {livePrice.discountPercent}% OFF
+                          </span>
+                        </div>
+                      )}
                       <span className="text-3xl sm:text-[36px] font-elegant font-bold text-[#FAF7F2] tracking-tight">
-                        39,000<span className="text-2xl sm:text-[28px] font-medium ml-1">원</span>
+                        {livePrice.effectivePrice.toLocaleString()}<span className="text-2xl sm:text-[28px] font-medium ml-1">원</span>
                       </span>
                     </div>
 

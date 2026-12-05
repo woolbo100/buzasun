@@ -6,6 +6,7 @@ import Link from 'next/link'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
+import { resolveEffectiveProductPricing } from '@/lib/pricing'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
 
@@ -315,9 +316,29 @@ export default function ShopPage() {
                             <div className="pt-6">
                               <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-[var(--accent-gold)]/30 to-transparent mb-6"></div>
                               <div className="flex justify-between items-center">
-                                <span className="text-xl font-elegant text-[var(--accent-gold)] tracking-widest font-bold">
-                                  ₩{product.price?.toLocaleString()}
-                                </span>
+                                {(() => {
+                                  const pr = resolveEffectiveProductPricing(product)
+                                  if (pr.isSaleApplied) {
+                                    return (
+                                      <div className="flex items-baseline gap-2 flex-wrap">
+                                        <span className="text-xs text-[#EDE6DA]/40 line-through">
+                                          ₩{pr.basePrice.toLocaleString()}
+                                        </span>
+                                        <span className="text-xl font-elegant text-[var(--accent-gold)] tracking-widest font-bold">
+                                          ₩{pr.effectivePrice.toLocaleString()}
+                                        </span>
+                                        <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#6E2334] text-[#FAF8F3]">
+                                          {pr.discountPercent}% OFF
+                                        </span>
+                                      </div>
+                                    )
+                                  }
+                                  return (
+                                    <span className="text-xl font-elegant text-[var(--accent-gold)] tracking-widest font-bold">
+                                      ₩{pr.basePrice.toLocaleString()}
+                                    </span>
+                                  )
+                                })()}
                                 <i className="fas fa-arrow-right text-[var(--accent-gold)]/40 group-hover:translate-x-2 transition-transform duration-500"></i>
                               </div>
                             </div>

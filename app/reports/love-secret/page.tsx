@@ -31,6 +31,7 @@ import {
 } from 'lucide-react'
 import RecommendedForCards from '@/components/RecommendedForCards'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
+import EbookPurchaseSelector from '@/components/EbookPurchaseSelector'
 import { loveSecretAssets } from './assets'
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -411,6 +412,13 @@ export default function LoveSecretEbookPage() {
                             <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
                           </button>
                         </div>
+
+                        <EbookPurchaseSelector
+                          baseProductId={productData.productId}
+                          fallbackName={productData.title}
+                          fallbackPrice={productData.price}
+                          fallbackImage={productData.heroImage}
+                        />
                       </div>
 
                       {/* 우측: 목업 이미지 유지 (글과 이미지 사이 여백 충분히 확보) */}

@@ -11,6 +11,7 @@ import { ChevronRight } from 'lucide-react'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import ReportCommonInfo from '@/components/ReportCommonInfo'
 import { useRouter } from 'next/navigation'
+import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
 import { addToCart } from '@/hooks/useCart'
 import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
@@ -83,6 +84,7 @@ const AWAKENING_STORY_IMAGE_CONFIG = {
 export default function BaekdohwaReportPage() {
   useScrollAnimation()
   const router = useRouter()
+  const livePrice = useLiveProductPrice('baekdohwa-report', 39000)
   const { isActive } = useProductActiveStatus('baekdohwa-report')
 
   // 1. 기존 바로 결제 로직 보존
@@ -288,7 +290,7 @@ export default function BaekdohwaReportPage() {
                         <div className="pt-2">
                           <div className="flex flex-wrap items-baseline gap-3">
                             <span className="text-3xl sm:text-4xl md:text-[42px] font-elegant font-bold text-[#FAF7F2] tracking-tight">
-                              39,000원
+                              {livePrice.effectivePrice.toLocaleString()}원
                             </span>
                             <span className="text-xs sm:text-sm text-[#D9A8A7] font-medium tracking-wide">
                               1:1 맞춤 PDF 리포트 · 오행 아트카드 + 오행 수호자 카드 증정
@@ -773,7 +775,7 @@ export default function BaekdohwaReportPage() {
                         onClick={handlePurchase}
                         className="w-full sm:w-auto min-w-[280px] sm:min-w-[320px] lg:min-w-[340px] py-4 sm:py-4.5 px-7 sm:px-8 rounded-2xl font-bold text-base sm:text-[16.5px] hover:scale-[1.01] active:scale-95 transition-all duration-300 bg-gradient-to-br from-[#B57987] to-[#7D4954] border border-[rgba(229,196,187,0.5)] text-[#FAF6EE] shadow-[0_4px_18px_rgba(125,73,84,0.3)] hover:shadow-[0_0_22px_rgba(181,121,135,0.45)] hover:brightness-110 text-center"
                       >
-                        나의 선천코드 리포트 신청하기 · 39,000원
+                        나의 선천코드 리포트 신청하기 · {livePrice.effectivePrice.toLocaleString()}원
                       </button>
                       <p className="mt-2.5 text-[12px] sm:text-[13px] text-[#D9A8A7]/80 font-light tracking-wide text-center lg:text-right">
                         1:1 맞춤 PDF · 오행 아트카드 + 수호자 카드 증정
@@ -837,7 +839,7 @@ export default function BaekdohwaReportPage() {
                   </p>
 
                   <div className="inline-flex items-center justify-center px-5 py-2 rounded-full bg-[#B7788D]/15 border border-[#B7788D]/35 text-xs md:text-sm text-[#D9A8A7] font-medium mb-8">
-                    39,000원 · 맞춤 PDF · 오행 아트카드 + 수호자 카드 2종 포함
+                    {livePrice.effectivePrice.toLocaleString()}원 · 맞춤 PDF · 오행 아트카드 + 수호자 카드 2종 포함
                   </div>
 
                   {/* 구매 버튼 (기존 상단/하단 동작 재사용) */}
@@ -937,8 +939,18 @@ export default function BaekdohwaReportPage() {
 
                     {/* 3. 가격 (중앙 강조) */}
                     <div className="mb-5">
+                      {livePrice.isSaleApplied && (
+                        <div className="flex items-center justify-center gap-2 mb-1">
+                          <span className="text-sm text-[#EDE6DA]/50 line-through">
+                            {livePrice.basePrice.toLocaleString()}원
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#6E2334] text-[#FAF7F2] text-xs font-bold">
+                            {livePrice.discountPercent}% OFF
+                          </span>
+                        </div>
+                      )}
                       <span className="text-3xl sm:text-[36px] font-elegant font-bold text-[#FAF7F2] tracking-tight">
-                        39,000<span className="text-2xl sm:text-[28px] font-medium ml-1">원</span>
+                        {livePrice.effectivePrice.toLocaleString()}<span className="text-2xl sm:text-[28px] font-medium ml-1">원</span>
                       </span>
                     </div>
 

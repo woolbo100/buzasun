@@ -10,6 +10,7 @@ import GlobalBackground from '@/components/GlobalBackground'
 import Reveal from '@/components/Reveal'
 import { useCart, CartItem } from '@/hooks/useCart'
 import { supabase } from '@/lib/supabase'
+import { calculateShippingFee, DEFAULT_SHIPPING_POLICY, type ShippingPolicy } from '@/lib/pricing'
 import { Plus, Minus, Trash2, ShoppingBag, ArrowRight, AlertCircle } from 'lucide-react'
 
 export default function CartPage() {
@@ -17,41 +18,78 @@ export default function CartPage() {
   const { cartItems, removeFromCart, updateCartQuantity, totalPrice } = useCart()
   const [mounted, setMounted] = useState(false)
   const [inactiveSlugs, setInactiveSlugs] = useState<string[]>([])
+  const [availabilityWarning, setAvailabilityWarning] = useState<string | null>(null)
+  const [priceChangedNotice, setPriceChangedNotice] = useState<string | null>(null)
+  const [serverVerifiedSubtotal, setServerVerifiedSubtotal] = useState<number | null>(null)
+  const [serverPhysicalSubtotal, setServerPhysicalSubtotal] = useState<number | null>(null)
+  const [shippingPolicy, setShippingPolicy] = useState<ShippingPolicy>(DEFAULT_SHIPPING_POLICY)
 
   // SSR 환경에서 클라이언트가 마운트될 때까지 대기하여 hydration 오류를 방지합니다
   useEffect(() => {
     setMounted(true)
   }, [])
 
-  // 장바구니에 담긴 상품들의 판매 활성화 여부(is_active) 실시간 확인
+  // 장바구니 상품의 판매 가능 여부 및 최신 서버 가격 재검증
   useEffect(() => {
     if (!mounted || cartItems.length === 0) {
       setInactiveSlugs([])
+      setAvailabilityWarning(null)
+      setPriceChangedNotice(null)
+      setServerVerifiedSubtotal(null)
       return
     }
     let cancelled = false
-    async function checkCartActiveStatus() {
+    async function checkCartAvailabilityAndPrices() {
       try {
-        const slugs = Array.from(new Set(cartItems.map(item => item.slug).filter(Boolean)))
-        if (slugs.length === 0) return
-        const { data, error } = await supabase
-          .from('products')
-          .select('slug, product_id, is_active')
-          .eq('is_active', false)
+        const res = await fetch('/api/products/availability', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ productIds: cartItems.map((item) => item.id || item.slug || '') }),
+          cache: 'no-store',
+        })
+        const json = await res.json().catch(() => null)
+        if (cancelled || !res.ok || !json?.ok) return
 
-        if (!cancelled && !error && data) {
-          const inactiveSet = new Set<string>()
-          for (const row of data) {
-            if (row.slug) inactiveSet.add(row.slug)
-            if (row.product_id) inactiveSet.add(row.product_id)
+        const checkedItems = Array.isArray(json.items) ? json.items : []
+        const blocked: string[] = []
+        let calcSubtotal = 0
+        let calcPhysicalSubtotal = 0
+        let anyPriceChanged = false
+
+        cartItems.forEach((item, idx) => {
+          const check = checkedItems[idx]
+          if (!check || !check.available) {
+            blocked.push(item.slug || item.id)
           }
-          setInactiveSlugs(slugs.filter(s => inactiveSet.has(s)))
+          const srvPrice = Number(check?.product?.price ?? item.price)
+          const srvType = check?.product?.type || item.type
+          if (check?.product && Number.isInteger(srvPrice) && srvPrice !== item.price) {
+            anyPriceChanged = true
+          }
+          const lineTotal = srvPrice * item.quantity
+          calcSubtotal += lineTotal
+          if (srvType === 'physical') {
+            calcPhysicalSubtotal += lineTotal
+          }
+        })
+
+        if (json.shippingPolicy) {
+          setShippingPolicy(json.shippingPolicy)
         }
+        setInactiveSlugs(blocked)
+        setAvailabilityWarning(json.available ? null : (json.reasonMessage || '현재 구매할 수 없는 상품이 포함되어 있습니다.'))
+        setPriceChangedNotice(
+          anyPriceChanged
+            ? '장바구니에 담은 이후 상품 가격이 변경되어 최신 서버 판매가로 자동 반영되었습니다.'
+            : null
+        )
+        setServerVerifiedSubtotal(calcSubtotal)
+        setServerPhysicalSubtotal(calcPhysicalSubtotal)
       } catch (err) {
-        console.error('Failed to check cart items active status:', err)
+        console.error('Failed to verify cart availability:', err)
       }
     }
-    checkCartActiveStatus()
+    checkCartAvailabilityAndPrices()
     return () => {
       cancelled = true
     }
@@ -76,9 +114,14 @@ export default function CartPage() {
   // 실물 상품이 포함되어 있는지 여부 체크
   const hasPhysicalProduct = cartItems.some(item => item.type === 'physical')
 
-  // 배송비 계산: 실물 상품이 있고, 총액이 50,000원 미만인 경우에만 3,000원 부과 (디지털 상품만 있거나 5만원 이상 시 무료)
-  const shippingFee = (hasPhysicalProduct && totalPrice < 50000) ? 3000 : 0
-  const finalPrice = totalPrice + shippingFee
+  // 배송비 계산: 실물 상품 소계(할인 반영 후)만을 기준으로 서버 배송 정책에 따라 계산
+  const effectiveSubtotal = serverVerifiedSubtotal ?? totalPrice
+  const localPhysicalSubtotal = cartItems
+    .filter(item => item.type === 'physical')
+    .reduce((sum, item) => sum + item.price * item.quantity, 0)
+  const effectivePhysicalSubtotal = serverPhysicalSubtotal ?? localPhysicalSubtotal
+  const shippingFee = hasPhysicalProduct ? calculateShippingFee(effectivePhysicalSubtotal, shippingPolicy) : 0
+  const finalPrice = effectiveSubtotal + shippingFee
 
   return (
     <main className="relative min-h-screen bg-[#0a0514] text-white selection:bg-[var(--accent-gold)] selection:text-black">
@@ -218,9 +261,9 @@ export default function CartPage() {
                             {shippingFee > 0 ? `₩${shippingFee.toLocaleString()}` : '무료 배송'}
                           </span>
                         </div>
-                        {hasPhysicalProduct && totalPrice < 50000 && (
-                          <p className="text-[10px] text-[var(--accent-gold)] opacity-50 text-right leading-none">
-                            ※ 50,000원 이상 구매 시 배송비 무료
+                        {hasPhysicalProduct && shippingPolicy.freeShippingEnabled && shippingFee > 0 && (
+                          <p className="text-[10px] text-[var(--accent-gold)] opacity-70 text-right leading-none">
+                            ※ 실물 상품 {shippingPolicy.freeShippingThreshold.toLocaleString()}원 이상 구매 시 배송비 무료
                           </p>
                         )}
                         <div className="pt-4 border-t border-white/10 flex justify-between items-center">
@@ -230,10 +273,16 @@ export default function CartPage() {
                       </div>
 
                       <div className="space-y-3">
-                        {hasInactiveItems && (
+                        {priceChangedNotice && (
+                          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs text-amber-200 leading-relaxed flex items-start gap-2">
+                            <AlertCircle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                            <span>{priceChangedNotice}</span>
+                          </div>
+                        )}
+                        {(hasInactiveItems || availabilityWarning) && (
                           <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-200 leading-relaxed flex items-start gap-2">
                             <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                            <span>현재 판매하지 않는 상품이 포함되어 있습니다. 해당 상품을 삭제하신 후 주문해 주세요.</span>
+                            <span>{availabilityWarning || '현재 판매하지 않는 상품이 포함되어 있습니다. 해당 상품을 삭제하신 후 주문해 주세요.'}</span>
                           </div>
                         )}
                         <button

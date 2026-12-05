@@ -14,7 +14,8 @@ import {
   MessageCircle,
   Building2,
   Loader2,
-  AlertCircle
+  AlertCircle,
+  Truck
 } from "lucide-react";
 
 export default function AdminSettingsPage() {
@@ -22,6 +23,7 @@ export default function AdminSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<any>(null);
+  const [hasShippingCols, setHasShippingCols] = useState(false);
 
   // 설정 불러오기
   const fetchSettings = async () => {
@@ -36,7 +38,16 @@ export default function AdminSettingsPage() {
         .single();
 
       if (error) throw error;
-      setSettings(data);
+      const supportsShipping = Boolean(data && 'physical_sales_enabled' in data);
+      setHasShippingCols(supportsShipping);
+      setSettings({
+        ...data,
+        physical_sales_enabled: data?.physical_sales_enabled ?? false,
+        shipping_base_fee: data?.shipping_base_fee ?? 3000,
+        free_shipping_threshold: data?.free_shipping_threshold ?? 50000,
+        free_shipping_enabled: data?.free_shipping_enabled ?? true,
+        shipping_notice: data?.shipping_notice ?? '',
+      });
     } catch (err: any) {
       console.error(err.message);
       setError("설정 데이터를 불러오는 중 오류가 발생했습니다.");
@@ -55,12 +66,30 @@ export default function AdminSettingsPage() {
     
     try {
       setSaving(true);
+      const payload: Record<string, any> = {
+        ...settings,
+        updated_at: new Date().toISOString(),
+      };
+      if (!hasShippingCols) {
+        delete payload.physical_sales_enabled;
+        delete payload.shipping_base_fee;
+        delete payload.free_shipping_threshold;
+        delete payload.free_shipping_enabled;
+        delete payload.shipping_notice;
+      } else {
+        const baseFee = Number(settings.shipping_base_fee)
+        const freeThreshold = Number(settings.free_shipping_threshold)
+        if (!Number.isInteger(baseFee) || baseFee < 0 || !Number.isInteger(freeThreshold) || freeThreshold < 0) {
+          alert("기본 배송비와 무료배송 기준 금액은 0원 이상의 정수여야 합니다.")
+          return
+        }
+        payload.shipping_base_fee = baseFee
+        payload.free_shipping_threshold = freeThreshold
+      }
+
       const { error } = await supabase
         .from('settings')
-        .update({
-          ...settings,
-          updated_at: new Date().toISOString()
-        })
+        .update(payload)
         .eq('id', settings.id);
 
       if (error) throw error;
@@ -287,6 +316,85 @@ export default function AdminSettingsPage() {
               </button>
             </div>
           </div>
+        </section>
+
+        {/* 5. 실물 상품 배송 정책 설정 */}
+        <section className="rounded-3xl border border-accent-gold/10 bg-white/5 backdrop-blur-xl p-8 space-y-6 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-semibold flex items-center gap-2 text-accent-gold-light">
+              <Truck className="w-5 h-5 text-accent-gold" /> 실물 상품 배송 정책 설정
+            </h2>
+            {!hasShippingCols && (
+              <span className="text-xs px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-200">
+                DB 마이그레이션(012) 적용 후 저장 가능
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="flex items-center justify-between gap-4 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
+              <div>
+                <span className="text-sm text-white/90 font-medium block">실물 상품 판매</span>
+                <span className="text-[11px] text-white/40">최종 통합 검증 후 활성화</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettings({...settings, physical_sales_enabled: !settings.physical_sales_enabled})}
+                className={`w-14 h-7 rounded-full transition-all relative shrink-0 ${settings.physical_sales_enabled ? 'bg-emerald-500' : 'bg-white/10'}`}
+              >
+                <div className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${settings.physical_sales_enabled ? 'left-8' : 'left-1'}`} />
+              </button>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs text-white/40 uppercase">기본 배송비 (원)</label>
+              <input
+                type="number"
+                min={0}
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-accent-gold/50"
+                value={settings.shipping_base_fee ?? 3000}
+                onChange={(e) => setSettings({...settings, shipping_base_fee: Math.max(0, parseInt(e.target.value || '0', 10) || 0)})}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs text-white/40 uppercase">무료배송 기준 금액 (원)</label>
+              <input
+                type="number"
+                min={0}
+                className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-accent-gold/50"
+                value={settings.free_shipping_threshold ?? 50000}
+                onChange={(e) => setSettings({...settings, free_shipping_threshold: Math.max(0, parseInt(e.target.value || '0', 10) || 0)})}
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-4 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
+              <div>
+                <span className="text-sm text-white/90 font-medium block">무료배송 정책</span>
+                <span className="text-[11px] text-white/40">실물 소계 기준 적용</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettings({...settings, free_shipping_enabled: !settings.free_shipping_enabled})}
+                className={`w-14 h-7 rounded-full transition-all relative shrink-0 ${settings.free_shipping_enabled ? 'bg-accent-gold' : 'bg-white/10'}`}
+              >
+                <div className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${settings.free_shipping_enabled ? 'left-8' : 'left-1'}`} />
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs text-white/40 uppercase">배송 안내 문구 (결제 화면 노출)</label>
+            <textarea
+              rows={2}
+              placeholder="예: 영업일 기준 1~2일 이내 순차 출고됩니다. (전자책·리포트는 결제 즉시/검수 후 별도 제공)"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-accent-gold/50 resize-none"
+              value={settings.shipping_notice || ''}
+              onChange={(e) => setSettings({...settings, shipping_notice: e.target.value})}
+            />
+          </div>
+          <p className="text-xs text-white/40">
+            ※ 전자책·리포트 등 디지털 상품은 항상 배송비 0원이 적용되며 무료배송 기준 합계에 포함되지 않습니다. 설정 변경은 신규 주문부터 반영됩니다.
+          </p>
         </section>
 
       </div>

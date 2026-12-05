@@ -10,12 +10,18 @@ import Script from 'next/script'
 import { getCartItems } from '@/hooks/useCart'
 import { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import PaymentMethodModal from '@/components/checkout/PaymentMethodModal'
-import { ChevronDown, ShieldCheck, Lock, Minus, Plus, Info } from 'lucide-react'
+import { ChevronDown, ShieldCheck, Lock, Minus, Plus, Info, Search } from 'lucide-react'
+import { calculateShippingFee, DEFAULT_SHIPPING_POLICY, type ShippingPolicy } from '@/lib/pricing'
 
 // TypeScript를 위한 전역 객체 선언
 declare global {
   interface Window {
     IMP: any;
+    daum?: {
+      Postcode: new (options: {
+        oncomplete: (data: { zonecode: string; roadAddress?: string; jibunAddress?: string; userSelectedType?: string }) => void;
+      }) => { open: () => void };
+    };
   }
 }
 
@@ -26,6 +32,7 @@ function CheckoutContent() {
   const selectedOption = searchParams.get('option')
   const [product, setProduct] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [availabilityError, setAvailabilityError] = useState<string | null>(null)
   const [user, setUser] = useState<any>(null)
   const [profile, setProfile] = useState<any>(null)
   const [buyerType, setBuyerType] = useState<'member' | 'guest'>('guest')
@@ -35,6 +42,7 @@ function CheckoutContent() {
   const [cartItems, setCartItems] = useState<any[]>([])
   const [isCart, setIsCart] = useState(false)
   const [shippingFee, setShippingFee] = useState(0)
+  const [shippingPolicy, setShippingPolicy] = useState<ShippingPolicy>(DEFAULT_SHIPPING_POLICY)
 
   const [formData, setFormData] = useState({
     name: '',
@@ -44,13 +52,18 @@ function CheckoutContent() {
     birthDate: '',
     birthTime: '',
     gender: 'female',
+    calendarType: 'solar' as 'solar' | 'lunar',
+    isLeapMonth: false,
     // 리포트 전용 (상대방 - 궁합용)
     partnerName: '',
     partnerBirthDate: '',
     partnerBirthTime: '',
     partnerGender: 'male',
+    partnerCalendarType: 'solar' as 'solar' | 'lunar',
+    partnerIsLeapMonth: false,
     // 배송 전용
     receiverName: '',
+    receiverPhone: '',
     zipcode: '',
     address: '',
     detailAddress: '',
@@ -191,7 +204,7 @@ function CheckoutContent() {
           }
         }
 
-        // 2. 상품 정보 확인
+        // 2. 서버 기반 상품 판매 가능 여부 및 가격 조회 (하드코딩 우회 차단)
         if (!productId) {
           const cart = getCartItems()
           if (cart.length === 0) {
@@ -202,66 +215,80 @@ function CheckoutContent() {
           setCartItems(cart)
           setIsCart(true)
 
-          const hasPhysical = cart.some((i: any) => i.type === 'physical')
-          const totalCartPrice = cart.reduce((sum: number, item: any) => sum + item.price * item.quantity, 0)
-          const fee = (hasPhysical && totalCartPrice < 50000) ? 3000 : 0
+          const availRes = await fetch('/api/products/availability', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ productIds: cart.map((i: any) => i.id || i.slug || '') }),
+            cache: 'no-store',
+          })
+          const availJson = await availRes.json().catch(() => null)
+          if (!availRes.ok || !availJson?.ok) {
+            setAvailabilityError(availJson?.reasonMessage || '장바구니 상품 판매 가능 여부를 확인할 수 없습니다.')
+          } else if (!availJson.available) {
+            setAvailabilityError(availJson.reasonMessage || '현재 구매할 수 없는 상품이 포함되어 있습니다.')
+          }
+
+          if (availJson?.shippingPolicy) {
+            setShippingPolicy(availJson.shippingPolicy)
+          }
+
+          const verifiedItems = Array.isArray(availJson?.items) ? availJson.items : []
+          const normalizedCart = cart.map((item: any, idx: number) => ({
+            ...item,
+            price: Number(verifiedItems[idx]?.product?.price ?? item.price ?? 0),
+            type: verifiedItems[idx]?.product?.type || item.type || 'digital_report',
+          }))
+          setCartItems(normalizedCart)
+
+          const serverCartTotal = normalizedCart.reduce(
+            (sum: number, item: any) => sum + Number(item.price || 0) * Number(item.quantity || 1),
+            0
+          )
+          const physicalCartSubtotal = normalizedCart
+            .filter((item: any) => item.type === 'physical')
+            .reduce((sum: number, item: any) => sum + Number(item.price || 0) * Number(item.quantity || 1), 0)
+
+          const activePolicy: ShippingPolicy = availJson?.shippingPolicy || DEFAULT_SHIPPING_POLICY
+          const hasPhysical = normalizedCart.some((i: any) => i.type === 'physical')
+          const fee = hasPhysical ? calculateShippingFee(physicalCartSubtotal, activePolicy) : 0
           setShippingFee(fee)
 
           setProduct({
-            name: cart.length === 1 ? cart[0].name : `${cart[0].name} 외 ${cart.length - 1}건`,
-            display_title: cart.length === 1 ? cart[0].name : `${cart[0].name} 외 ${cart.length - 1}건`,
-            type: hasPhysical ? 'physical' : 'digital_report',
-            price: totalCartPrice + fee,
+            name: normalizedCart.length === 1 ? (verifiedItems[0]?.product?.name || normalizedCart[0].name) : `${verifiedItems[0]?.product?.name || normalizedCart[0].name} 외 ${normalizedCart.length - 1}건`,
+            display_title: normalizedCart.length === 1 ? normalizedCart[0].name : `${normalizedCart[0].name} 외 ${normalizedCart.length - 1}건`,
+            type: hasPhysical ? 'physical' : (verifiedItems[0]?.product?.type || normalizedCart[0].type || 'digital_report'),
+            price: serverCartTotal + fee,
             category: 'SECRET SHOP ORDER',
-            image: cart[0].image || '/image/product-love-report.png'
+            image: normalizedCart[0].image || '/image/product-love-report.png'
           })
           setLoading(false)
           return
         }
 
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId)
-        let query = supabase.from('products').select('*')
-        if (isUuid) {
-          query = query.or(`slug.eq."${productId}",id.eq."${productId}",product_id.eq."${productId}"`)
-        } else {
-          query = query.or(`slug.eq."${productId}",product_id.eq."${productId}"`)
+        const availRes = await fetch(`/api/products/availability?productId=${encodeURIComponent(productId)}`, {
+          cache: 'no-store',
+        })
+        const availJson = await availRes.json().catch(() => null)
+        if (availJson?.shippingPolicy) {
+          setShippingPolicy(availJson.shippingPolicy)
         }
-        const { data, error } = await query.maybeSingle()
 
-        if (!error && data) {
-          let resolvedProduct = { ...data };
-          const isDubom = productId === 'dubom' || data.slug === 'dubom' || data.product_id === 'dubom';
-          if (isDubom) {
-            resolvedProduct = {
-              ...resolvedProduct,
-              name: '두봄',
-              display_title: '두봄 | DUBOM',
-              english_name: 'DUBOM',
-              type: 'physical',
-              category: data.category || 'ENERGY CARE',
-              price: data.price || 89000,
-              image: data.thumbnail_image || data.main_image || '/image/dubom/m7.webp',
-              requires_shipping: true
-            };
-          } else if (productId === 'pink-lady' || data.slug === 'pink-lady' || data.product_id === 'pink-lady') {
-            resolvedProduct = {
-              ...resolvedProduct,
-              name: '핑크레이디',
-              display_title: 'Pink Lady Secret Ritual',
-              type: 'physical',
-              price: 89000,
-              category: 'women-balance-care',
-              image: '/image/pinklady/p7.webp'
-            };
-          } else {
-            resolvedProduct = {
-              ...resolvedProduct,
-              image: resolvedProduct.thumbnail_image || resolvedProduct.main_image || productMap[productId]?.image || '/image/product-love-report.png'
-            };
+        if (availJson?.product) {
+          const srv = availJson.product
+          const fallbackThumb = productMap[srv.slug || productId]?.image || '/image/product-love-report.png'
+          setProduct({
+            ...srv,
+            slug: srv.slug || productId,
+            display_title: srv.name,
+            image: srv.main_image || fallbackThumb,
+            selectedOption,
+          })
+          if (!availJson.available) {
+            setAvailabilityError(availJson.reasonMessage || '현재 구매할 수 없는 상품입니다.')
           }
-          setProduct({ ...resolvedProduct, slug: productId, selectedOption: selectedOption })
-        } else if (productId && productMap[productId]) {
-          setProduct({ ...productMap[productId], slug: productId, selectedOption: selectedOption })
+        } else {
+          setAvailabilityError(availJson?.reasonMessage || '판매 중인 상품을 찾을 수 없습니다.')
+          setProduct(null)
         }
       } catch (err) {
         console.error("Checkout: Failed to fetch data", err)
@@ -289,13 +316,14 @@ function CheckoutContent() {
     if (sameAsOrderer) {
       setFormData(prev => ({
         ...prev,
-        receiverName: formData.name,
-        zipcode: profile?.zipcode || '',
-        address: profile?.address || '',
-        detailAddress: profile?.detail_address || '',
+        receiverName: prev.name,
+        receiverPhone: prev.phone,
+        zipcode: profile?.zipcode || prev.zipcode || '',
+        address: profile?.address || prev.address || '',
+        detailAddress: profile?.detail_address || prev.detailAddress || '',
       }))
     }
-  }, [sameAsOrderer, formData.name, profile])
+  }, [sameAsOrderer, formData.name, formData.phone, profile])
 
   const [checkoutOption, setCheckoutOption] = useState<string>(selectedOption || "")
   const [agreements, setAgreements] = useState({ terms: false, refund: false })
@@ -303,6 +331,29 @@ function CheckoutContent() {
   const [quantity, setQuantity] = useState<number>(1)
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false)
   const isSubmittingRef = useRef(false)
+  const idempotencyKeyRef = useRef<string | null>(null)
+
+  const getOrCreateOrderIdempotencyKey = () => {
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `idem_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`
+    }
+    return idempotencyKeyRef.current
+  }
+
+  const getOrCreateGuestProof = () => {
+    if (typeof window === 'undefined') return 'guest_proof_fallback_token'
+    const existing = window.sessionStorage.getItem('bdh_guest_proof')
+    if (existing && existing.length >= 16) return existing
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? `${crypto.randomUUID()}_${Date.now()}`
+        : `gp_${Date.now()}_${Math.random().toString(36).slice(2, 14)}`
+    window.sessionStorage.setItem('bdh_guest_proof', generated)
+    return generated
+  }
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
@@ -339,22 +390,28 @@ function CheckoutContent() {
      product.category?.includes('METHOD') ? 'digital_ebook' : 'physical')
   )
 
-  // 단가 및 수량 기반 금액 계산
+  // 단가 및 수량 기반 금액 계산 (실물 상품 소계만 무료배송 기준에 포함)
   const unitPrice = Number(product.price || 0)
-  const totalCartPrice = isCart ? cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0) : 0
+  const totalCartPrice = isCart ? cartItems.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1), 0) : 0
   const productSubtotal = isCart ? totalCartPrice : (unitPrice * quantity)
-  
-  const isPhysicalProduct = productType === 'physical' || (isCart && cartItems.some((i: any) => i.type === 'physical'))
-  const currentShippingFee = (isPhysicalProduct && productSubtotal < 50000) ? 3000 : 0
-  const finalTotalAmount = productSubtotal + currentShippingFee
 
-  // 포트원 결제를 위한 주문번호 생성
-  const generateMerchantUid = () => {
-    const now = new Date();
-    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
-    const randomStr = Math.random().toString(36).slice(2, 8).toUpperCase();
-    return `BDH-${dateStr}-${randomStr}`;
-  };
+  const hasReportProduct =
+    productType === 'digital_report' ||
+    (isCart && cartItems.some((i: any) => i.type === 'digital_report'))
+  const isPhysicalProduct =
+    productType === 'physical' ||
+    (isCart && cartItems.some((i: any) => i.type === 'physical'))
+  const physicalSubtotal = isCart
+    ? cartItems
+        .filter((i: any) => i.type === 'physical')
+        .reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1), 0)
+    : productType === 'physical'
+    ? unitPrice * quantity
+    : 0
+  const currentShippingFee = isPhysicalProduct
+    ? calculateShippingFee(physicalSubtotal, shippingPolicy)
+    : 0
+  const finalTotalAmount = productSubtotal + currentShippingFee
 
 // 긴급 보안 점검 기간 동안 신규 결제 실행을 일시 중단하는 안전 플래그
 const PAYMENT_MAINTENANCE_MODE = true;
@@ -365,6 +422,10 @@ const PAYMENT_MAINTENANCE_MODE = true;
       alert("현재 결제 시스템 보안 점검 중으로 신규 결제가 일시 중단되었습니다. 잠시 후 다시 이용해 주세요.");
       return;
     }
+    if (availabilityError) {
+      alert(availabilityError);
+      return;
+    }
     if (loading || isSubmittingRef.current) return;
 
     if (!formData.name || !formData.email || !formData.phone) {
@@ -372,8 +433,28 @@ const PAYMENT_MAINTENANCE_MODE = true;
       return;
     }
 
-    if (productType === 'physical' && (!formData.receiverName || !formData.address)) {
-      alert("배송지 정보를 모두 입력해주세요.");
+    if (productType === 'digital_report') {
+      if (!/^\d{4}-?\d{2}-?\d{2}$/.test(formData.birthDate.trim())) {
+        alert("맞춤 리포트 분석을 위해 본인 생년월일 8자리를 정확히 입력해주세요.");
+        return;
+      }
+      if (productId === 'premium-compatibility-report') {
+        if (!formData.partnerName.trim() || !/^\d{4}-?\d{2}-?\d{2}$/.test(formData.partnerBirthDate.trim())) {
+          alert("궁합 리포트 분석을 위해 상대방 이름과 생년월일 8자리를 정확히 입력해주세요.");
+          return;
+        }
+      }
+    }
+
+    if (isPhysicalProduct && (!formData.receiverName.trim() || !formData.zipcode.trim() || !formData.address.trim())) {
+      alert("실물 상품 배송을 위해 수령인 이름, 우편번호, 주소를 모두 입력해주세요.");
+      return;
+    }
+    if (
+      isPhysicalProduct &&
+      (/^(63\d{3}|402\d{2})$/.test(formData.zipcode.trim()) || /(제주|울릉|도서산간)/.test(formData.address.trim()))
+    ) {
+      alert("현재 제주·도서산간 지역 추가 배송비 정책이 확정되기 전까지 해당 지역 배송 주문은 제한됩니다. 고객센터로 문의해 주세요.");
       return;
     }
 
@@ -391,7 +472,7 @@ const PAYMENT_MAINTENANCE_MODE = true;
     setIsPaymentModalOpen(true);
   };
 
-  // 모달에서 결제수단 선택 시 상태 동기화 후 기존 handlePayment 실행 (중복 요청 방지)
+  // 모달에서 결제수단 선택 시 상태 동기화 후 handlePayment 실행 (중복 요청 방지)
   const handleSelectPaymentMethod = (method: 'card' | 'bank_transfer_manual') => {
     if (PAYMENT_MAINTENANCE_MODE) {
       setIsPaymentModalOpen(false);
@@ -409,9 +490,12 @@ const PAYMENT_MAINTENANCE_MODE = true;
       alert("현재 결제 시스템 보안 점검 중으로 신규 결제가 일시 중단되었습니다.");
       return;
     }
+    if (availabilityError) {
+      alert(availabilityError);
+      return;
+    }
     if (isSubmittingRef.current) return;
     const activeMethod = selectedMethod ?? paymentMethod;
-    const isTestMode = process.env.NEXT_PUBLIC_PAYMENT_TEST_MODE === 'true';
 
     // 필수 정보 유효성 검사
     if (!formData.name || !formData.email || !formData.phone) {
@@ -419,8 +503,15 @@ const PAYMENT_MAINTENANCE_MODE = true;
       return;
     }
 
-    if (productType === 'physical' && (!formData.receiverName || !formData.address)) {
-      alert("배송지 정보를 모두 입력해주세요.");
+    if (isPhysicalProduct && (!formData.receiverName.trim() || !formData.zipcode.trim() || !formData.address.trim())) {
+      alert("실물 상품 배송을 위해 수령인 이름, 우편번호, 주소를 모두 입력해주세요.");
+      return;
+    }
+    if (
+      isPhysicalProduct &&
+      (/^(63\d{3}|402\d{2})$/.test(formData.zipcode.trim()) || /(제주|울릉|도서산간)/.test(formData.address.trim()))
+    ) {
+      alert("현재 제주·도서산간 지역 추가 배송비 정책이 확정되기 전까지 해당 지역 배송 주문은 제한됩니다. 고객센터로 문의해 주세요.");
       return;
     }
 
@@ -430,58 +521,124 @@ const PAYMENT_MAINTENANCE_MODE = true;
       return;
     }
 
-    // 무통장입금 처리 분기
+    const itemsPayload = isCart
+      ? cartItems.map((item: any) => ({
+          productId: item.id || item.slug,
+          quantity: Number(item.quantity || 1),
+          optionName: item.option || undefined,
+        }))
+      : [
+          {
+            productId: product.id || productId,
+            quantity,
+            optionName: checkoutOption || undefined,
+          },
+        ];
+
+    const reportCartItem = isCart ? cartItems.find((i: any) => i.type === 'digital_report') : null
+    const reportProductSlug = reportCartItem?.slug || reportCartItem?.id || product.slug || productId
+
+    const partnerInfoPayload =
+      hasReportProduct
+        ? {
+            calendar_type: formData.calendarType,
+            is_leap_month: formData.calendarType === 'lunar' ? formData.isLeapMonth : false,
+            ...(reportProductSlug === 'premium-compatibility-report'
+              ? {
+                  name: formData.partnerName.trim(),
+                  birth_date: formData.partnerBirthDate.trim(),
+                  birth_time: formData.partnerBirthTime.trim() || null,
+                  gender: formData.partnerGender,
+                  partner_calendar_type: formData.partnerCalendarType,
+                  partner_is_leap_month:
+                    formData.partnerCalendarType === 'lunar' ? formData.partnerIsLeapMonth : false,
+                }
+              : {}),
+          }
+        : null;
+
+    const { data: sessionData } = await supabase.auth.getSession();
+    const memberAccessToken = sessionData.session?.access_token || null;
+    const effectiveBuyerType: 'member' | 'guest' = memberAccessToken ? 'member' : 'guest';
+    const guestProof = effectiveBuyerType === 'guest' ? getOrCreateGuestProof() : undefined;
+    const idempotencyKey = getOrCreateOrderIdempotencyKey();
+
+    const authHeaders: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(memberAccessToken ? { Authorization: `Bearer ${memberAccessToken}` } : {}),
+    };
+
+    const baseOrderBody = {
+      buyerType: effectiveBuyerType,
+      customerName: formData.name.trim(),
+      customerEmail: formData.email.trim(),
+      customerPhone: formData.phone.trim(),
+      birthDate: hasReportProduct ? formData.birthDate.trim() : undefined,
+      birthTime: hasReportProduct ? formData.birthTime.trim() || undefined : undefined,
+      gender: hasReportProduct ? formData.gender : undefined,
+      calendarType: hasReportProduct ? formData.calendarType : undefined,
+      isLeapMonth:
+        hasReportProduct
+          ? formData.calendarType === 'lunar'
+            ? formData.isLeapMonth
+            : false
+          : undefined,
+      partnerInfo: partnerInfoPayload,
+      shippingMemo: formData.orderNote.trim() || formData.deliveryNote.trim() || undefined,
+      ...(isPhysicalProduct
+        ? {
+            shippingAddress: {
+              receiverName: formData.receiverName.trim(),
+              receiverPhone: formData.receiverPhone.trim() || formData.phone.trim(),
+              zipcode: formData.zipcode.trim(),
+              address: formData.address.trim(),
+              detailAddress: formData.detailAddress.trim() || undefined,
+              deliveryNote: formData.deliveryNote.trim() || undefined,
+            },
+          }
+        : {}),
+      idempotencyKey,
+      guestProof,
+      expectedTotalAmount: finalTotalAmount,
+      items: itemsPayload,
+    };
+
+    // 무통장입금 처리 분기 (POST /api/orders/bank-transfer)
     if (activeMethod === 'bank_transfer_manual') {
       isSubmittingRef.current = true;
       setLoading(true);
       try {
-        const merchantUid = generateMerchantUid();
-        const paymentName = product.payment_name || product.display_title || product.name;
-        
-        const params = new URLSearchParams({
-          productId: productId || '',
-          product_name: product.name,
-          product_type: productType,
-          amount: finalTotalAmount.toString(),
-          quantity: (isCart ? cartItems.length : quantity).toString(),
-          unit_price: unitPrice.toString(),
-          total_price: finalTotalAmount.toString(),
-          shipping_fee: currentShippingFee.toString(),
-          name: formData.name,
-          email: formData.email,
-          phone: formData.phone,
-          option: checkoutOption || '',
-          merchant_uid: merchantUid,
-          payment_method: 'bank_transfer_manual',
-          payment_status: 'pending_bank_transfer',
-          order_status: '입금대기',
-          receiverName: formData.receiverName,
-          zipcode: formData.zipcode,
-          address: formData.address,
-          detailAddress: formData.detailAddress,
-          deliveryNote: formData.deliveryNote,
-          orderNote: formData.orderNote,
-          product_title: product.display_title || product.name,
-          payment_name: paymentName,
-          buyer_type: buyerType,
-          birth_date: formData.birthDate,
-          birth_time: formData.birthTime,
-          gender: formData.gender,
-          partner_name: formData.partnerName,
-          partner_birth_date: formData.partnerBirthDate,
-          partner_birth_time: formData.partnerBirthTime,
-          partner_gender: formData.partnerGender,
-          shipping_memo: formData.deliveryNote,
+        const res = await fetch('/api/orders/bank-transfer', {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({
+            ...baseOrderBody,
+            depositorName: formData.name.trim(),
+          }),
+          cache: 'no-store',
         });
-
-        if (isCart) {
-          params.append('is_cart', 'true');
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.ok || !json?.order?.merchantUid) {
+          if (res.status === 409 || json?.code === 'PRICE_CHANGED' || String(json?.message || '').includes('price or total mismatch')) {
+            if (productId) {
+              const refreshRes = await fetch(`/api/products/availability?productId=${encodeURIComponent(productId)}`, { cache: 'no-store' });
+              const refreshJson = await refreshRes.json().catch(() => null);
+              if (refreshJson?.product) {
+                setProduct((prev: any) => ({ ...prev, ...refreshJson.product, display_title: refreshJson.product.name }));
+              }
+            }
+          }
+          throw new Error(json?.message || '무통장 입금 주문 접수에 실패했습니다.');
         }
 
-        router.push(`/order-success?${params.toString()}`);
-      } catch (err) {
-        console.error("Manual payment routing error:", err);
-        alert("주문 접수 중 오류가 발생했습니다.");
+        const serverUid = String(json.order.merchantUid);
+        if (json.order.guestAccessToken && typeof window !== 'undefined') {
+          window.sessionStorage.setItem(`bdh_guest_token_${serverUid}`, String(json.order.guestAccessToken));
+        }
+
+        router.push(`/order-success?merchant_uid=${encodeURIComponent(serverUid)}${isCart ? '&from_cart=1' : ''}`);
+      } catch (err: any) {
+        alert(err?.message || '무통장 입금 주문 접수 중 오류가 발생했습니다.');
       } finally {
         isSubmittingRef.current = false;
         setLoading(false);
@@ -498,143 +655,110 @@ const PAYMENT_MAINTENANCE_MODE = true;
     setLoading(true);
 
     try {
-      // 1. 환경변수 로드 및 검증
       const storeCode = process.env.NEXT_PUBLIC_PORTONE_STORE_CODE;
       const envPgId = process.env.NEXT_PUBLIC_PORTONE_PG_ID;
-      const isTestMode = process.env.NEXT_PUBLIC_PAYMENT_TEST_MODE === 'true';
-      const paymentEnabled = process.env.NEXT_PUBLIC_PAYMENT_ENABLED === 'true';
 
-      // 가맹점 식별코드(imp...) 체크
       if (!storeCode || storeCode === 'imp_your_store_id' || storeCode === 'imp00000000' || storeCode.includes('undefined')) {
-        alert("결제 설정 오류: NEXT_PUBLIC_PORTONE_STORE_CODE(가맹점 식별코드)가 올바르지 않거나 테스트용 코드입니다. Vercel 환경변수를 확인해주세요.");
+        alert("결제 설정 오류: 가맹점 식별코드(NEXT_PUBLIC_PORTONE_STORE_CODE)가 올바르지 않습니다.");
         isSubmittingRef.current = false;
         setLoading(false);
         return;
       }
 
-      // PG사 식별코드 체크
       const pgProvider = envPgId;
-
       if (!pgProvider || pgProvider === 'kakaopay.TC0ONETIME' || pgProvider === 'html5_inicis.INIpayTest' || pgProvider.includes('undefined')) {
-        alert("결제 설정 오류: NEXT_PUBLIC_PORTONE_PG_ID(PG사 식별코드)가 설정되지 않았거나 테스트용 코드입니다. 실제 운영 PG 코드를 Vercel 환경변수에 설정해주세요.");
+        alert("결제 설정 오류: PG사 식별코드(NEXT_PUBLIC_PORTONE_PG_ID)가 올바르게 설정되지 않았습니다.");
         isSubmittingRef.current = false;
         setLoading(false);
         return;
       }
 
-      // 2. 가맹점 식별코드 초기화
+      // 1. 서버 주문 생성 및 금액·주문번호 확정 (POST /api/orders/prepare)
+      const prepareRes = await fetch('/api/orders/prepare', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          ...baseOrderBody,
+          paymentMethod: 'card',
+        }),
+        cache: 'no-store',
+      });
+      const prepareJson = await prepareRes.json().catch(() => null);
+      if (!prepareRes.ok || !prepareJson?.ok || !prepareJson?.order?.merchantUid) {
+        if (prepareRes.status === 409 || prepareJson?.code === 'PRICE_CHANGED' || String(prepareJson?.message || '').includes('price or total mismatch')) {
+          if (productId) {
+            const refreshRes = await fetch(`/api/products/availability?productId=${encodeURIComponent(productId)}`, { cache: 'no-store' });
+            const refreshJson = await refreshRes.json().catch(() => null);
+            if (refreshJson?.product) {
+              setProduct((prev: any) => ({ ...prev, ...refreshJson.product, display_title: refreshJson.product.name }));
+            }
+          }
+        }
+        throw new Error(prepareJson?.message || '주문 생성에 실패했습니다.');
+      }
+
+      const serverOrder = prepareJson.order;
+      const serverMerchantUid = String(serverOrder.merchantUid);
+      const serverTotalAmount = Number(serverOrder.totalAmount);
+      const guestAccessToken = serverOrder.guestAccessToken ? String(serverOrder.guestAccessToken) : undefined;
+      if (guestAccessToken && typeof window !== 'undefined') {
+        window.sessionStorage.setItem(`bdh_guest_token_${serverMerchantUid}`, guestAccessToken);
+      }
+
+      // 2. 포트원 결제창 호출 (반드시 서버 확정 merchantUid·totalAmount 사용)
       window.IMP.init(storeCode);
-
-      // 3. 주문번호 및 결제명 설정
-      const merchantUid = generateMerchantUid();
-      const paymentName = product.payment_name || product.display_title || product.name;
-
-      // [백도화 결제 디버깅 로그]
-      console.log("IMP STORE CODE:", process.env.NEXT_PUBLIC_PORTONE_STORE_CODE);
-      console.log("PG ID:", process.env.NEXT_PUBLIC_PORTONE_PG_ID);
-      console.log("--- [백도화 PortOne V1 점검] ---");
-      console.log("가맹점 식별코드(storeCode):", storeCode);
-      console.log("PG사 식별코드(pg):", pgProvider);
-      console.log("테스트 모드(testMode):", isTestMode);
-      console.log("활성화 상태(enabled):", paymentEnabled);
-      console.log("최종 결제금액(amount):", finalTotalAmount);
-      console.log("주문 번호(merchant_uid):", merchantUid);
-      console.log("-------------------------------");
-
-      // 4. 포트원 전달 데이터 구성 (V1 방식)
       const paymentData: any = {
         pg: pgProvider,
-        pay_method: "card",
-        merchant_uid: merchantUid,
-        name: paymentName,
-        amount: finalTotalAmount,
-        buyer_email: formData.email,
-        buyer_name: formData.name,
-        buyer_tel: formData.phone,
-        buyer_addr: formData.address,
-        buyer_postcode: formData.zipcode,
-        m_redirect_url: `${window.location.origin}/order-success${isCart ? '?is_cart=true' : ''}`,
-        custom_data: {
-          productId: productId,
-          productType: productType,
-          option: checkoutOption,
-          quantity: isCart ? undefined : quantity,
-          unitPrice: unitPrice,
-          totalPrice: finalTotalAmount,
-          shippingFee: currentShippingFee,
-          orderNote: formData.orderNote,
-          deliveryNote: formData.deliveryNote,
-          productTitle: product.display_title || product.name,
-          paymentName: paymentName,
-          isTest: isTestMode,
-          buyerType: buyerType,
-          userId: user?.id,
-          birthDate: formData.birthDate,
-          birthTime: formData.birthTime,
-          gender: formData.gender,
-          partnerName: formData.partnerName,
-          partnerBirthDate: formData.partnerBirthDate,
-          partnerBirthTime: formData.partnerBirthTime,
-          partnerGender: formData.partnerGender,
-          isCart: isCart
-        }
+        pay_method: 'card',
+        merchant_uid: serverMerchantUid,
+        name: product.name,
+        amount: serverTotalAmount,
+        buyer_email: formData.email.trim(),
+        buyer_name: formData.name.trim(),
+        buyer_tel: formData.phone.trim(),
+        m_redirect_url: `${window.location.origin}/order-success?merchant_uid=${encodeURIComponent(serverMerchantUid)}${isCart ? '&from_cart=1' : ''}`,
       };
 
-      // 5. 결제창 호출
       window.IMP.request_pay(paymentData, async (rsp: any) => {
-        if (rsp.success) {
-          // 결제 성공 시
-          const params = new URLSearchParams({
-            productId: productId || '',
-            product_name: product.name,
-            product_type: productType,
-            amount: finalTotalAmount.toString(),
-            quantity: (isCart ? cartItems.length : quantity).toString(),
-            unit_price: unitPrice.toString(),
-            total_price: finalTotalAmount.toString(),
-            shipping_fee: currentShippingFee.toString(),
-            name: formData.name,
-            email: formData.email,
-            phone: formData.phone,
-            option: checkoutOption || '',
-            merchant_uid: merchantUid,
-            payment_id: rsp.imp_uid,
-            payment_status: isTestMode ? 'test_paid' : 'paid',
-            receiverName: formData.receiverName,
-            zipcode: formData.zipcode,
-            address: formData.address,
-            detailAddress: formData.detailAddress,
-            deliveryNote: formData.deliveryNote,
-            orderNote: formData.orderNote,
-            product_title: product.display_title || product.name,
-            payment_name: paymentName,
-            buyer_type: buyerType,
-            birth_date: formData.birthDate,
-            birth_time: formData.birthTime,
-            gender: formData.gender,
-            partner_name: formData.partnerName,
-            partner_birth_date: formData.partnerBirthDate,
-            partner_birth_time: formData.partnerBirthTime,
-            partner_gender: formData.partnerGender,
-            shipping_memo: formData.deliveryNote,
-          });
-          
-          if (isCart) {
-            params.append('is_cart', 'true');
+        try {
+          if (!rsp?.success) {
+            const msg = rsp?.error_msg || '결제가 취소되었거나 실패했습니다.';
+            const code = rsp?.error_code || 'PAYMENT_CANCELLED';
+            router.push(`/checkout/fail?error_msg=${encodeURIComponent(msg)}&error_code=${encodeURIComponent(code)}`);
+            return;
           }
-          
-          router.push(`/order-success?${params.toString()}`);
-        } else {
-          // 결제 실패 시
-          router.push(`/checkout/fail?error_msg=${encodeURIComponent(rsp.error_msg)}&error_code=${rsp.error_code}`);
-        }
-        isSubmittingRef.current = false;
-        setLoading(false);
-      });
 
-    } catch (err) {
-      console.error("Payment Process Error:", err);
-      alert("결제 처리 중 오류가 발생했습니다.");
+          // 3. 서버 최종 결제 검증 (POST /api/payments/complete) 완료 전에는 성공 처리 금지
+          const completeRes = await fetch('/api/payments/complete', {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify({
+              impUid: rsp.imp_uid,
+              merchantUid: serverMerchantUid,
+              ...(guestAccessToken ? { guestAccessToken } : {}),
+            }),
+            cache: 'no-store',
+          });
+          const completeJson = await completeRes.json().catch(() => null);
+
+          if (!completeRes.ok || !completeJson?.ok) {
+            alert(
+              completeJson?.message ||
+                '결제 승인 확인 중 오류가 발생했습니다. 잠시 후 마이페이지 또는 비회원 주문 조회에서 상태를 확인해 주세요.'
+            );
+            return;
+          }
+
+          router.push(`/order-success?merchant_uid=${encodeURIComponent(serverMerchantUid)}${isCart ? '&from_cart=1' : ''}`);
+        } catch {
+          alert('결제 검증 요청 중 네트워크 오류가 발생했습니다. 잠시 후 주문 조회 화면에서 확인해 주세요.');
+        } finally {
+          isSubmittingRef.current = false;
+          setLoading(false);
+        }
+      });
+    } catch (err: any) {
+      alert(err?.message || "결제 처리 중 오류가 발생했습니다.");
       isSubmittingRef.current = false;
       setLoading(false);
     }
@@ -657,6 +781,7 @@ const PAYMENT_MAINTENANCE_MODE = true;
 
   const isSubmitDisabled =
     PAYMENT_MAINTENANCE_MODE ||
+    Boolean(availabilityError) ||
     loading ||
     !agreements.terms ||
     !agreements.refund ||
@@ -664,8 +789,11 @@ const PAYMENT_MAINTENANCE_MODE = true;
 
   return (
     <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-5 lg:px-8 py-10 sm:py-14 lg:py-16">
-      {/* 포트원 SDK 스크립트 */}
+      {/* 포트원 SDK & 다음 우편번호 스크립트 */}
       <Script src="https://cdn.iamport.kr/v1/iamport.js" strategy="afterInteractive" />
+      {isPhysicalProduct && (
+        <Script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js" strategy="lazyOnload" />
+      )}
 
       {/* 상단 헤더 & 회원/비회원 선택 */}
       <header className="mb-8 lg:mb-10 text-center">
@@ -745,11 +873,16 @@ const PAYMENT_MAINTENANCE_MODE = true;
                   birthDate: '19900101',
                   birthTime: '오후 2시',
                   gender: 'female',
+                  calendarType: 'solar',
+                  isLeapMonth: false,
                   partnerName: '상대방(테스트)',
                   partnerBirthDate: '19920202',
                   partnerBirthTime: '오전 11시',
                   partnerGender: 'male',
+                  partnerCalendarType: 'solar',
+                  partnerIsLeapMonth: false,
                   receiverName: '홍길동',
+                  receiverPhone: '010-1234-5678',
                   zipcode: '12345',
                   address: '서울시 강남구 테헤란로 123',
                   detailAddress: '4층',
@@ -775,11 +908,16 @@ const PAYMENT_MAINTENANCE_MODE = true;
                   birthDate: '19900101',
                   birthTime: '오전 10시',
                   gender: 'female',
+                  calendarType: 'solar',
+                  isLeapMonth: false,
                   partnerName: '상대방(테스트)',
                   partnerBirthDate: '19920202',
                   partnerBirthTime: '오전 11시',
                   partnerGender: 'male',
+                  partnerCalendarType: 'solar',
+                  partnerIsLeapMonth: false,
                   receiverName: '홍길동',
+                  receiverPhone: '010-1234-5678',
                   zipcode: '12345',
                   address: '서울시 강남구 테헤란로 123',
                   detailAddress: '4층',
@@ -1063,7 +1201,7 @@ const PAYMENT_MAINTENANCE_MODE = true;
 
           {/* 03. 상품별 추가 정보 */}
           <section className={cardClass}>
-            {productType === 'digital_report' ? (
+            {hasReportProduct && (
               <div className="space-y-6">
                 <div className="pb-4 border-b border-[#DED5C5]">
                   <div className="flex items-center gap-3">
@@ -1086,7 +1224,7 @@ const PAYMENT_MAINTENANCE_MODE = true;
                       name="birthDate"
                       value={formData.birthDate}
                       onChange={handleInputChange}
-                      placeholder="예: 19900101 (양력 8자리)"
+                      placeholder="예: 19900101 (8자리)"
                       className={inputClass}
                     />
                   </div>
@@ -1102,6 +1240,46 @@ const PAYMENT_MAINTENANCE_MODE = true;
                       className={inputClass}
                     />
                   </div>
+                </div>
+
+                <div className="space-y-2">
+                  <span className={labelClass}>본인 생년월일 달력 기준 (필수)</span>
+                  <div className="grid grid-cols-2 gap-3.5">
+                    {([
+                      { value: 'solar', label: '양력' },
+                      { value: 'lunar', label: '음력' },
+                    ] as const).map((cal) => (
+                      <button
+                        key={cal.value}
+                        type="button"
+                        onClick={() =>
+                          setFormData({
+                            ...formData,
+                            calendarType: cal.value,
+                            isLeapMonth: cal.value === 'lunar' ? formData.isLeapMonth : false,
+                          })
+                        }
+                        className={`min-h-[48px] py-2.5 rounded-xl border text-[15px] font-bold transition-all ${
+                          formData.calendarType === cal.value
+                            ? 'bg-[#6E2334] border-[#6E2334] text-[#FAF8F3]'
+                            : 'bg-[#FFFFFF] border-[#DED5C5] text-[#6F6259] hover:border-[#C7A97A] hover:text-[#2B211E]'
+                        }`}
+                      >
+                        {cal.label}
+                      </button>
+                    ))}
+                  </div>
+                  {formData.calendarType === 'lunar' && (
+                    <label className="mt-2 inline-flex items-center gap-2 text-[14px] text-[#5C4D45] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={formData.isLeapMonth}
+                        onChange={(e) => setFormData({ ...formData, isLeapMonth: e.target.checked })}
+                        className="w-4 h-4 accent-[#6E2334]"
+                      />
+                      <span>윤달 출생인 경우 체크해 주세요</span>
+                    </label>
+                  )}
                 </div>
 
                 <div className="space-y-2">
@@ -1167,6 +1345,48 @@ const PAYMENT_MAINTENANCE_MODE = true;
                       </div>
                     </div>
                     <div className="space-y-2">
+                      <span className={labelClass}>상대방 생년월일 달력 기준 (필수)</span>
+                      <div className="grid grid-cols-2 gap-3.5">
+                        {([
+                          { value: 'solar', label: '양력' },
+                          { value: 'lunar', label: '음력' },
+                        ] as const).map((cal) => (
+                          <button
+                            key={cal.value}
+                            type="button"
+                            onClick={() =>
+                              setFormData({
+                                ...formData,
+                                partnerCalendarType: cal.value,
+                                partnerIsLeapMonth:
+                                  cal.value === 'lunar' ? formData.partnerIsLeapMonth : false,
+                              })
+                            }
+                            className={`min-h-[48px] py-2.5 rounded-xl border text-[15px] font-bold transition-all ${
+                              formData.partnerCalendarType === cal.value
+                                ? 'bg-[#6E2334] border-[#6E2334] text-[#FAF8F3]'
+                                : 'bg-[#FFFFFF] border-[#DED5C5] text-[#6F6259] hover:border-[#C7A97A] hover:text-[#2B211E]'
+                            }`}
+                          >
+                            {cal.label}
+                          </button>
+                        ))}
+                      </div>
+                      {formData.partnerCalendarType === 'lunar' && (
+                        <label className="mt-2 inline-flex items-center gap-2 text-[14px] text-[#5C4D45] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={formData.partnerIsLeapMonth}
+                            onChange={(e) =>
+                              setFormData({ ...formData, partnerIsLeapMonth: e.target.checked })
+                            }
+                            className="w-4 h-4 accent-[#6E2334]"
+                          />
+                          <span>상대방이 윤달 출생인 경우 체크해 주세요</span>
+                        </label>
+                      )}
+                    </div>
+                    <div className="space-y-2">
                       <span className={labelClass}>상대방 성별</span>
                       <div className="grid grid-cols-2 gap-3.5">
                         {['female', 'male'].map((g) => (
@@ -1188,95 +1408,151 @@ const PAYMENT_MAINTENANCE_MODE = true;
                   </div>
                 )}
               </div>
-            ) : productType === 'physical' ? (
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#DED5C5]">
-                  <div className="flex items-center gap-3">
-                    <span className="text-[14px] font-bold tracking-widest text-[#C7A97A]">03</span>
-                    <h2 className="text-[22px] lg:text-[24px] font-bold text-[#2B211E]">배송지 정보</h2>
+            )}
+            {isPhysicalProduct && (
+              <div className={hasReportProduct ? 'space-y-5 mt-8 pt-8 border-t border-[#DED5C5]' : 'space-y-5'}>
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#DED5C5]">
+                    <div className="flex items-center gap-3">
+                      <span className="text-[14px] font-bold tracking-widest text-[#C7A97A]">03</span>
+                      <h2 className="text-[22px] lg:text-[24px] font-bold text-[#2B211E]">배송지 정보</h2>
+                    </div>
+                    <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={sameAsOrderer}
+                        onChange={(e) => setSameAsOrderer(e.target.checked)}
+                        className="w-4 h-4 accent-[#6E2334] rounded cursor-pointer"
+                      />
+                      <span className="text-[14px] font-medium text-[#6F6259]">주문자 정보와 동일</span>
+                    </label>
                   </div>
-                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={sameAsOrderer}
-                      onChange={(e) => setSameAsOrderer(e.target.checked)}
-                      className="w-4 h-4 accent-[#6E2334] rounded cursor-pointer"
-                    />
-                    <span className="text-[14px] font-medium text-[#6F6259]">주문자 정보와 동일</span>
-                  </label>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <div className="space-y-2">
+                      <label htmlFor="checkout-receiverName" className={labelClass}>
+                        수령인 이름 <span className="text-[#6E2334]">*</span>
+                      </label>
+                      <input
+                        id="checkout-receiverName"
+                        type="text"
+                        name="receiverName"
+                        value={formData.receiverName}
+                        onChange={handleInputChange}
+                        placeholder="받으실 분 성함"
+                        className={inputClass}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label htmlFor="checkout-receiverPhone" className={labelClass}>
+                        수령인 연락처
+                      </label>
+                      <input
+                        id="checkout-receiverPhone"
+                        type="tel"
+                        name="receiverPhone"
+                        value={formData.receiverPhone}
+                        onChange={handleInputChange}
+                        placeholder="미입력 시 주문자 연락처 사용"
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+
                   <div className="space-y-2">
-                    <label htmlFor="checkout-receiverName" className={labelClass}>
-                      수령인 이름 <span className="text-[#6E2334]">*</span>
+                    <label htmlFor="checkout-zipcode" className={labelClass}>
+                      우편번호 <span className="text-[#6E2334]">*</span>
+                    </label>
+                    <div className="flex gap-2.5">
+                      <input
+                        id="checkout-zipcode"
+                        type="text"
+                        name="zipcode"
+                        value={formData.zipcode}
+                        onChange={handleInputChange}
+                        placeholder="예: 06234"
+                        className={inputClass}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (typeof window !== 'undefined' && window.daum?.Postcode) {
+                            new window.daum.Postcode({
+                              oncomplete: (data) => {
+                                const selectedAddr =
+                                  data.userSelectedType === 'R'
+                                    ? data.roadAddress || data.jibunAddress || ''
+                                    : data.jibunAddress || data.roadAddress || ''
+                                setFormData((prev) => ({
+                                  ...prev,
+                                  zipcode: data.zonecode || prev.zipcode,
+                                  address: selectedAddr || prev.address,
+                                }))
+                              },
+                            }).open()
+                          } else {
+                            alert('주소 검색 모듈이 로드되지 않았습니다. 우편번호와 주소를 직접 입력해 주세요.')
+                          }
+                        }}
+                        className="shrink-0 min-h-[50px] px-4 rounded-xl bg-[#EFE9DC] border border-[#DED5C5] text-[14px] font-bold text-[#2B211E] hover:border-[#C7A97A] transition-colors inline-flex items-center gap-1.5"
+                      >
+                        <Search className="w-4 h-4 text-[#6E2334]" />
+                        우편번호 찾기
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label htmlFor="checkout-address" className={labelClass}>
+                      주소 <span className="text-[#6E2334]">*</span>
                     </label>
                     <input
-                      id="checkout-receiverName"
+                      id="checkout-address"
                       type="text"
-                      name="receiverName"
-                      value={formData.receiverName}
+                      name="address"
+                      value={formData.address}
                       onChange={handleInputChange}
-                      placeholder="받으실 분 성함"
+                      placeholder="도로명 또는 지번 주소를 입력해 주세요"
                       className={inputClass}
                     />
                   </div>
+
                   <div className="space-y-2">
-                    <label htmlFor="checkout-zipcode" className={labelClass}>우편번호</label>
+                    <label htmlFor="checkout-detailAddress" className={labelClass}>상세주소</label>
                     <input
-                      id="checkout-zipcode"
+                      id="checkout-detailAddress"
                       type="text"
-                      name="zipcode"
-                      value={formData.zipcode}
+                      name="detailAddress"
+                      value={formData.detailAddress}
                       onChange={handleInputChange}
-                      placeholder="예: 06234"
+                      placeholder="동·호수 등 상세 주소를 입력해 주세요"
                       className={inputClass}
                     />
                   </div>
-                </div>
 
-                <div className="space-y-2">
-                  <label htmlFor="checkout-address" className={labelClass}>
-                    주소 <span className="text-[#6E2334]">*</span>
-                  </label>
-                  <input
-                    id="checkout-address"
-                    type="text"
-                    name="address"
-                    value={formData.address}
-                    onChange={handleInputChange}
-                    placeholder="도로명 또는 지번 주소를 입력해 주세요"
-                    className={inputClass}
-                  />
-                </div>
+                  <div className="space-y-2">
+                    <label htmlFor="checkout-deliveryNote" className={labelClass}>배송 요청사항</label>
+                    <textarea
+                      id="checkout-deliveryNote"
+                      name="deliveryNote"
+                      value={formData.deliveryNote}
+                      onChange={handleInputChange}
+                      rows={2}
+                      placeholder="예: 부재 시 문 앞에 놓아주세요"
+                      className={textareaClass}
+                    />
+                  </div>
 
-                <div className="space-y-2">
-                  <label htmlFor="checkout-detailAddress" className={labelClass}>상세주소</label>
-                  <input
-                    id="checkout-detailAddress"
-                    type="text"
-                    name="detailAddress"
-                    value={formData.detailAddress}
-                    onChange={handleInputChange}
-                    placeholder="동·호수 등 상세 주소를 입력해 주세요"
-                    className={inputClass}
-                  />
+                  {shippingPolicy.shippingNotice && (
+                    <div className="p-4 rounded-xl bg-[#F7F3EB] border border-[#C7A97A]/70 text-[13px] text-[#5C4D45] leading-relaxed">
+                      {shippingPolicy.shippingNotice}
+                    </div>
+                  )}
+                  <p className="text-[12px] text-[#6F6259] leading-relaxed">
+                    ※ 현재 제주·도서산간 지역 추가 배송비 정책 확정 전으로, 해당 지역 배송 주문은 일시 제한됩니다.
+                  </p>
                 </div>
-
-                <div className="space-y-2">
-                  <label htmlFor="checkout-deliveryNote" className={labelClass}>배송 요청사항</label>
-                  <textarea
-                    id="checkout-deliveryNote"
-                    name="deliveryNote"
-                    value={formData.deliveryNote}
-                    onChange={handleInputChange}
-                    rows={2}
-                    placeholder="예: 부재 시 문 앞에 놓아주세요"
-                    className={textareaClass}
-                  />
-                </div>
-              </div>
-            ) : (
+              )}
+            {!hasReportProduct && !isPhysicalProduct && (
               <div className="space-y-4">
                 <div className="flex items-center gap-3 pb-4 border-b border-[#DED5C5]">
                   <span className="text-[14px] font-bold tracking-widest text-[#C7A97A]">03</span>
@@ -1350,11 +1626,18 @@ const PAYMENT_MAINTENANCE_MODE = true;
               </div>
 
               {isPhysicalProduct && (
-                <div className="flex items-center justify-between gap-4">
-                  <span className="text-[#6F6259]">배송비</span>
-                  <span className="text-[#2B211E] font-medium">
-                    {currentShippingFee === 0 ? '무료 배송' : `${currentShippingFee.toLocaleString()}원`}
-                  </span>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-[#6F6259]">배송비</span>
+                    <span className="text-[#2B211E] font-medium">
+                      {currentShippingFee === 0 ? '무료 배송' : `${currentShippingFee.toLocaleString()}원`}
+                    </span>
+                  </div>
+                  {shippingPolicy.freeShippingEnabled && currentShippingFee > 0 && (
+                    <p className="text-[12px] text-[#6F6259] text-right">
+                      실물 상품 {shippingPolicy.freeShippingThreshold.toLocaleString()}원 이상 구매 시 무료배송
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -1416,10 +1699,25 @@ const PAYMENT_MAINTENANCE_MODE = true;
             <div className="mt-6 pt-6 border-t border-[#DED5C5]">
               <div className="flex items-baseline justify-between gap-3 mb-5">
                 <span className="text-[16px] font-bold text-[#2B211E]">최종 결제금액</span>
-                <span className="text-[28px] sm:text-[32px] font-bold text-[#6E2334] tracking-tight">
-                  {finalTotalAmount.toLocaleString()}원
-                </span>
+                <div className="text-right">
+                  {product.is_sale_active && product.base_price && product.base_price > finalTotalAmount && (
+                    <p className="text-[13px] text-[#9A8D84] line-through">
+                      {(product.base_price * (isCart ? 1 : quantity)).toLocaleString()}원
+                      {product.discount_percent ? ` (${product.discount_percent}% 할인)` : ''}
+                    </p>
+                  )}
+                  <span className="text-[28px] sm:text-[32px] font-bold text-[#6E2334] tracking-tight">
+                    {finalTotalAmount.toLocaleString()}원
+                  </span>
+                </div>
               </div>
+
+              {availabilityError && (
+                <div className="mb-4 p-4 rounded-xl bg-amber-950/10 border border-amber-700/30 text-[#6E2334] text-[14px] leading-relaxed">
+                  <p className="font-bold mb-1">현재 구매 불가 상품 안내</p>
+                  <p className="text-[#2B211E]/80 text-[13px]">{availabilityError}</p>
+                </div>
+              )}
 
               {/* 긴급 보안 점검 안내 배너 */}
               {PAYMENT_MAINTENANCE_MODE && (
