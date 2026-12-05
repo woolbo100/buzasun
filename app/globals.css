@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+/* PC 최초 방문자 창호문 인트로: 첫 페인트 깜빡임 방지 */
+html.pc-door-pending .pc-door-overlay {
+  display: block !important;
+}
+
 @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=Noto+Serif+KR:wght@400;600;700&family=Playfair+Display:wght@400;700&display=swap');
 
 :root {

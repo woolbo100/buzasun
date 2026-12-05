@@ -41,7 +41,7 @@ export default function Hero() {
         <div className="container-premium py-12 md:py-20 px-8 md:px-16 text-center relative z-10">
 
         {/* 상단 배지 */}
-        <Reveal delayMs={0}>
+        <Reveal delayMs={0} noShift>
           <div className="mb-10">
             <span 
               className="inline-block px-6 py-2 rounded-full text-sm font-medium"
@@ -58,7 +58,7 @@ export default function Hero() {
         </Reveal>
 
         {/* 메인 타이틀 */}
-        <Reveal delayMs={100}>
+        <Reveal delayMs={100} noShift>
           <h1 
             className="font-elegant font-bold mb-10 leading-[1.3] relative"
             style={{
@@ -81,7 +81,7 @@ export default function Hero() {
         </Reveal>
 
         {/* 서브 카피 */}
-        <Reveal delayMs={200}>
+        <Reveal delayMs={200} noShift>
           <p 
             className="mb-14 max-w-2xl mx-auto"
             style={{
@@ -100,7 +100,7 @@ export default function Hero() {
         </Reveal>
 
         {/* CTA 버튼 */}
-        <Reveal delayMs={300}>
+        <Reveal delayMs={300} noShift>
           <div className="flex flex-col sm:flex-row gap-6 justify-center items-center">
             <Link
               href="/reports"

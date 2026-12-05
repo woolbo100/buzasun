@@ -16,6 +16,7 @@ import BookmarkTassel from '@/components/BookmarkTassel'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import GlobalBackground from '@/components/GlobalBackground'
 import MobileIntroDoor from '@/components/MobileIntroDoor'
+import PcHeroDoor from '@/components/PcHeroDoor'
 
 export default function Home() {
   useScrollAnimation()
@@ -28,6 +29,9 @@ export default function Home() {
 
   return (
     <main className="relative min-h-screen bg-[#0a0514]">
+      {/* PC 최초 방문자 전용 3D 경첩 창호문 전체 화면 인트로 */}
+      <PcHeroDoor />
+
       {/* 모바일 최초 방문자 전용 인트로 문 & 퍼플 한옥 오버레이 */}
       <MobileIntroDoor
         onIntroActive={(active) => setIsIntroTarget(active)}

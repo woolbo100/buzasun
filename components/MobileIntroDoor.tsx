@@ -52,11 +52,11 @@ export default function MobileIntroDoor({
         hasSeen = false;
       }
 
-      // 테스트용 파라미터 (?intro=1 또는 ?door=1)
+      // 테스트용 파라미터 (?intro=1 또는 모바일에서 ?door=1)
       let forceIntro = false;
       try {
         const urlParams = new URLSearchParams(window.location.search);
-        forceIntro = urlParams.get('intro') === '1' || urlParams.get('door') === '1';
+        forceIntro = urlParams.get('intro') === '1' || (isMobile && urlParams.get('door') === '1');
       } catch (e) {
         forceIntro = false;
       }
