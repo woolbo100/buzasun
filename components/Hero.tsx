@@ -30,6 +30,11 @@ export default function Hero() {
     fetchMainProduct();
   }, []);
 
+  const resolvedCtaLabel =
+    mainProduct?.main_cta_label && mainProduct.main_cta_label !== '내 연애 코드 지금 확인하기'
+      ? mainProduct.main_cta_label
+      : '내 선천코드 알아보기'
+
   return (
     <section className="relative min-h-[90vh] flex items-center justify-center pt-32 pb-20 px-4 md:px-6 overflow-hidden">
         {/* 메인 컨텐츠 영역 (상자 제거) */}
@@ -47,7 +52,7 @@ export default function Hero() {
                 letterSpacing: '0.1em',
               }}
             >
-              당신이 몰랐던 타고난 사랑의 알고리즘
+              당신이 몰랐던 타고난 매력과 풍요의 알고리즘
             </span>
           </div>
         </Reveal>
@@ -63,7 +68,7 @@ export default function Hero() {
               color: 'var(--text-white)',
             }}
           >
-            당신의 연애는<br />
+            당신의 인생은<br />
             <span 
               style={{
                 color: 'var(--accent-gold)',
@@ -88,9 +93,9 @@ export default function Hero() {
               wordBreak: 'keep-all',
             }}
           >
-            선천코드 분석을 통해 당신이 반복하는 연애 패턴과{" "}
+            선천코드 분석을 통해 사랑과 인연, 풍요의 흐름을 읽고{" "}
             <br className="hidden md:block" />
-            나의 에너지에 공명하는 사랑의 지도를 정밀하게 해독합니다.
+            나의 에너지를 깨우는 인생의 지도를 발견합니다.
           </p>
         </Reveal>
 
@@ -107,7 +112,7 @@ export default function Hero() {
               }}
             >
               <span className="relative z-10">
-                {mainProduct?.main_cta_label || "나의 선천코드 맞춤 리포트 받기"}
+                {resolvedCtaLabel}
               </span>
               <div className="absolute inset-0 bg-white opacity-0 group-hover:opacity-10 transition-opacity" />
             </Link>

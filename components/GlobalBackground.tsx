@@ -40,7 +40,7 @@ export default function GlobalBackground({
   brightCenter = false,
   overlay,
   customBaseOverlay,
-  customVignette
+  customVignette,
 }: GlobalBackgroundProps) {
   return (
     <div className="relative min-h-screen">

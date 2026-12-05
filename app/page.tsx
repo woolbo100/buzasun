@@ -38,7 +38,7 @@ export default function Home() {
         }}
       />
 
-      <GlobalBackground src="/image/main.png">
+      <GlobalBackground src="/image/baekdohwa-hero-garden-pc.webp">
         {/* 네비게이션 & 메인 콘텐츠: 퍼플 오버레이가 짙어진 시점부터 900ms 동안 부드럽게 fade-in */}
         <div
           style={{
