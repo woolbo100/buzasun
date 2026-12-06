@@ -75,3 +75,45 @@
   1. 모든 관리자·고객 실시간 상태 조회 API(`GET`)에는 반드시 `Cache-Control: no-store, no-cache, must-revalidate, private` 헤더를 포함한다.
   2. 업로드/등록 `commit` API는 RPC 성공 후 DB 테이블을 재조회해 반영을 검증한 뒤 응답한다.
   3. 클라이언트 목록 `useCallback`은 선택 상태(`selectedId`)를 의존성에 넣지 않아 초기 마운트 중복 호출을 방지하고, 재조회 확인 후 성공 UI를 표시한다.
+
+---
+
+## 6. STEP 09 작업 마무리 및 현재 운영 상태 (2026-12-06 17:33 KST)
+
+### A. 오늘(STEP 09) 검증 완료 사항
+- 관리자 인증(`authFetch`) 및 대시보드(`refund_completed_at`) 오류 해결
+- 상품 정보 수정 및 대표·갤러리 이미지 업로드(`product-images` 허용)
+- 전자책 PDF 등록·교체(`v1` → `v2`)·버전 관리·미리보기
+- 번들 상품 등록(`연애·재회 비급 세트`, `29,000원`) 및 상세페이지 연동
+- 할인 적용 및 해제에 따른 판매가격 변경 및 원가 복구
+- 무통장 입금 정보 관리(`카카오뱅크`, `백진선`)
+- 배송비(`3,000원`) 및 무료배송 정책(`50,000원` 이상, `physical_sales_enabled = false`) 변경·복구 저장
+
+### B. 현재 운영 DB·Git·배포·안전 상태 (추가 배포 없음)
+- **Git**: 브랜치 `feat/payment-order-v2` (최신 커밋 `a8914f6`, `main`과 동기화 완료)
+- **Vercel Production**: `https://buzasun-k8flqvkz2-buzasuns-projects.vercel.app` (`Ready`, `https://www.baekdohwa.com`)
+- **테스트 할인**: 해제 완료 (`is_sale_active = true` 상품 `0`건)
+- **배송 정책**: `physical_sales_enabled = false`, 기본 배송비 `3,000원`, 무료배송 기준 `50,000원` (`free_shipping_enabled = true`)
+- **전자책·번들 현황 (실제 판매 오픈 전 최종 검수 대상)**:
+  - PDF 등록 완료(2종): `love-secret-ebook` (`v2`), `reunion-secret-method` (`v1`) — 정식 완성본 여부 최종 검수 필요
+  - PDF 미등록(2종, 구매 자동 차단 상태): `seoncheon-code-bigi`, `abundance-secret-guide` — **실제 판매 오픈 전 PDF 등록 및 최종 검수 대상**
+  - 테스트 번들 상품(1종): `love-reunion-bundle` (`연애·재회 비급 세트`, `29,000원`, `is_active: true`, 구성 전자책 `2`종) — **실제 판매 오픈 전 구성·가격·노출 최종 검수 대상**
+- **데이터 보존**: `orders: 23`, `payments: 0`, `user_entitlements: 0`, `products: 14`
+- **안전 잠금**: `PAYMENT_MAINTENANCE_MODE = true`, `SERVER_PAYMENT_ENABLED` 미설정, `physical_sales_enabled = false`, 이메일 Cron 미활성 유지
+
+### C. 다음 작업 (12월 7일 예정 · 아직 미검증)
+- **STEP 10 고객 구매 통합 검증 (미검증)**:
+  - 회원·비회원 구매, 카드/간편결제, 무통장 입금 확인, 전자책 다운로드, 번들 상품 전달, 맞춤형 리포트 제작·검수·전달, 이메일 자동 발송, 실물 배송 처리, 취소·환불 및 접근 권한 회수 검증
+
+### D. 후속 필수 개선 사항
+- **12월 8일 우선 작업**:
+  - 전체 상품 가격 중앙 관리 및 자동 동기화
+  - 비밀상점, 상세페이지, 모든 CTA 카드·구매 버튼, 장바구니, 결제 페이지 가격 일원화
+  - 가격 하드코딩 및 캐시 문제 전수 점검
+  - 기존 메인 비주얼·상세 콘텐츠를 유지하면서 상품 이미지와 구매 카드를 분리한 쇼핑몰형 구매 UI 구축
+- **향후 관리자 심화 작업**:
+  - 다중 은행 계좌 등록 및 관리
+  - 할인 설정 UI 사용성 개선
+  - 기존 계획된 관리자 프리미엄 기능 고도화
+
+> **별도 디자인 작업 분리 안내**: 이후 진행하는 메인페이지 이미지·디자인 개선 작업은 기존 판매 시스템(결제·주문·인증·보안)과 분리하여 관리합니다.
