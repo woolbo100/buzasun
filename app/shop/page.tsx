@@ -143,10 +143,6 @@ export default function ShopPage() {
     ? products 
     : products.filter(p => p.category === activeCategory)
 
-  const scrollToProducts = () => {
-    productSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }
-
   // 기존 상품 상세페이지 경로 계산 (상단 갤러리 및 하단 카드 공용)
   const resolveProductHref = (product: any): string => {
     const s = product.slug?.trim() || ''
@@ -231,27 +227,15 @@ export default function ShopPage() {
               </Reveal>
               
               <Reveal delayMs={400}>
-                <p className="text-lg md:text-2xl text-[#EDE6DA] opacity-80 max-w-2xl mx-auto leading-relaxed mb-12 md:mb-14 break-keep font-light">
+                <p className="text-lg md:text-2xl text-[#EDE6DA] opacity-80 max-w-2xl mx-auto leading-relaxed mb-8 md:mb-10 break-keep font-light">
                   누구나 들어올 수 있지만,<br /> 아무나 쉽게 지나칠 수 없는 당신만을 위한 특별한 공간.
                 </p>
-              </Reveal>
-              
-              <Reveal delayMs={600}>
-                <div className="flex flex-wrap justify-center gap-6 mb-10 md:mb-12">
-                  <button 
-                    onClick={scrollToProducts}
-                    className="btn-primary px-12 py-5 rounded-full text-lg tracking-widest font-bold group overflow-hidden relative"
-                  >
-                    <span className="relative z-10">진열대 보기</span>
-                    <div className="absolute inset-0 bg-white opacity-0 group-hover:opacity-10 transition-opacity"></div>
-                  </button>
-                </div>
               </Reveal>
             </div>
           </div>
 
           {/* 4. 신규 프리미엄 순환형 갤러리 (기존 배경 위 자연스럽게 연결) */}
-          <div className="relative z-10 w-full mt-2">
+          <div className="relative z-10 w-full">
             <ShopShowcaseGallery items={showcaseItems} loading={loading} />
           </div>
         </section>

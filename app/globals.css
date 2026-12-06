@@ -48,6 +48,13 @@ html.pc-door-pending .pc-door-overlay {
   --glass-bg: rgba(255, 255, 255, 0.04); 
   --glass-border: rgba(216, 191, 163, 0.15); /* 샴페인 골드 얇은 테두리 */
 
+  /* 메인 페이지 반투명 정보 카드 공통 토큰 (배경 투명도/블러 일괄 조정용) */
+  --main-card-bg: linear-gradient(135deg, rgba(26, 15, 46, 0.56) 0%, rgba(12, 6, 24, 0.58) 100%);
+  --main-card-bg-hover: linear-gradient(135deg, rgba(32, 18, 56, 0.62) 0%, rgba(16, 8, 30, 0.64) 100%);
+  --main-card-border: rgba(216, 191, 163, 0.16);
+  --main-card-border-hover: rgba(216, 191, 163, 0.32);
+  --main-card-blur: blur(8px);
+
   /* 글로벌 배경 시스템용 토큰 */
   --bg-purple-overlay: linear-gradient(
     to bottom,
@@ -573,6 +580,33 @@ html.pc-door-pending .pc-door-overlay {
     border-color: rgba(216, 191, 163, 0.35);
     background-color: rgba(255, 255, 255, 0.06);
     transform: translateY(-4px);
+  }
+
+  /* 메인 페이지 반투명 정보 카드 공통 유리 질감 */
+  @layer components {
+    .main-card-glass {
+      background: var(--main-card-bg);
+      backdrop-filter: var(--main-card-blur);
+      -webkit-backdrop-filter: var(--main-card-blur);
+      border: 1px solid var(--main-card-border);
+      border-radius: 20px;
+      box-shadow: 0 12px 44px rgba(0, 0, 0, 0.45);
+      transition: transform 0.5s cubic-bezier(0.23, 1, 0.32, 1),
+        border-color 0.5s cubic-bezier(0.23, 1, 0.32, 1),
+        box-shadow 0.5s cubic-bezier(0.23, 1, 0.32, 1),
+        background 0.5s cubic-bezier(0.23, 1, 0.32, 1);
+      transform: translateZ(0);
+      -webkit-transform: translateZ(0);
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+
+    .main-card-glass:hover {
+      background: var(--main-card-bg-hover);
+      border-color: var(--main-card-border-hover);
+      box-shadow: 0 16px 52px rgba(0, 0, 0, 0.55);
+      transform: translateY(-4px);
+    }
   }
 
   /* 상세페이지 전용 글라스 카드/정보 박스 가독성 개선 스타일 (지침 준수) */

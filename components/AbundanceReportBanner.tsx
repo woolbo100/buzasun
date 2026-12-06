@@ -9,7 +9,7 @@ export default function AbundanceReportBanner() {
     <section className="relative pt-0 pb-16 md:pb-24 overflow-hidden">
       <div className="container-premium relative z-10">
         <Reveal>
-          <div className="gungjung-glass overflow-hidden rounded-3xl border border-[rgba(216,191,163,0.15)] bg-gradient-to-br from-[#1a0f2e]/80 to-[#0a0514]/90 group relative min-h-[400px] md:min-h-[500px]">
+          <div className="main-card-glass overflow-hidden rounded-3xl group relative min-h-[400px] md:min-h-[500px]">
             {/* Left Content Area */}
             <div className="relative z-10 w-full md:w-1/2 p-8 md:p-16 lg:p-20 flex flex-col justify-center text-left">
               <span className="text-[10px] md:text-xs tracking-[0.4em] text-[var(--accent-gold)] opacity-70 mb-4 block font-bold uppercase">

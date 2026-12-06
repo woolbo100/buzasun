@@ -38,16 +38,47 @@ export default function ProductCards() {
       <div className="container-premium relative z-10">
         {/* [상단] 선천코드 리포트 3종 프리미엄 갤러리형 티저 */}
         <div className="mb-14 md:mb-16">
-          <Reveal delayMs={0}>
-            <div className="text-center mb-10 md:mb-12">
-              <span className="inline-block text-[11px] md:text-xs tracking-[0.35em] text-[var(--accent-gold)] uppercase opacity-80 mb-3 font-semibold">
-                PREMIUM PERSONALIZED REPORT
-              </span>
-              <h2 className="text-2xl md:text-4xl font-elegant font-bold text-[#F5F5F5]">
-                선천코드 프리미엄 리포트
-              </h2>
-            </div>
-          </Reveal>
+          <div className="text-center mb-14 md:mb-16">
+            <Reveal delayMs={100}>
+              <div className="mb-6 inline-block">
+                <div
+                  className="rounded-full p-[1px]"
+                  style={{
+                    background: 'linear-gradient(135deg, var(--accent-gold), #D4B2A7)',
+                    boxShadow: '0 2px 8px rgba(212, 178, 167, 0.12)',
+                  }}
+                >
+                  <p
+                    className="px-6 py-2 rounded-full"
+                    style={{
+                      color: '#f3eefe',
+                      letterSpacing: '0.2em',
+                      fontSize: '0.8rem',
+                      fontWeight: 500,
+                      background: 'rgba(59, 15, 27, 0.5)',
+                    }}
+                  >
+                    프리미엄 맞춤 분석 3종
+                  </p>
+                </div>
+              </div>
+            </Reveal>
+
+            <Reveal delayMs={200}>
+              <div className="flex flex-col items-center justify-center gap-4 mb-8">
+                <h2 className="text-3xl md:text-5xl lg:text-6xl font-elegant font-bold text-[#F5F5F5]">
+                  선천코드 프리미엄 리포트
+                </h2>
+              </div>
+            </Reveal>
+
+            <Reveal delayMs={300}>
+              <p className="text-base md:text-lg max-w-3xl mx-auto text-[#EDE6DA] opacity-80 leading-relaxed">
+                사랑과 인연, 풍요의 흐름 속에 숨겨진 나의 선천코드.<br />
+                타고난 나를 이해하고 새로운 운명의 방향을 발견하세요.
+              </p>
+            </Reveal>
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
             {[
@@ -108,7 +139,7 @@ export default function ProductCards() {
         </div>
 
         <Reveal delayMs={0}>
-          <div className="gungjung-glass w-full rounded-[40px] overflow-hidden border border-white/[0.08] bg-white/[0.02] shadow-[0_20px_80px_rgba(0,0,0,0.4)] group relative">
+          <div className="main-card-glass w-full rounded-[40px] overflow-hidden group relative">
             
             {/* [상단] 메인 배너 영역 (선천코드 연애 리포트) */}
             <div className="relative min-h-[500px] md:min-h-[600px] flex flex-col md:flex-row items-stretch">
@@ -159,7 +190,7 @@ export default function ProductCards() {
             </div>
 
             {/* [하단] 6개 분석 카드 섹션 */}
-            <div className="relative z-20 px-6 md:px-16 lg:px-20 pb-20 pt-10 border-t border-white/[0.05] bg-white/[0.01]">
+            <div className="relative z-20 px-6 md:px-16 lg:px-20 pb-20 pt-10 border-t border-[rgba(216,191,163,0.1)]">
               <div className="max-w-5xl mx-auto">
                 <h3 className="text-center text-[#EDE6DA] opacity-30 text-xs md:text-sm tracking-[0.4em] mb-10 font-elegant uppercase">
                   Analysis Components
@@ -176,9 +207,8 @@ export default function ProductCards() {
                   ].map((item, index) => (
                     <div
                       key={index}
-                      className="gungjung-glass rounded-xl p-4 md:p-6 flex flex-col justify-center items-center text-center transition-all duration-500 hover:bg-white/5 border border-white/5 group/card"
+                      className="main-card-glass rounded-xl p-4 md:p-6 flex flex-col justify-center items-center text-center group/card"
                       style={{
-                        background: 'rgba(255, 255, 255, 0.01)',
                         minHeight: '100px',
                       }}
                     >

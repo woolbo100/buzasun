@@ -139,21 +139,30 @@ export default function PetalsCanvas({
       ctx.restore();
     };
 
-    const tick = () => {
+    let lastTime = performance.now();
+
+    const tick = (now: number) => {
+      // 60Hz(16.67ms) 기준으로 프레임 간 경과 시간을 보정해 120Hz 모바일에서도 PC와 같은 실제 속도를 유지
+      const elapsed = now - lastTime;
+      lastTime = now;
+      const dtScale = Math.min(Math.max(elapsed / (1000 / 60), 0.1), 3);
+
       const parent = canvas.parentElement;
       const w = parent?.clientWidth ?? window.innerWidth;
       const h = parent?.clientHeight ?? 520;
+      const mobileFactor = w < 768 ? 0.78 : 1;
+      const step = dtScale * mobileFactor;
 
       ctx.clearRect(0, 0, w, h);
 
       for (const p of petalsRef.current) {
-        p.wobble += p.wobbleSpd;
-        p.verticalWobble += p.verticalWobbleSpd;
-        p.rot += p.rotSpd;
+        p.wobble += p.wobbleSpd * step;
+        p.verticalWobble += p.verticalWobbleSpd * step;
+        p.rot += p.rotSpd * step;
         
         // 바람에 살랑거리며 우아하게 흩날리는 이동
-        p.x += p.drift + Math.sin(p.wobble) * 0.52;
-        p.y += p.spd + Math.cos(p.verticalWobble) * 0.19;
+        p.x += (p.drift + Math.sin(p.wobble) * 0.52) * step;
+        p.y += (p.spd + Math.cos(p.verticalWobble) * 0.19) * step;
 
         drawPetal(p);
 
@@ -177,6 +186,7 @@ export default function PetalsCanvas({
     seed();
 
     if (!prefersReduced) {
+      lastTime = performance.now();
       rafRef.current = window.requestAnimationFrame(tick);
     }
 

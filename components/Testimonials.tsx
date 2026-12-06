@@ -89,7 +89,7 @@ export default function Testimonials() {
         <div className="mt-20 grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-3">
             {testimonials.map((testimonial, index) => (
               <Reveal key={index} delayMs={400 + index * 100}>
-                <div className="gungjung-glass w-full p-8 h-full flex flex-col justify-between">
+                <div className="main-card-glass w-full p-8 h-full flex flex-col justify-between">
                   <div>
                     {/* 별점 - 골드 */}
                     <div className="mb-4">

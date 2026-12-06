@@ -10,7 +10,6 @@ import Testimonials from '@/components/Testimonials'
 import Ebooks from '@/components/Ebooks'
 import FeaturedProducts from '@/components/FeaturedProducts'
 import About from '@/components/About'
-import Contact from '@/components/Contact'
 import Footer from '@/components/Footer'
 import AdminModal from '@/components/AdminModal'
 import BookmarkTassel from '@/components/BookmarkTassel'
@@ -83,9 +82,6 @@ export default function Home() {
             
             <div className="gold-divider my-10" />
             <About />
-            
-            <div className="gold-divider my-10" />
-            <Contact />
             
             <Footer />
           </div>

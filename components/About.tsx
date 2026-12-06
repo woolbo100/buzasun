@@ -34,7 +34,7 @@ export default function About() {
 
         {/* 메인 선언문 */}
         <Reveal delayMs={200}>
-          <div className="gungjung-glass max-w-4xl mx-auto p-12 md:p-20 text-center mb-20">
+          <div className="main-card-glass max-w-4xl mx-auto p-12 md:p-20 text-center mb-20">
             <p className="text-xl md:text-2xl leading-loose text-[#EDE6DA] font-light italic mb-10">
               "백도화의 모든 분석과 설계는{" "}
               <br className="hidden md:block" />
@@ -88,15 +88,12 @@ export default function About() {
           ].map((section, idx) => (
             <Reveal key={idx} delayMs={500 + idx * 100}>
               <div 
-                className="p-10 h-full text-center flex flex-col items-center"
+                className="main-card-glass rounded-2xl p-10 h-full text-center flex flex-col items-center"
                 style={{
-                  border: `1px solid ${isHovered ? 'var(--accent-gold)' : 'rgba(216, 191, 163, 0.2)'}`,
-                  borderRadius: '16px',
-                  background: 'transparent',
-                  transition: 'all 0.4s cubic-bezier(0.23, 1, 0.32, 1)',
+                  borderColor: isHovered ? 'var(--accent-gold)' : undefined,
                   boxShadow: isHovered 
                     ? '0 10px 40px rgba(0, 0, 0, 0.5), 0 0 20px var(--accent-gold-soft)'
-                    : 'none',
+                    : undefined,
                 }}
                 onMouseEnter={() => setIsHovered(true)}
                 onMouseLeave={() => setIsHovered(false)}

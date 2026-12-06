@@ -153,7 +153,7 @@ export default function Ebooks() {
               const isImageRight = index % 2 === 1
               return (
                 <Reveal key={`editorial-${ebook.href}`} delayMs={100 + index * 80}>
-                  <div className="gungjung-glass rounded-3xl overflow-hidden border border-white/[0.08] hover:border-[#D8BFA3]/45 transition-all duration-500 bg-white/[0.02] group">
+                  <div className="main-card-glass rounded-3xl overflow-hidden group">
                     <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
                       {/* 이미지 영역 */}
                       <div

@@ -16,37 +16,38 @@ export interface ShopGalleryItem {
 interface ShopShowcaseGalleryProps {
   items: ShopGalleryItem[]
   loading?: boolean
-  autoPlayIntervalMs?: number
 }
 
 /**
- * 백도화 비밀상점 상단 프리미엄 순환형 전시 갤러리.
- * - 모든 상품이 동일한 크기(aspect-[3/4])를 유지하며 5초 간격으로 부드럽게 수평 순환한다.
- * - 별도의 외곽 상자/불투명 배경 없이 기존 배경과 자연스럽게 어우러진다.
+ * 백도화 비밀상점 상단 프리미엄 순환형 전시 갤러리 (2차 개선).
+ * - PC 3개 / 태블릿 2개 / 모바일 1.5개 노출로 작품 존재감 극대화
+ * - 얇은 앤티크·샴페인 골드 전시 프레임(작은 곡률 rounded-[6px])
+ * - 오른쪽에서 왼쪽으로 끊김 없이 천천히 연속 순환 (Hover·터치·모션감소 시 정지)
+ * - 좌우 화살표 클릭 및 모바일 스와이프 수동 이동 지원
  */
 export default function ShopShowcaseGallery({
   items,
   loading = false,
-  autoPlayIntervalMs = 5000,
 }: ShopShowcaseGalleryProps) {
-  const [visibleCount, setVisibleCount] = useState<number>(4)
-  const [trackIndex, setTrackIndex] = useState<number>(4)
-  const [isTransitioning, setIsTransitioning] = useState<boolean>(true)
-  const [isHovered, setIsHovered] = useState<boolean>(false)
+  const [visibleCount, setVisibleCount] = useState<number>(3)
+  const [isPaused, setIsPaused] = useState<boolean>(false)
   const [isTouching, setIsTouching] = useState<boolean>(false)
   const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(false)
 
+  const trackRef = useRef<HTMLDivElement>(null)
+  const offsetPercentRef = useRef<number>(0)
+  const manualTargetRef = useRef<number | null>(null)
+  const lastTimeRef = useRef<number | null>(null)
   const touchStartXRef = useRef<number | null>(null)
   const touchEndXRef = useRef<number | null>(null)
-  const isAnimatingRef = useRef<boolean>(false)
 
-  // 반응형 노출 개수 조정 (PC 4개 / 태블릿 3개 / 모바일 2개)
+  // 반응형 노출 개수 조정 (PC 3개 / 태블릿 2개 / 모바일 1.5개)
   useEffect(() => {
     const updateLayout = () => {
       const w = window.innerWidth
-      if (w >= 1024) setVisibleCount(4)
-      else if (w >= 640) setVisibleCount(3)
-      else setVisibleCount(2)
+      if (w >= 1024) setVisibleCount(3)
+      else if (w >= 640) setVisibleCount(2)
+      else setVisibleCount(1.5)
     }
 
     updateLayout()
@@ -64,60 +65,107 @@ export default function ShopShowcaseGallery({
     return () => mq.removeEventListener('change', handler)
   }, [])
 
-  const canLoop = items.length > visibleCount
-  const cloneCount = canLoop ? visibleCount : 0
+  const canLoop = items.length > Math.floor(visibleCount)
+  const itemWidthPercent = 100 / visibleCount
+  const setWidthPercent = items.length * itemWidthPercent
 
-  // 아이템 개수나 visibleCount 변경 시 안전한 시작 위치로 리셋
-  useEffect(() => {
-    setIsTransitioning(false)
-    setTrackIndex(cloneCount)
-    isAnimatingRef.current = false
-  }, [cloneCount, items.length])
-
-  const extendedItems = useMemo(() => {
+  // 끊김 없는 무한 연속 순환을 위해 3세트 복제
+  const repeatedItems = useMemo(() => {
     if (!canLoop) return items
-    return [
-      ...items.slice(-cloneCount),
-      ...items,
-      ...items.slice(0, cloneCount),
-    ]
-  }, [items, canLoop, cloneCount])
+    return [...items, ...items, ...items]
+  }, [items, canLoop])
 
-  const moveStep = useCallback(
-    (delta: number) => {
-      if (!canLoop || isAnimatingRef.current) return
-      isAnimatingRef.current = true
-      setIsTransitioning(true)
-      setTrackIndex((prev) => prev + delta)
+  const applyTransform = useCallback(
+    (pct: number) => {
+      if (!trackRef.current) return
+      trackRef.current.style.transform = `translate3d(-${pct}%, 0, 0)`
     },
-    [canLoop]
+    []
   )
 
-  const handleTransitionEnd = () => {
-    isAnimatingRef.current = false
+  const normalizeOffset = useCallback(
+    (val: number) => {
+      if (!canLoop || setWidthPercent <= 0) return 0
+      // 항상 [setWidthPercent, 2 * setWidthPercent) 구간(가운데 세트)에 유지해 양방향 이동 시에도 빈 화면 없음
+      let next = val
+      while (next >= setWidthPercent * 2) next -= setWidthPercent
+      while (next < setWidthPercent) next += setWidthPercent
+      return next
+    },
+    [canLoop, setWidthPercent]
+  )
+
+  // 초기 시작 위치를 가운데 세트 시작으로 맞춤
+  useEffect(() => {
+    if (!canLoop) {
+      offsetPercentRef.current = 0
+      applyTransform(0)
+      return
+    }
+    offsetPercentRef.current = setWidthPercent
+    manualTargetRef.current = null
+    applyTransform(offsetPercentRef.current)
+  }, [canLoop, setWidthPercent, applyTransform])
+
+  // 연속 흐름 애니메이션 루프 (requestAnimationFrame)
+  useEffect(() => {
     if (!canLoop) return
 
-    if (trackIndex >= cloneCount + items.length) {
-      setIsTransitioning(false)
-      setTrackIndex((prev) => prev - items.length)
-    } else if (trackIndex < cloneCount) {
-      setIsTransitioning(false)
-      setTrackIndex((prev) => prev + items.length)
+    let rafId = 0
+    // 약 6초마다 1개 작품 폭만큼 흐르는 여유로운 전시 속도
+    const speedPerSecond = itemWidthPercent / 6.0
+
+    const tick = (now: number) => {
+      if (lastTimeRef.current === null) {
+        lastTimeRef.current = now
+      }
+      const dt = Math.min((now - lastTimeRef.current) / 1000, 0.1)
+      lastTimeRef.current = now
+
+      if (manualTargetRef.current !== null) {
+        // 수동 화살표/스와이프 이동 시 부드러운 감속 보간
+        const diff = manualTargetRef.current - offsetPercentRef.current
+        if (Math.abs(diff) < 0.08) {
+          offsetPercentRef.current = normalizeOffset(manualTargetRef.current)
+          manualTargetRef.current = null
+        } else {
+          offsetPercentRef.current += diff * Math.min(dt * 9, 0.35)
+        }
+        applyTransform(offsetPercentRef.current)
+      } else if (!isPaused && !isTouching && !prefersReducedMotion) {
+        offsetPercentRef.current = normalizeOffset(
+          offsetPercentRef.current + speedPerSecond * dt
+        )
+        applyTransform(offsetPercentRef.current)
+      }
+
+      rafId = window.requestAnimationFrame(tick)
     }
-  }
 
-  // 자동 순환 (5초 간격, 호버/터치/모션감소 시 일시 정지)
-  useEffect(() => {
-    if (!canLoop || isHovered || isTouching || prefersReducedMotion) return
+    rafId = window.requestAnimationFrame(tick)
+    return () => {
+      window.cancelAnimationFrame(rafId)
+      lastTimeRef.current = null
+    }
+  }, [
+    canLoop,
+    isPaused,
+    isTouching,
+    prefersReducedMotion,
+    itemWidthPercent,
+    normalizeOffset,
+    applyTransform,
+  ])
 
-    const timer = window.setInterval(() => {
-      moveStep(1)
-    }, autoPlayIntervalMs)
+  const moveManual = useCallback(
+    (direction: 1 | -1) => {
+      if (!canLoop) return
+      const base = manualTargetRef.current ?? offsetPercentRef.current
+      manualTargetRef.current = base + direction * itemWidthPercent
+    },
+    [canLoop, itemWidthPercent]
+  )
 
-    return () => window.clearInterval(timer)
-  }, [canLoop, isHovered, isTouching, prefersReducedMotion, autoPlayIntervalMs, moveStep])
-
-  // 모바일 좌우 스와이프 핸들러
   const handleTouchStart = (e: React.TouchEvent) => {
     setIsTouching(true)
     touchStartXRef.current = e.touches[0]?.clientX ?? null
@@ -132,22 +180,22 @@ export default function ShopShowcaseGallery({
     if (touchStartXRef.current !== null && touchEndXRef.current !== null) {
       const diff = touchStartXRef.current - touchEndXRef.current
       if (Math.abs(diff) > 36) {
-        moveStep(diff > 0 ? 1 : -1)
+        moveManual(diff > 0 ? 1 : -1)
       }
     }
     touchStartXRef.current = null
     touchEndXRef.current = null
-    window.setTimeout(() => setIsTouching(false), 300)
+    window.setTimeout(() => setIsTouching(false), 350)
   }
 
   if (loading) {
     return (
-      <div className="container-premium py-8">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5 md:gap-7">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="space-y-3">
-              <div className="aspect-[3/4] rounded-2xl bg-white/[0.03] border border-white/5 animate-pulse" />
-              <div className="h-4 w-2/3 mx-auto rounded bg-white/[0.04] animate-pulse" />
+      <div className="container-premium py-6 md:py-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-10">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div key={i} className="space-y-4">
+              <div className="aspect-[3/4] rounded-[6px] bg-white/[0.03] border border-[#D8BFA3]/20 animate-pulse" />
+              <div className="h-4 w-1/2 mx-auto rounded bg-white/[0.04] animate-pulse" />
             </div>
           ))}
         </div>
@@ -159,15 +207,13 @@ export default function ShopShowcaseGallery({
     return null
   }
 
-  const translatePercent = extendedItems.length > 0 ? (trackIndex * 100) / visibleCount : 0
-
   return (
     <div
-      className="relative w-full py-6 md:py-10 overflow-x-clip"
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      onFocus={() => setIsHovered(true)}
-      onBlur={() => setIsHovered(false)}
+      className="relative w-full py-4 md:py-8 overflow-x-clip"
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
+      onFocus={() => setIsPaused(true)}
+      onBlur={() => setIsPaused(false)}
     >
       <div className="container-premium relative">
         {/* 좌우 절제된 화살표 버튼 */}
@@ -175,32 +221,32 @@ export default function ShopShowcaseGallery({
           <>
             <button
               type="button"
-              onClick={() => moveStep(-1)}
-              aria-label="이전 전시 상품 보기"
-              className="hidden sm:flex items-center justify-center absolute left-1 md:left-3 top-[42%] -translate-y-1/2 z-20 w-9 h-9 rounded-full border border-[#D8BFA3]/30 bg-[#120816]/55 backdrop-blur-sm text-[#D8BFA3]/80 hover:border-[#D8BFA3]/80 hover:text-[#FAF5EC] hover:bg-[#3B0F1B]/60 transition-all duration-300"
+              onClick={() => moveManual(-1)}
+              aria-label="이전 전시 작품 보기"
+              className="hidden sm:flex items-center justify-center absolute left-1 md:left-2 top-[43%] -translate-y-1/2 z-20 w-10 h-10 rounded-full border border-[#D8BFA3]/35 bg-[#120816]/55 backdrop-blur-sm text-[#D8BFA3]/85 hover:border-[#E5C9A8]/85 hover:text-[#FAF5EC] hover:bg-[#3B0F1B]/65 transition-all duration-300"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
               type="button"
-              onClick={() => moveStep(1)}
-              aria-label="다음 전시 상품 보기"
-              className="hidden sm:flex items-center justify-center absolute right-1 md:right-3 top-[42%] -translate-y-1/2 z-20 w-9 h-9 rounded-full border border-[#D8BFA3]/30 bg-[#120816]/55 backdrop-blur-sm text-[#D8BFA3]/80 hover:border-[#D8BFA3]/80 hover:text-[#FAF5EC] hover:bg-[#3B0F1B]/60 transition-all duration-300"
+              onClick={() => moveManual(1)}
+              aria-label="다음 전시 작품 보기"
+              className="hidden sm:flex items-center justify-center absolute right-1 md:right-2 top-[43%] -translate-y-1/2 z-20 w-10 h-10 rounded-full border border-[#D8BFA3]/35 bg-[#120816]/55 backdrop-blur-sm text-[#D8BFA3]/85 hover:border-[#E5C9A8]/85 hover:text-[#FAF5EC] hover:bg-[#3B0F1B]/65 transition-all duration-300"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </>
         )}
 
-        {/* 수평 슬라이딩 뷰포트 (가장자리 은은한 페더링 적용) */}
+        {/* 수평 연속 전시 뷰포트 (양쪽 끝 은은한 페더링) */}
         <div
-          className="overflow-hidden px-1 sm:px-6 md:px-8"
+          className="overflow-hidden px-1 sm:px-7 md:px-10"
           style={{
             WebkitMaskImage: canLoop
-              ? 'linear-gradient(to right, transparent 0%, black 3%, black 97%, transparent 100%)'
+              ? 'linear-gradient(to right, transparent 0%, black 3.5%, black 96.5%, transparent 100%)'
               : undefined,
             maskImage: canLoop
-              ? 'linear-gradient(to right, transparent 0%, black 3%, black 97%, transparent 100%)'
+              ? 'linear-gradient(to right, transparent 0%, black 3.5%, black 96.5%, transparent 100%)'
               : undefined,
           }}
           onTouchStart={handleTouchStart}
@@ -208,40 +254,34 @@ export default function ShopShowcaseGallery({
           onTouchEnd={handleTouchEnd}
         >
           <div
-            className="flex"
-            onTransitionEnd={handleTransitionEnd}
-            style={{
-              transform: `translate3d(-${translatePercent}%, 0, 0)`,
-              transition: isTransitioning
-                ? 'transform 750ms cubic-bezier(0.22, 1, 0.36, 1)'
-                : 'none',
-              willChange: 'transform',
-            }}
+            ref={trackRef}
+            className="flex will-change-transform"
           >
-            {extendedItems.map((item, idx) => (
+            {repeatedItems.map((item, idx) => (
               <div
                 key={`${item.id}-${idx}`}
-                className="shrink-0 px-2 sm:px-2.5 md:px-3.5"
-                style={{ width: `${100 / visibleCount}%` }}
+                className="shrink-0 px-2.5 sm:px-3.5 md:px-5"
+                style={{ width: `${itemWidthPercent}%` }}
               >
                 <Link href={item.href} className="group block text-center">
-                  <div className="relative aspect-[3/4] rounded-2xl overflow-hidden border border-white/10 group-hover:border-[#D8BFA3]/70 transition-all duration-500 shadow-[0_10px_28px_rgba(0,0,0,0.35)] group-hover:shadow-[0_18px_42px_rgba(0,0,0,0.6)]">
+                  {/* 얇은 앤티크/샴페인 골드 전시 프레임 (모서리 곡률 최소화 rounded-[6px]) */}
+                  <div className="relative aspect-[3/4] rounded-[6px] overflow-hidden border border-[#D8BFA3]/35 group-hover:border-[#E5C9A8]/85 transition-all duration-500 shadow-[0_12px_32px_rgba(0,0,0,0.4)] group-hover:shadow-[0_20px_48px_rgba(0,0,0,0.65)]">
                     <Image
                       src={item.image}
                       alt={item.name}
                       fill
-                      sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                      sizes="(max-width: 640px) 66vw, (max-width: 1024px) 50vw, 33vw"
                       className="object-cover transition-all duration-700 ease-out group-hover:scale-[1.03] group-hover:brightness-110"
                     />
                     <div
-                      className="absolute inset-0 pointer-events-none opacity-45 group-hover:opacity-25 transition-opacity duration-500"
+                      className="absolute inset-0 pointer-events-none opacity-35 group-hover:opacity-15 transition-opacity duration-500"
                       style={{
                         background:
-                          'linear-gradient(180deg, rgba(12,8,22,0) 55%, rgba(12,8,22,0.65) 100%)',
+                          'linear-gradient(180deg, rgba(12,8,22,0) 60%, rgba(12,8,22,0.55) 100%)',
                       }}
                     />
                   </div>
-                  <p className="mt-3.5 text-sm md:text-base font-elegant font-medium tracking-wide text-[#EDE6DA]/90 group-hover:text-[var(--accent-gold-light)] transition-colors duration-500 truncate px-1">
+                  <p className="mt-4 text-sm md:text-lg font-elegant font-medium tracking-[0.04em] text-[#EDE6DA]/90 group-hover:text-[var(--accent-gold-light)] transition-colors duration-500 truncate px-1">
                     {item.name}
                   </p>
                 </Link>
@@ -250,14 +290,14 @@ export default function ShopShowcaseGallery({
           </div>
         </div>
 
-        {/* 모바일 전용 스와이프 안내 겸 최소 버튼 */}
+        {/* 모바일 전용 화살표 */}
         {canLoop && (
-          <div className="flex sm:hidden items-center justify-center gap-4 mt-4">
+          <div className="flex sm:hidden items-center justify-center gap-4 mt-5">
             <button
               type="button"
-              onClick={() => moveStep(-1)}
-              aria-label="이전 전시 상품 보기"
-              className="w-8 h-8 rounded-full border border-[#D8BFA3]/30 bg-[#120816]/45 flex items-center justify-center text-[#D8BFA3]/80"
+              onClick={() => moveManual(-1)}
+              aria-label="이전 전시 작품 보기"
+              className="w-8 h-8 rounded-full border border-[#D8BFA3]/35 bg-[#120816]/45 flex items-center justify-center text-[#D8BFA3]/85"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -266,9 +306,9 @@ export default function ShopShowcaseGallery({
             </span>
             <button
               type="button"
-              onClick={() => moveStep(1)}
-              aria-label="다음 전시 상품 보기"
-              className="w-8 h-8 rounded-full border border-[#D8BFA3]/30 bg-[#120816]/45 flex items-center justify-center text-[#D8BFA3]/80"
+              onClick={() => moveManual(1)}
+              aria-label="다음 전시 작품 보기"
+              className="w-8 h-8 rounded-full border border-[#D8BFA3]/35 bg-[#120816]/45 flex items-center justify-center text-[#D8BFA3]/85"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

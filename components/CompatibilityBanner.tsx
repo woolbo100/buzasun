@@ -9,9 +9,9 @@ export default function CompatibilityBanner() {
     <section className="relative pt-4 pb-16 md:pt-6 md:pb-24 overflow-hidden">
       <div className="container-premium relative z-10">
         <Reveal>
-          <div className="gungjung-glass overflow-hidden rounded-3xl border border-[rgba(216,191,163,0.15)] bg-gradient-to-br from-[#1a0f2e]/80 to-[#0a0514]/90 group relative min-h-[400px] md:min-h-[500px]">
-            {/* Left Content Area */}
-            <div className="relative z-10 w-full md:w-1/2 p-8 md:p-16 lg:p-20 flex flex-col justify-center text-left">
+          <div className="main-card-glass overflow-hidden rounded-3xl group relative min-h-[400px] md:min-h-[500px]">
+            {/* Right Content Area (PC: 오른쪽 배치 / 모바일: 상단 배치 유지) */}
+            <div className="relative z-10 w-full md:w-1/2 md:ml-auto p-8 md:p-16 lg:p-20 flex flex-col justify-center text-left">
               <span className="text-[10px] md:text-xs tracking-[0.4em] text-[var(--accent-gold)] opacity-70 mb-4 block font-bold uppercase">
                 PREMIUM COMPATIBILITY READING
               </span>
@@ -38,8 +38,8 @@ export default function CompatibilityBanner() {
               </div>
             </div>
             
-            {/* Right Image Area - Restored to standard layout */}
-            <div className="relative md:absolute md:top-0 md:right-0 md:bottom-0 w-full md:w-1/2 min-h-[350px] md:min-h-full overflow-hidden z-0">
+            {/* Left Image Area (PC: 왼쪽 배치 / 모바일: 하단 배치 유지) */}
+            <div className="relative md:absolute md:top-0 md:left-0 md:bottom-0 w-full md:w-1/2 min-h-[350px] md:min-h-full overflow-hidden z-0">
               <Image 
                 src="/image/love2.png" 
                 alt="Premium Compatibility"
