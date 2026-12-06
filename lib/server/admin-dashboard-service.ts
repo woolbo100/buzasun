@@ -51,6 +51,7 @@ export interface DashboardOrderRow {
   is_test: boolean | null
   is_legacy: boolean | null
   deposit_confirmed_at: string | null
+  refund_completed_at?: string | null
   refunded_at?: string | null
   report_status: string | null
   report_review_status: string | null
@@ -578,7 +579,7 @@ export function computeAdminDashboardData(
 
     if (cancelledAmt > 0 && isVerifiedPaidRecord) {
       const refundDateKey = toKstDateKey(
-        o.refunded_at || verifiedPay?.updated_at || o.updated_at || o.created_at
+        o.refund_completed_at || o.refunded_at || verifiedPay?.updated_at || o.updated_at || o.created_at
       )
       if (refundDateKey === todayKey) {
         todayRefundedAmount += cancelledAmt

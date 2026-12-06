@@ -127,6 +127,41 @@
 
 ---
 
+# 백도화 STEP 08-4: 운영 환경 안전 배포 보고서
+
+> 배포일: 2026-12-06  
+> 최종 배포 커밋 ID: `00fa069` (`main` 및 `feat/payment-order-v2` 동기화 완료)  
+> 안전 조건 준수: `PAYMENT_MAINTENANCE_MODE = true`, `SERVER_PAYMENT_ENABLED` 비활성, `physical_sales_enabled = false`, 이메일 Cron 미활성, 실결제·환불·주문·이메일 발송 미실행, GitHub 공개 범위 미변경
+
+## 1. 배포 전 안전 점검 및 사전 조건 확인
+- **Vercel 요금제**: `pro` 업그레이드 및 사용량 알림 설정 확인
+- **Production 서버 전용 환경변수 8종 등록 확인 (값 비출력)**: `SUPABASE_SECRET_KEY`, `PORTONE_API_KEY`, `PORTONE_API_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_REPLY_TO`, `GUEST_OTP_HMAC_SECRET`, `EMAIL_CRON_SECRET` 모두 `Production` 등록 확인 (`SERVER_PAYMENT_ENABLED` 미등록 유지)
+- **복구 기준(직전 운영 배포)**: ID `dpl_HTmg82oe5YRKJ2JQJi38NbpbSkT7` (커밋 `c8ba8e0`), 복구 필요 시 Vercel 대시보드 **Instant Rollback** 또는 `vercel promote dpl_HTmg82oe5YRKJ2JQJi38NbpbSkT7` 실행
+
+## 2. 단계적 배포(Staged Production) 및 최종 반영 내역
+1. **Staged Production 배포 및 사전 검증**:
+   - 배포 ID: `dpl_5G2ViowMbhBTpcRakftQi2jdHpjT`
+   - Staged URL: `https://buzasun-7ksvuoqmc-buzasuns-projects.vercel.app` (`READY`)
+   - 검증 통과: 메인(`/`, `baekdohwa-hero-door-pc.webp`, `baekdohwa-hero-garden-pc.webp`), `/shop`, `/reports/baekdohwa-report`, `/reports/love-secret`, `/login`, `/admin/login`, `/mypage`, `/orders/guest`, `/checkout` 모두 `200` / 관리자 API(`/api/admin/dashboard`, `/api/admin/orders`)·마이페이지 API(`/api/mypage/library`) `401` 차단 / 서버 DB API(`/api/shipping/policy`, `/api/products/availability`) 정상 `200` (`physicalSalesEnabled: false`) / 결제·무통장 주문 API(`prepare`, `bank-transfer`, `complete`) 모두 `503 PAYMENT_MAINTENANCE` 차단 확인
+2. **운영 도메인 반영 및 브랜치 동기화**:
+   - 검증된 Staged 배포를 운영 도메인에 승격(`vercel promote`) 후 `feat/payment-order-v2` → `main`(`00fa069`) Fast-Forward 병합 및 원격 푸시 완료
+   - 최종 `main` 자동 Production 배포: ID `dpl_E7NrcaQwbUGQ81mXQhN96wyGJr75`, URL `https://buzasun-4t23uoatr-buzasuns-projects.vercel.app` (`READY`, `https://www.baekdohwa.com` / `https://baekdohwa.com` 연결)
+
+## 3. 실제 운영 도메인(`https://www.baekdohwa.com`) 배포 후 확인 결과
+- **페이지 및 디자인 에셋**: `/`, `/image/baekdohwa-hero-door-pc.webp`, `/image/baekdohwa-hero-garden-pc.webp`, `/shop`, `/reports/baekdohwa-report`, `/login`, `/admin/login`, `/mypage`, `/checkout` 모두 HTTP `200` 정상 접속
+- **인증·권한 보호**: `/api/admin/dashboard`, `/api/admin/orders`, `/api/mypage/library` 비인증 접근 시 `401` 차단 확인
+- **안전 잠금 유지**: `/api/shipping/policy` `physicalSalesEnabled: false` 확인, `POST /api/orders/prepare`, `POST /api/orders/bank-transfer`, `POST /api/payments/complete` 모두 `503 PAYMENT_MAINTENANCE` 차단 확인
+- **운영 DB 보존 확인**: `orders: 23`, `products: 13`, `user_entitlements: 0`, `payments: 0` (100% 보존)
+
+## 4. 남은 문제 및 판매 오픈 전 필수 확인 사항
+1. **전자책 4종 PDF 업로드**: `/admin/products`에서 전자책 PDF 파일 등록 필요
+2. **무통장 입금 계좌 확인**: `/admin/settings`에서 실제 운영 입금 계좌 확인 필요
+3. **대표자 직접 실사용 통합 검증**: 관리자 로그인 후 `/admin` 실화면 확인, 점검 모드 해제 후 소액 테스트 결제·무통장 입금 확인·환불·리포트 검수·이메일 수신 1사이클 확인
+4. **누락 에셋 보완(선택)**: `/images/og-image.png` 및 `reunion-case-02.webp`, `reunion-case-03.webp` 배치 권장
+5. **Preview 환경변수(선택)**: 현재 서버 전용 8종은 `Production`에만 등록되어 있으므로, 향후 Preview URL에서도 API 테스트가 필요하면 `Preview`에도 등록 권장
+
+---
+
 # 백도화 STEP 08-2: 배포 전 잔여 오류 및 에셋 정리 보고서
 
 > 작업일: 2026-12-06  

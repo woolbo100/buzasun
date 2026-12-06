@@ -65,7 +65,7 @@ export async function GET(request: Request) {
       admin
         .from('orders')
         .select(
-          'id, merchant_uid, user_id, buyer_type, product_name, product_title, payment_method, payment_status, order_status, refund_status, refund_amount, subtotal_amount, shipping_fee, total_amount, amount, is_test, is_legacy, deposit_confirmed_at, refunded_at, report_status, report_review_status, report_delivered_at, shipping_status, created_at, updated_at'
+          'id, merchant_uid, user_id, buyer_type, product_name, product_title, payment_method, payment_status, order_status, refund_status, refund_amount, subtotal_amount, shipping_fee, total_amount, amount, is_test, is_legacy, deposit_confirmed_at, refund_completed_at, report_status, report_review_status, report_delivered_at, shipping_status, created_at, updated_at'
         )
         .order('created_at', { ascending: false })
         .limit(5000),

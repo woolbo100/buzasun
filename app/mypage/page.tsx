@@ -4,6 +4,7 @@ import { Suspense, useState, useEffect, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
+import { authFetch } from '@/lib/auth-fetch'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import {
@@ -129,7 +130,7 @@ function MyPageContent() {
     try {
       setLoading(true)
       setLoadError(null)
-      const res = await fetch('/api/mypage/library', { cache: 'no-store' })
+      const res = await authFetch('/api/mypage/library', { cache: 'no-store' })
       if (res.status === 401) {
         router.push('/login?returnUrl=/mypage')
         return
@@ -189,7 +190,7 @@ function MyPageContent() {
         return next
       })
 
-      const res = await fetch(params.endpoint, {
+      const res = await authFetch(params.endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params.payload),

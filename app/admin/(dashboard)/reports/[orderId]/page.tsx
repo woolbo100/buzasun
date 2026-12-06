@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import { authFetch } from '@/lib/auth-fetch'
 import { calculateSaju } from '@fullstackfamily/manseryeok'
 import {
   ChevronLeft,
@@ -105,7 +106,7 @@ export default function ReportDetailPage() {
   const fetchDetail = useCallback(async () => {
     try {
       setLoading(true)
-      const res = await fetch(`/api/admin/reports/${encodeURIComponent(orderId)}`, { cache: 'no-store' })
+      const res = await authFetch(`/api/admin/reports/${encodeURIComponent(orderId)}`, { cache: 'no-store' })
       const json = await res.json()
       if (!res.ok || !json.ok) {
         throw new Error(json?.message || '리포트 주문 정보를 불러오지 못했습니다.')
@@ -181,7 +182,7 @@ export default function ReportDetailPage() {
     try {
       setStarting(true)
       setFeedback(null)
-      const res = await fetch(`/api/admin/reports/${encodeURIComponent(orderId)}/start`, { method: 'POST' })
+      const res = await authFetch(`/api/admin/reports/${encodeURIComponent(orderId)}/start`, { method: 'POST' })
       const json = await res.json()
       if (!res.ok || !json.ok) throw new Error(json?.message || '제작 시작 처리 실패')
       setFeedback({ type: 'success', text: '제작중 상태로 전환되었습니다.' })
@@ -198,7 +199,7 @@ export default function ReportDetailPage() {
     try {
       setSaving(true)
       setFeedback(null)
-      const res = await fetch(`/api/admin/reports/${encodeURIComponent(orderId)}/report-data`, {
+      const res = await authFetch(`/api/admin/reports/${encodeURIComponent(orderId)}/report-data`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -242,7 +243,7 @@ export default function ReportDetailPage() {
       setUploadProgress(15)
       setUploadStatusText('1/3. 서버에서 리포트 보안 업로드 URL을 발급받는 중...')
 
-      const urlRes = await fetch(`/api/admin/reports/${encodeURIComponent(orderId)}/upload-url`, {
+      const urlRes = await authFetch(`/api/admin/reports/${encodeURIComponent(orderId)}/upload-url`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -272,7 +273,7 @@ export default function ReportDetailPage() {
       setUploadProgress(85)
       setUploadStatusText('3/3. 서버에서 PDF 구조 검증 및 검수 대기 등록 중...')
 
-      const commitRes = await fetch(`/api/admin/reports/${encodeURIComponent(orderId)}/commit`, {
+      const commitRes = await authFetch(`/api/admin/reports/${encodeURIComponent(orderId)}/commit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -306,7 +307,7 @@ export default function ReportDetailPage() {
     try {
       setPreviewLoading(true)
       const q = storagePath ? `?storagePath=${encodeURIComponent(storagePath)}` : ''
-      const res = await fetch(`/api/admin/reports/${encodeURIComponent(orderId)}/preview${q}`)
+      const res = await authFetch(`/api/admin/reports/${encodeURIComponent(orderId)}/preview${q}`)
       const json = await res.json()
       if (!res.ok || !json.ok || !json.signedUrl) {
         throw new Error(json?.message || '미리보기 URL을 발급하지 못했습니다.')
@@ -329,7 +330,7 @@ export default function ReportDetailPage() {
     try {
       setReviewSubmitting(true)
       setFeedback(null)
-      const res = await fetch(`/api/admin/reports/${encodeURIComponent(orderId)}/review`, {
+      const res = await authFetch(`/api/admin/reports/${encodeURIComponent(orderId)}/review`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

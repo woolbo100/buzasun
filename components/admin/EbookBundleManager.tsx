@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
+import { authFetch } from '@/lib/auth-fetch'
 import {
   BookOpen,
   Upload,
@@ -122,7 +123,7 @@ export default function EbookBundleManager({
   const fetchCatalog = useCallback(async () => {
     try {
       setLoading(true)
-      const res = await fetch('/api/admin/ebooks', { cache: 'no-store' })
+      const res = await authFetch('/api/admin/ebooks', { cache: 'no-store' })
       const data = await res.json()
       if (!res.ok) {
         throw new Error(data?.error || '전자책·번들 목록을 불러오지 못했습니다.')
@@ -167,7 +168,7 @@ export default function EbookBundleManager({
       setUploadProgress(15)
       setUploadStatusText('1/3. 서버에서 보안 업로드 URL을 발급받는 중...')
 
-      const urlRes = await fetch('/api/admin/ebooks/upload-url', {
+      const urlRes = await authFetch('/api/admin/ebooks/upload-url', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -199,7 +200,7 @@ export default function EbookBundleManager({
       setUploadProgress(85)
       setUploadStatusText('3/3. 서버에서 PDF 시그니처 검증 및 버전 등록 중...')
 
-      const commitRes = await fetch('/api/admin/ebooks/commit', {
+      const commitRes = await authFetch('/api/admin/ebooks/commit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -240,7 +241,7 @@ export default function EbookBundleManager({
     if (!selectedItem || !selectedItem.hasPdf) return
     try {
       setIsPreviewLoading(true)
-      const res = await fetch(`/api/admin/ebooks/preview?productId=${encodeURIComponent(selectedItem.product.id)}`)
+      const res = await authFetch(`/api/admin/ebooks/preview?productId=${encodeURIComponent(selectedItem.product.id)}`)
       const data = await res.json()
       if (!res.ok || !data?.signedUrl) {
         throw new Error(data?.error || '미리보기 URL을 발급하지 못했습니다.')
@@ -310,7 +311,7 @@ export default function EbookBundleManager({
     try {
       setIsSavingBundle(true)
       setBundleFeedback(null)
-      const res = await fetch('/api/admin/bundles', {
+      const res = await authFetch('/api/admin/bundles', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
