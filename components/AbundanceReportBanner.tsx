@@ -1,0 +1,58 @@
+'use client'
+
+import Link from 'next/link'
+import Image from 'next/image'
+import Reveal from './Reveal'
+
+export default function AbundanceReportBanner() {
+  return (
+    <section className="relative pt-0 pb-16 md:pb-24 overflow-hidden">
+      <div className="container-premium relative z-10">
+        <Reveal>
+          <div className="gungjung-glass overflow-hidden rounded-3xl border border-[rgba(216,191,163,0.15)] bg-gradient-to-br from-[#1a0f2e]/80 to-[#0a0514]/90 group relative min-h-[400px] md:min-h-[500px]">
+            {/* Left Content Area */}
+            <div className="relative z-10 w-full md:w-1/2 p-8 md:p-16 lg:p-20 flex flex-col justify-center text-left">
+              <span className="text-[10px] md:text-xs tracking-[0.4em] text-[var(--accent-gold)] opacity-70 mb-4 block font-bold uppercase">
+                PREMIUM ABUNDANCE REPORT
+              </span>
+
+              <h2 className="text-3xl md:text-4xl lg:text-5xl font-elegant font-bold text-white mb-6 leading-tight group-hover:text-[var(--accent-gold-light)] transition-colors duration-500">
+                선천코드 풍요 리포트
+              </h2>
+
+              <p className="text-base md:text-lg text-[var(--accent-gold-light)] opacity-90 mb-6 font-elegant italic tracking-wide">
+                선천코드로 읽는 나의 풍요 설계도
+              </p>
+
+              <p className="text-base md:text-lg text-[#EDE6DA] opacity-60 leading-relaxed mb-10 break-keep font-light">
+                나의 타고난 재능과 돈을 대하는 성향, 반복되는 수입·소비 패턴을 읽고 나에게 맞는 풍요의 방향을 살펴봅니다.
+              </p>
+
+              <div>
+                <Link
+                  href="/reports/abundance-report"
+                  className="inline-flex items-center px-10 py-4 rounded-xl border border-[var(--accent-gold-soft)] text-[var(--accent-gold)] bg-[var(--accent-gold-soft)]/20 hover:bg-[var(--accent-gold-soft)] hover:scale-105 transition-all duration-500 text-sm font-bold tracking-widest shadow-[0_0_20px_rgba(212,178,167,0.1)] hover:shadow-[0_0_30px_rgba(212,178,167,0.2)]"
+                >
+                  풍요 리포트 자세히 보기
+                </Link>
+              </div>
+            </div>
+
+            {/* Right Image Area */}
+            <div className="relative md:absolute md:top-0 md:right-0 md:bottom-0 w-full md:w-1/2 min-h-[350px] md:min-h-full overflow-hidden z-0">
+              <Image
+                src="/image/baekdohwa-wealth-destiny.webp"
+                alt="선천코드 풍요 리포트"
+                fill
+                className="object-cover transition-transform duration-[5000ms] group-hover:scale-110"
+              />
+            </div>
+          </div>
+        </Reveal>
+      </div>
+
+      {/* Background Glow */}
+      <div className="absolute -bottom-1/2 -right-1/4 w-[600px] h-[600px] bg-[var(--accent-gold)]/5 blur-[60px] rounded-full pointer-events-none" />
+    </section>
+  )
+}

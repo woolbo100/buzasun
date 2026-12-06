@@ -36,6 +36,77 @@ export default function ProductCards() {
   return (
     <section className="relative w-full overflow-hidden py-16 md:py-20" style={{ background: 'transparent' }}>
       <div className="container-premium relative z-10">
+        {/* [상단] 선천코드 리포트 3종 프리미엄 갤러리형 티저 */}
+        <div className="mb-14 md:mb-16">
+          <Reveal delayMs={0}>
+            <div className="text-center mb-10 md:mb-12">
+              <span className="inline-block text-[11px] md:text-xs tracking-[0.35em] text-[var(--accent-gold)] uppercase opacity-80 mb-3 font-semibold">
+                PREMIUM PERSONALIZED REPORT
+              </span>
+              <h2 className="text-2xl md:text-4xl font-elegant font-bold text-[#F5F5F5]">
+                선천코드 프리미엄 리포트
+              </h2>
+            </div>
+          </Reveal>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-8">
+            {[
+              {
+                label: 'LOVE REPORT',
+                title: '선천코드 연애 리포트',
+                href: '/reports/baekdohwa-report',
+                image: '/image/baekdohwa-gallery-report-love.webp',
+              },
+              {
+                label: 'COMPATIBILITY REPORT',
+                title: '선천코드 궁합 리포트',
+                href: '/reports/premium-compatibility-report',
+                image: '/image/baekdohwa-gallery-report-bond.webp',
+              },
+              {
+                label: 'ABUNDANCE REPORT',
+                title: '선천코드 풍요 리포트',
+                href: '/reports/abundance-report',
+                image: '/image/baekdohwa-gallery-report-wealth.webp',
+              },
+            ].map((item, idx) => (
+              <Reveal key={item.href} delayMs={80 * idx}>
+                <Link
+                  href={item.href}
+                  className="group block relative aspect-[3/4] rounded-2xl overflow-hidden border border-white/10 hover:border-[#D8BFA3]/65 bg-[#120816]/60 transition-all duration-500 shadow-[0_18px_50px_rgba(0,0,0,0.45)]"
+                >
+                  <Image
+                    src={item.image}
+                    alt={item.title}
+                    fill
+                    sizes="(max-width: 768px) 100vw, 33vw"
+                    className="object-cover transition-all duration-700 ease-out group-hover:scale-[1.03] group-hover:brightness-110"
+                  />
+                  <div
+                    className="absolute inset-0 pointer-events-none transition-opacity duration-500"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(10,5,20,0.05) 35%, rgba(10,5,20,0.55) 72%, rgba(10,5,20,0.92) 100%)',
+                    }}
+                  />
+                  <div className="absolute inset-x-0 bottom-0 p-6 md:p-7 flex flex-col justify-end">
+                    <span className="text-[10px] tracking-[0.28em] uppercase text-[#D8BFA3]/80 group-hover:text-[#F0D9C2] transition-colors duration-500 mb-1.5 font-semibold">
+                      {item.label}
+                    </span>
+                    <h3 className="text-xl md:text-2xl font-elegant font-bold text-[#F5F5F5] group-hover:text-[var(--accent-gold-light)] transition-colors duration-500">
+                      {item.title}
+                    </h3>
+                    <span className="mt-3 inline-flex items-center gap-1.5 text-xs tracking-[0.18em] uppercase text-[#D8BFA3]/75 group-hover:text-[#F5E6D3] transition-colors duration-500">
+                      자세히 보기
+                      <span className="transition-transform duration-500 group-hover:translate-x-1">→</span>
+                    </span>
+                  </div>
+                </Link>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+
         <Reveal delayMs={0}>
           <div className="gungjung-glass w-full rounded-[40px] overflow-hidden border border-white/[0.08] bg-white/[0.02] shadow-[0_20px_80px_rgba(0,0,0,0.4)] group relative">
             

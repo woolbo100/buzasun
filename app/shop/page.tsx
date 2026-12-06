@@ -6,6 +6,7 @@ import Link from 'next/link'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
+import ShopShowcaseGallery, { type ShopGalleryItem } from '@/components/shop/ShopShowcaseGallery'
 import { resolveEffectiveProductPricing } from '@/lib/pricing'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
@@ -146,6 +147,33 @@ export default function ShopPage() {
     productSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
   }
 
+  // 기존 상품 상세페이지 경로 계산 (상단 갤러리 및 하단 카드 공용)
+  const resolveProductHref = (product: any): string => {
+    const s = product.slug?.trim() || ''
+    if (product.type === 'physical' || ['miss-highlander', 'wangbitna-cream', 'premium-bookmark'].includes(s)) {
+      return `/shop/${s}`
+    }
+    if (s === 'baekdohwa-report' || s === 'love-report') return '/reports/baekdohwa-report'
+    if (s === 'abundance-report') return '/reports/abundance-report'
+    if (s === 'premium-compatibility-report') return '/reports/premium-compatibility-report'
+    if (s === 'seoncheon-code-bigi') return '/reports/seoncheon-code-bigi'
+    if (s === 'love-secret-ebook') return '/reports/love-secret'
+    if (s === 'abundance-secret-guide') return '/reports/abundance-secret'
+    if (s === 'reunion-secret-method') return '/reports/reunion-secret'
+    return `/reports/${s}`
+  }
+
+  // 상단 전시 갤러리 대상: 현재 활성 상태(is_active)인 디지털 상품 (추후 전시 대상/순서 확장 가능)
+  const showcaseItems: ShopGalleryItem[] = products
+    .filter((p) => p.is_active && ['digital_report', 'digital_ebook'].includes(p.type))
+    .map((p) => ({
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      image: p.main_image || defaultImageMap[p.slug] || '/image/product-love-report.png',
+      href: resolveProductHref(p),
+    }))
+
   return (
     <main className="relative min-h-screen bg-[#0c0816] text-white selection:bg-[var(--accent-gold)] selection:text-black">
       {/* 비록(/birok)과 동일한 brightCenter={true}(비네팅 50% 완화) + 비밀상점 전용 퍼플 오버레이 알파 소폭 완화 */}
@@ -173,11 +201,11 @@ export default function ShopPage() {
       >
         <Navigation />
         
-        {/* 1. Hero Section: Premium Boutique Atmosphere */}
-        <section className="relative h-screen flex items-center justify-center pt-20 px-6 overflow-hidden">
+        {/* 1. Hero Section: Premium Boutique Atmosphere + Showcase Gallery */}
+        <section className="relative min-h-screen flex flex-col justify-center pt-28 pb-12 md:pt-32 md:pb-16 overflow-hidden">
           <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[120%] h-[120%] bg-gradient-radial from-[rgba(138,43,226,0.15)] via-transparent to-transparent pointer-events-none"></div>
           
-          <div className="container mx-auto max-w-7xl relative z-10">
+          <div className="container mx-auto max-w-7xl relative z-10 px-6">
             <div className="flex flex-col items-center text-center">
               <Reveal>
                 <span className="text-[var(--accent-gold)] tracking-[0.6em] text-sm md:text-base mb-8 block uppercase font-elegant">
@@ -203,13 +231,13 @@ export default function ShopPage() {
               </Reveal>
               
               <Reveal delayMs={400}>
-                <p className="text-lg md:text-2xl text-[#EDE6DA] opacity-80 max-w-2xl mx-auto leading-relaxed mb-16 break-keep font-light">
+                <p className="text-lg md:text-2xl text-[#EDE6DA] opacity-80 max-w-2xl mx-auto leading-relaxed mb-12 md:mb-14 break-keep font-light">
                   누구나 들어올 수 있지만,<br /> 아무나 쉽게 지나칠 수 없는 당신만을 위한 특별한 공간.
                 </p>
               </Reveal>
               
               <Reveal delayMs={600}>
-                <div className="flex flex-wrap justify-center gap-6">
+                <div className="flex flex-wrap justify-center gap-6 mb-10 md:mb-12">
                   <button 
                     onClick={scrollToProducts}
                     className="btn-primary px-12 py-5 rounded-full text-lg tracking-widest font-bold group overflow-hidden relative"
@@ -220,6 +248,11 @@ export default function ShopPage() {
                 </div>
               </Reveal>
             </div>
+          </div>
+
+          {/* 4. 신규 프리미엄 순환형 갤러리 (기존 배경 위 자연스럽게 연결) */}
+          <div className="relative z-10 w-full mt-2">
+            <ShopShowcaseGallery items={showcaseItems} loading={loading} />
           </div>
         </section>
 
@@ -270,20 +303,7 @@ export default function ShopPage() {
                       transition={{ duration: 0.6, delay: idx * 0.1 }}
                     >
                       <Link 
-                        href={
-                          (() => {
-                            const s = product.slug?.trim() || '';
-                            if (product.type === 'physical' || ['miss-highlander', 'wangbitna-cream', 'premium-bookmark'].includes(s)) return `/shop/${s}`;
-                            if (s === 'baekdohwa-report' || s === 'love-report') return `/reports/baekdohwa-report`;
-                            if (s === 'abundance-report') return `/reports/abundance-report`;
-                            if (s === 'premium-compatibility-report') return `/reports/premium-compatibility-report`;
-                            if (s === 'seoncheon-code-bigi') return `/reports/seoncheon-code-bigi`;
-                            if (s === 'love-secret-ebook') return `/reports/love-secret`;
-                            if (s === 'abundance-secret-guide') return `/reports/abundance-secret`;
-                            if (s === 'reunion-secret-method') return `/reports/reunion-secret`;
-                            return `/reports/${s}`;
-                          })()
-                        } 
+                        href={resolveProductHref(product)}
                         className="group block"
                       >
                         <div className="gungjung-glass overflow-hidden rounded-3xl border border-white/5 group-hover:border-[var(--accent-gold)]/40 transition-all duration-700 hover:shadow-[0_40px_80px_rgba(0,0,0,0.7),0_0_30px_rgba(212,178,167,0.15)] bg-gradient-to-b from-white/[0.03] to-transparent">

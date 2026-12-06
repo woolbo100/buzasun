@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Navigation from '@/components/Navigation'
 import Hero from '@/components/Hero'
 import CompatibilityBanner from '@/components/CompatibilityBanner'
+import AbundanceReportBanner from '@/components/AbundanceReportBanner'
 import ProductCards from '@/components/ProductCards'
 import Testimonials from '@/components/Testimonials'
 import Ebooks from '@/components/Ebooks'
@@ -66,6 +67,9 @@ export default function Home() {
             
             {/* 프리미엄 궁합 리포트 배너 - 연애 리포트(ProductCards) 아래로 이동 */}
             <CompatibilityBanner />
+
+            {/* 선천코드 풍요 리포트 배너 */}
+            <AbundanceReportBanner />
             
             <div className="gold-divider my-16" />
             <Testimonials />

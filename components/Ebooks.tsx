@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import Reveal from './Reveal'
 
 const ebooks = [
@@ -9,21 +10,32 @@ const ebooks = [
     desc: "관계의 흐름을 바꾸는 심리·프레임·대화 설계",
     href: "/reports/love-secret",
     subLabel: "관계 설계 비첩",
-    image: "/image/love-secret-thumb.png"
-  },
-  {
-    title: "풍요비책",
-    desc: "상태를 바꾸면 현실이 따라온다. 풍요 마인드 실전 가이드",
-    href: "/reports/abundance-secret",
-    subLabel: "상태·주파수 비첩",
-    image: "/image/abundance-secret-thumb.png"
+    galleryImage: "/image/baekdohwa-gallery-love.webp",
+    editorialImage: "/image/love-secret-thumb.png",
   },
   {
     title: "재회비방",
     desc: "감정선 복구부터 메시지 설계까지. 재회 기준 만들기",
     href: "/reports/reunion-secret",
     subLabel: "메시지·기준 비첩",
-    image: "/image/reunion-secret-thumb.png"
+    galleryImage: "/image/baekdohwa-gallery-reunion.webp",
+    editorialImage: "/image/reunion-secret-thumb.png",
+  },
+  {
+    title: "풍요비책",
+    desc: "상태를 바꾸면 현실이 따라온다. 풍요 마인드 실전 가이드",
+    href: "/reports/abundance-secret",
+    subLabel: "상태·주파수 비첩",
+    galleryImage: "/image/baekdohwa-gallery-wealth.webp",
+    editorialImage: "/image/abundance-secret-thumb.png",
+  },
+  {
+    title: "선천코드 비기",
+    desc: "나를 이해하는 순간, 삶을 바라보는 시선이 달라집니다.",
+    href: "/reports/seoncheon-code-bigi",
+    subLabel: "선천코드 비첩",
+    galleryImage: "/image/baekdohwa-gallery-secret-code.webp",
+    editorialImage: "/image/seoncheon-code-secret-book.webp",
   },
 ] as const
 
@@ -33,7 +45,7 @@ export default function Ebooks() {
       <Reveal delayMs={200}>
         <div className="container-premium">
           {/* 섹션 헤더 */}
-          <div className="text-center mb-16">
+          <div className="text-center mb-14 md:mb-16">
             <Reveal delayMs={100}>
               <div className="mb-6 inline-block">
                 <div
@@ -43,7 +55,7 @@ export default function Ebooks() {
                     boxShadow: '0 2px 8px rgba(212, 178, 167, 0.12)',
                   }}
                 >
-                  <p 
+                  <p
                     className="px-6 py-2 rounded-full"
                     style={{
                       color: '#f3eefe',
@@ -53,18 +65,18 @@ export default function Ebooks() {
                       background: 'rgba(59, 15, 27, 0.5)',
                     }}
                   >
-                    시크릿 비첩 3종
+                    시크릿 비첩 4종
                   </p>
                 </div>
               </div>
             </Reveal>
-            
+
             <Reveal delayMs={200}>
               <div className="flex flex-col items-center justify-center gap-4 mb-8">
                 <h2 className="text-3xl md:text-5xl lg:text-6xl font-elegant font-bold text-[#F5F5F5]">
                   백도화 시크릿 비첩 아카이브
                 </h2>
-                <Link 
+                <Link
                   href="/ebooks"
                   className="hidden md:inline-flex items-center gap-2 text-base md:text-lg font-medium transition-all duration-300 ml-4 relative group/link"
                   style={{
@@ -81,7 +93,7 @@ export default function Ebooks() {
                 >
                   전체 보기
                   <span className="transition-transform duration-300 group-hover/link:translate-x-1">→</span>
-                  <span 
+                  <span
                     className="absolute bottom-0 left-0 w-0 h-0.5 transition-all duration-300 group-hover/link:w-full"
                     style={{
                       background: 'var(--accent-gold)',
@@ -94,36 +106,87 @@ export default function Ebooks() {
 
             <Reveal delayMs={300}>
               <p className="text-base md:text-lg max-w-3xl mx-auto text-[#EDE6DA] opacity-80 leading-relaxed">
-                연애·풍요·재회의 '기준'을 만드는 3권의 시크릿 비첩.<br />
+                연애·풍요·재회의 '기준'을 만드는 4권의 시크릿 비첩.<br />
                 지금 당신에게 필요한 흐름부터 선택하세요.
               </p>
             </Reveal>
           </div>
 
-          <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-3">
-              {ebooks.map((ebook, index) => (
-                <Reveal key={ebook.title} delayMs={300 + index * 100}>
-                  <Link 
-                    href={ebook.href}
-                    className="group block h-full w-full"
-                  >
-                    <div className="gungjung-glass h-full flex flex-col relative overflow-hidden transition-all duration-500 hover:-translate-y-2">
-                      
-                      {/* 상품 이미지 영역 */}
-                      <div className="relative aspect-[3/4] overflow-hidden">
-                        <img 
-                          src={ebook.image} 
+          {/* [상단] 한 줄 4개 작은 컬렉션 티저 갤러리 */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-16 md:mb-20">
+            {ebooks.map((ebook, index) => (
+              <Reveal key={`teaser-${ebook.href}`} delayMs={80 * index}>
+                <Link
+                  href={ebook.href}
+                  className="group block relative aspect-[3/4] rounded-xl overflow-hidden border border-white/10 hover:border-[#D8BFA3]/65 bg-[#120816]/60 transition-all duration-500 shadow-[0_12px_36px_rgba(0,0,0,0.4)]"
+                >
+                  <Image
+                    src={ebook.galleryImage}
+                    alt={ebook.title}
+                    fill
+                    sizes="(max-width: 768px) 50vw, 25vw"
+                    className="object-cover transition-all duration-700 ease-out group-hover:scale-[1.03] group-hover:brightness-110"
+                  />
+                  <div
+                    className="absolute inset-0 pointer-events-none"
+                    style={{
+                      background:
+                        'linear-gradient(180deg, rgba(10,5,20,0.05) 45%, rgba(10,5,20,0.65) 78%, rgba(10,5,20,0.92) 100%)',
+                    }}
+                  />
+                  <div className="absolute inset-x-0 bottom-0 p-4 md:p-5 flex items-end justify-between gap-2">
+                    <h3 className="text-base md:text-lg font-elegant font-bold text-[#F5F5F5] group-hover:text-[var(--accent-gold-light)] transition-colors duration-500">
+                      {ebook.title}
+                    </h3>
+                    <span className="text-xs text-[#D8BFA3]/75 group-hover:text-[#F5E6D3] group-hover:translate-x-0.5 transition-all duration-500">
+                      →
+                    </span>
+                  </div>
+                </Link>
+              </Reveal>
+            ))}
+          </div>
+
+          {/* [하단] 4권 교차형 에디토리얼 블록 (1,3: 이미지 좌 / 2,4: 이미지 우) */}
+          <div className="space-y-8 md:space-y-10">
+            {ebooks.map((ebook, index) => {
+              const isImageRight = index % 2 === 1
+              return (
+                <Reveal key={`editorial-${ebook.href}`} delayMs={100 + index * 80}>
+                  <div className="gungjung-glass rounded-3xl overflow-hidden border border-white/[0.08] hover:border-[#D8BFA3]/45 transition-all duration-500 bg-white/[0.02] group">
+                    <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
+                      {/* 이미지 영역 */}
+                      <div
+                        className={`relative md:col-span-5 min-h-[260px] md:min-h-[340px] overflow-hidden ${
+                          isImageRight ? 'md:order-2' : 'md:order-1'
+                        }`}
+                      >
+                        <Image
+                          src={ebook.editorialImage}
                           alt={ebook.title}
-                          className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
+                          fill
+                          sizes="(max-width: 768px) 100vw, 42vw"
+                          className="object-cover transition-all duration-700 ease-out group-hover:scale-[1.03] group-hover:brightness-105"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-[#1A0F2E] via-transparent to-transparent opacity-60" />
+                        <div
+                          className="absolute inset-0 pointer-events-none"
+                          style={{
+                            background: isImageRight
+                              ? 'linear-gradient(90deg, rgba(16,8,28,0.45) 0%, transparent 45%)'
+                              : 'linear-gradient(270deg, rgba(16,8,28,0.45) 0%, transparent 45%)',
+                          }}
+                        />
                       </div>
 
-                      <div className="p-8 flex flex-col flex-grow">
-                        {/* 카테고리 태그 */}
-                        <div className="flex items-center gap-2 mb-4 flex-wrap">
-                          <div 
-                            className="px-3 py-1 rounded-full border text-[10px] md:text-xs tracking-wider"
+                      {/* 텍스트 영역 */}
+                      <div
+                        className={`md:col-span-7 p-8 md:p-12 lg:p-14 flex flex-col justify-center text-left ${
+                          isImageRight ? 'md:order-1' : 'md:order-2'
+                        }`}
+                      >
+                        <div className="mb-4">
+                          <span
+                            className="inline-block px-3.5 py-1 rounded-full border text-[10px] md:text-xs tracking-wider"
                             style={{
                               borderColor: 'rgba(216, 191, 163, 0.3)',
                               background: 'rgba(59, 15, 27, 0.4)',
@@ -131,27 +194,32 @@ export default function Ebooks() {
                             }}
                           >
                             {ebook.subLabel}
-                          </div>
+                          </span>
                         </div>
 
-                        <h3 className="text-2xl md:text-3xl font-elegant font-bold mb-4 text-[#F5F5F5] group-hover:text-[var(--accent-gold)] transition-colors">
+                        <h3 className="text-2xl md:text-3xl font-elegant font-bold mb-4 text-[#F5F5F5] group-hover:text-[var(--accent-gold-light)] transition-colors duration-500">
                           {ebook.title}
                         </h3>
 
-                        <p className="text-sm md:text-base mb-8 leading-relaxed text-[#EDE6DA] opacity-70 group-hover:opacity-100 transition-opacity">
+                        <p className="text-sm md:text-base mb-8 leading-relaxed text-[#EDE6DA] opacity-75 group-hover:opacity-95 transition-opacity break-keep max-w-xl">
                           {ebook.desc}
                         </p>
 
-                        <div className="mt-auto">
-                          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-[var(--accent-gold)]">
-                            자세히 보기 <span style={{ color: 'var(--accent-pink)' }}>→</span>
-                          </div>
+                        <div>
+                          <Link
+                            href={ebook.href}
+                            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl border border-[#D8BFA3]/40 text-[var(--accent-gold)] bg-[#3B0F1B]/30 hover:bg-[#3B0F1B]/60 hover:border-[#D8BFA3]/80 transition-all duration-500 text-xs font-bold uppercase tracking-widest"
+                          >
+                            자세히 보기
+                            <span className="transition-transform duration-500 group-hover:translate-x-1">→</span>
+                          </Link>
                         </div>
                       </div>
                     </div>
-                  </Link>
+                  </div>
                 </Reveal>
-              ))}
+              )
+            })}
           </div>
         </div>
       </Reveal>
