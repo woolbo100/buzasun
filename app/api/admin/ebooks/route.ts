@@ -4,6 +4,7 @@ import { handleAdminEbookBundleError } from '@/lib/server/admin-ebook-bundle-rep
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 
 export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store'
 
 export async function GET(request: Request) {
   try {
@@ -81,6 +82,12 @@ export async function GET(request: Request) {
       product: prod,
       ebookIds: bundleItemsByProductId.get(prod.id) || [],
     }))
+
+    console.info('[GET /api/admin/ebooks]', {
+      ebookProducts: ebookProducts?.length ?? 0,
+      ebooks: ebooks?.length ?? 0,
+      versions: versions?.length ?? 0,
+    })
 
     return NextResponse.json(
       {
