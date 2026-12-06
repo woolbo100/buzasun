@@ -6,7 +6,7 @@ import Reveal from './Reveal'
 
 export default function AbundanceReportBanner() {
   return (
-    <section className="relative pt-0 pb-16 md:pb-24 overflow-hidden">
+    <section className="relative pt-[var(--main-gap-banner-stack)] pb-[var(--main-gap-section-half)] overflow-hidden">
       <div className="container-premium relative z-10">
         <Reveal>
           <div className="main-card-glass overflow-hidden rounded-3xl group relative min-h-[400px] md:min-h-[500px]">

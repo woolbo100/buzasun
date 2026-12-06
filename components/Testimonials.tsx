@@ -43,7 +43,7 @@ const testimonials = [
 
 export default function Testimonials() {
   return (
-    <section className="relative w-full overflow-hidden py-20 md:py-32" style={{ background: 'transparent' }}>
+    <section className="relative w-full overflow-hidden py-[var(--main-gap-section-half)]" style={{ background: 'transparent' }}>
       <div className="container-premium">
         {/* 상단: 배지 + 타이틀 */}
         <div className="text-center">

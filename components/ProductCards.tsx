@@ -34,11 +34,11 @@ export default function ProductCards() {
   }, []);
 
   return (
-    <section className="relative w-full overflow-hidden py-16 md:py-20" style={{ background: 'transparent' }}>
+    <section className="relative w-full overflow-hidden pt-[var(--main-gap-section-half)] pb-0" style={{ background: 'transparent' }}>
       <div className="container-premium relative z-10">
         {/* [상단] 선천코드 리포트 3종 프리미엄 갤러리형 티저 */}
-        <div className="mb-14 md:mb-16">
-          <div className="text-center mb-14 md:mb-16">
+        <div className="mb-[var(--main-gap-gallery-detail)]">
+          <div className="text-center mb-[var(--main-gap-title-gallery)]">
             <Reveal delayMs={100}>
               <div className="mb-6 inline-block">
                 <div

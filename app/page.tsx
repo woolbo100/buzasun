@@ -9,7 +9,7 @@ import ProductCards from '@/components/ProductCards'
 import Testimonials from '@/components/Testimonials'
 import Ebooks from '@/components/Ebooks'
 import FeaturedProducts from '@/components/FeaturedProducts'
-import About from '@/components/About'
+import PhilosophySection from '@/components/PhilosophySection'
 import Footer from '@/components/Footer'
 import AdminModal from '@/components/AdminModal'
 import BookmarkTassel from '@/components/BookmarkTassel'
@@ -61,7 +61,7 @@ export default function Home() {
           <div className="relative z-10">
             <Hero />
             
-            <div className="gold-divider my-10" />
+            <div className="gold-divider my-0" />
             <ProductCards />
             
             {/* 프리미엄 궁합 리포트 배너 - 연애 리포트(ProductCards) 아래로 이동 */}
@@ -70,18 +70,18 @@ export default function Home() {
             {/* 선천코드 풍요 리포트 배너 */}
             <AbundanceReportBanner />
             
-            <div className="gold-divider my-16" />
+            <div className="gold-divider my-0" />
             <Testimonials />
             
-            <div className="gold-divider my-10" />
+            <div className="gold-divider my-0" />
             {showSecretArchive ? (
               <Ebooks />
             ) : (
               <FeaturedProducts />
             )}
             
-            <div className="gold-divider my-10" />
-            <About />
+            <div className="gold-divider my-0" />
+            <PhilosophySection />
             
             <Footer />
           </div>

@@ -6,7 +6,7 @@ import Reveal from './Reveal'
 
 export default function CompatibilityBanner() {
   return (
-    <section className="relative pt-4 pb-16 md:pt-6 md:pb-24 overflow-hidden">
+    <section className="relative pt-[var(--main-gap-banner-stack)] pb-0 overflow-hidden">
       <div className="container-premium relative z-10">
         <Reveal>
           <div className="main-card-glass overflow-hidden rounded-3xl group relative min-h-[400px] md:min-h-[500px]">

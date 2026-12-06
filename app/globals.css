@@ -55,6 +55,13 @@ html.pc-door-pending .pc-door-overlay {
   --main-card-border-hover: rgba(216, 191, 163, 0.32);
   --main-card-blur: blur(8px);
 
+  /* 메인 페이지 공통 세로 여백 토큰 (모바일 기본 -> 768px 이상 PC 기준) */
+  --main-gap-title-gallery: 32px;
+  --main-gap-gallery-detail: 48px;
+  --main-gap-banner-stack: 24px;
+  --main-gap-section-y: 64px;
+  --main-gap-section-half: 32px;
+
   /* 글로벌 배경 시스템용 토큰 */
   --bg-purple-overlay: linear-gradient(
     to bottom,
@@ -68,6 +75,16 @@ html.pc-door-pending .pc-door-overlay {
     rgba(15, 8, 25, 0.25) 70%,
     rgba(8, 4, 15, 0.6) 100%
   );
+}
+
+@media (min-width: 768px) {
+  :root {
+    --main-gap-title-gallery: 64px;
+    --main-gap-gallery-detail: 96px;
+    --main-gap-banner-stack: 48px;
+    --main-gap-section-y: 128px;
+    --main-gap-section-half: 64px;
+  }
 }
 
 @layer base {

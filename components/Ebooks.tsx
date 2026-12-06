@@ -41,11 +41,11 @@ const ebooks = [
 
 export default function Ebooks() {
   return (
-    <section id="secret-archive" className="relative w-full overflow-hidden py-20 md:py-32 scroll-mt-28" style={{ background: 'transparent' }}>
+    <section id="secret-archive" className="relative w-full overflow-hidden py-[var(--main-gap-section-half)] scroll-mt-28" style={{ background: 'transparent' }}>
       <Reveal delayMs={200}>
         <div className="container-premium">
           {/* 섹션 헤더 */}
-          <div className="text-center mb-14 md:mb-16">
+          <div className="text-center mb-[var(--main-gap-title-gallery)]">
             <Reveal delayMs={100}>
               <div className="mb-6 inline-block">
                 <div
@@ -113,7 +113,7 @@ export default function Ebooks() {
           </div>
 
           {/* [상단] 한 줄 4개 작은 컬렉션 티저 갤러리 */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-16 md:mb-20">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6 mb-[var(--main-gap-gallery-detail)]">
             {ebooks.map((ebook, index) => (
               <Reveal key={`teaser-${ebook.href}`} delayMs={80 * index}>
                 <Link
@@ -148,7 +148,7 @@ export default function Ebooks() {
           </div>
 
           {/* [하단] 4권 교차형 에디토리얼 블록 (1,3: 이미지 좌 / 2,4: 이미지 우) */}
-          <div className="space-y-8 md:space-y-10">
+          <div className="flex flex-col gap-[var(--main-gap-banner-stack)]">
             {ebooks.map((ebook, index) => {
               const isImageRight = index % 2 === 1
               return (

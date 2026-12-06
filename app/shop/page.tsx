@@ -171,7 +171,7 @@ export default function ShopPage() {
     }))
 
   return (
-    <main className="relative min-h-screen bg-[#0c0816] text-white selection:bg-[var(--accent-gold)] selection:text-black">
+    <main className="shop-page relative min-h-screen bg-[#0c0816] text-white selection:bg-[var(--accent-gold)] selection:text-black">
       {/* 비록(/birok)과 동일한 brightCenter={true}(비네팅 50% 완화) + 비밀상점 전용 퍼플 오버레이 알파 소폭 완화 */}
       <GlobalBackground
         src="/image/baekdohwa-secret-boutique-bg.webp?v=20261111_2"
@@ -216,7 +216,7 @@ export default function ShopPage() {
               </Reveal>
 
               <Reveal delayMs={300}>
-                <div className="flex justify-center -mt-2 mb-0 md:-mt-4 md:-mb-3 pointer-events-none select-none">
+                <div className="flex justify-center -mt-2 mb-[18px] md:-mt-4 md:mb-[6px] pointer-events-none select-none">
                   <img
                     src="/image/baekdohwa-rose-gold-divider.png"
                     alt=""
@@ -227,7 +227,7 @@ export default function ShopPage() {
               </Reveal>
               
               <Reveal delayMs={400}>
-                <p className="text-lg md:text-2xl text-[#EDE6DA] opacity-80 max-w-2xl mx-auto leading-relaxed mb-14 md:mb-28 break-keep font-light">
+                <p className="text-lg md:text-2xl text-[#EDE6DA] opacity-80 max-w-2xl mx-auto leading-relaxed mb-[86px] md:mb-[162px] lg:mb-[192px] break-keep font-light">
                   누구나 들어올 수 있지만,<br /> 아무나 쉽게 지나칠 수 없는 당신만을 위한 특별한 공간.
                 </p>
               </Reveal>
@@ -242,7 +242,7 @@ export default function ShopPage() {
 
         {/* Category Filter */}
         <section id="product-list" className="sticky top-16 z-40 py-8 bg-[#0c0816]/80 backdrop-blur-md border-y border-white/5">
-          <div className="container mx-auto px-6">
+          <div className="container-premium">
             <div className="flex justify-center items-center gap-8 md:gap-16 overflow-x-auto no-scrollbar py-2">
               {visibleCategories.map((cat) => (
                 <button
@@ -275,7 +275,7 @@ export default function ShopPage() {
                 <p className="text-accent-gold animate-pulse tracking-[0.3em]">비밀 진열대를 정리하는 중...</p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 md:gap-12">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-x-6 sm:gap-y-8 lg:gap-x-9 lg:gap-y-12">
                 <AnimatePresence mode="popLayout">
                   {filteredProducts.map((product, idx) => (
                     <motion.div
@@ -285,13 +285,14 @@ export default function ShopPage() {
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.9 }}
                       transition={{ duration: 0.6, delay: idx * 0.1 }}
+                      className="h-full"
                     >
                       <Link 
                         href={resolveProductHref(product)}
-                        className="group block"
+                        className="group block h-full"
                       >
-                        <div className="gungjung-glass overflow-hidden rounded-3xl border border-white/5 group-hover:border-[var(--accent-gold)]/40 transition-all duration-700 hover:shadow-[0_40px_80px_rgba(0,0,0,0.7),0_0_30px_rgba(212,178,167,0.15)] bg-gradient-to-b from-white/[0.03] to-transparent">
-                          <div className="relative aspect-[3/4] overflow-hidden">
+                        <div className="gungjung-glass h-full flex flex-col overflow-hidden !rounded-[8px] border border-white/5 group-hover:border-[var(--accent-gold)]/40 transition-all duration-700 hover:shadow-[0_40px_80px_rgba(0,0,0,0.7),0_0_30px_rgba(212,178,167,0.15)] bg-gradient-to-b from-white/[0.03] to-transparent">
+                          <div className="relative aspect-[3/4] overflow-hidden shrink-0">
                             <Image 
                               src={product.main_image || defaultImageMap[product.slug] || '/image/product-love-report.png'} 
                               alt={product.name}
@@ -304,21 +305,21 @@ export default function ShopPage() {
                             )}
                           </div>
 
-                          <div className="p-8 space-y-4 relative">
-                            <div className="flex justify-between items-start">
+                          <div className="p-6 flex-1 flex flex-col relative">
+                            <div className="flex justify-between items-start mb-2.5">
                               <span className="text-[10px] tracking-[0.3em] text-[var(--accent-gold)] opacity-70 uppercase font-bold">
                                 {product.category || 'NO CATEGORY'}
                               </span>
                               <div className="w-1 h-1 rounded-full bg-[var(--accent-gold)] shadow-[0_0_8px_var(--accent-gold)]"></div>
                             </div>
                             
-                            <h3 className="text-xl md:text-2xl font-bold text-white group-hover:text-[var(--accent-gold)] transition-colors duration-500">
+                            <h3 className="text-xl md:text-2xl font-bold text-white group-hover:text-[var(--accent-gold)] transition-colors duration-500 mb-2">
                               {product.name}
                             </h3>
-                            <p className="text-sm text-[#EDE6DA] opacity-40 leading-relaxed font-light line-clamp-2">{product.description}</p>
+                            <p className="text-sm text-[#EDE6DA]/75 leading-relaxed font-light line-clamp-2 min-h-[2.85rem]">{product.description}</p>
                             
-                            <div className="pt-6">
-                              <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-[var(--accent-gold)]/30 to-transparent mb-6"></div>
+                            <div className="mt-auto pt-3.5">
+                              <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-[var(--accent-gold)]/30 to-transparent mb-3.5"></div>
                               <div className="flex justify-between items-center">
                                 {(() => {
                                   const pr = resolveEffectiveProductPricing(product)
@@ -428,6 +429,9 @@ export default function ShopPage() {
       </GlobalBackground>
 
       <style jsx global>{`
+        .shop-page .container-premium {
+          max-width: 1480px;
+        }
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         .gradient-text {
