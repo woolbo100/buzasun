@@ -47,8 +47,9 @@ export default function BicheopListPage() {
                 <h1 className="text-5xl md:text-7xl font-elegant font-bold text-white mb-6 tracking-wide leading-tight">
                   비<span className="text-[#BA8D7E]">록</span> <span className="text-[#BA8D7E] font-normal font-serif text-3xl md:text-5xl">(秘錄)</span>
                 </h1>
-                <p className="text-sm md:text-base text-[#EDE6DA] opacity-75 max-w-xl mx-auto break-keep leading-relaxed font-light font-elegant italic">
-                  “백도화의 비록은 사랑, 재회, 풍요, 매력, 마음의 흐름을 읽어 내 인연과 운명의 결을 읽는 은밀한 기록입니다.”
+                <p className="text-[19px] sm:text-xl md:text-[22px] text-[#EDE6DA] opacity-75 max-w-3xl mx-auto break-keep leading-[1.8] font-light font-elegant italic">
+                  백도화의 비록은 사랑, 재회, 풍요, 매력, 마음의 흐름을 읽어<br />
+                  내 인연과 운명의 결을 읽는 은밀한 기록입니다.
                 </p>
               </Reveal>
             </section>

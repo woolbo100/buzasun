@@ -113,77 +113,79 @@ export default function PhilosophySection() {
       className="relative w-full overflow-hidden pt-[var(--main-gap-section-half)] pb-20 md:pb-32"
       style={{ background: 'transparent' }}
     >
-      {/* 1. 백도화 철학 모션그래픽 풀와이드 영상 영역 (16:9 비율 유지) */}
-      <div
-        ref={videoContainerRef}
-        className="relative w-full aspect-video bg-[#0d0814] overflow-hidden"
-      >
-        {/* 재생 실패·모바일 자동재생 제한·prefers-reduced-motion 시 대표 WebP 이미지 표시 */}
-        {usePosterFallback ? (
-          <Image
-            src={POSTER_SRC}
-            alt="백도화 철학 금박 회화"
-            fill
-            priority={false}
-            sizes="100vw"
-            className="object-cover"
-          />
-        ) : (
-          <video
-            ref={videoRef}
-            src={shouldLoadVideo ? VIDEO_SRC : undefined}
-            muted
-            playsInline
-            preload="none"
-            onLoadedData={() => setIsVideoReady(true)}
-            onPlay={() => setIsPlaying(true)}
-            onPause={() => setIsPlaying(false)}
-            onEnded={() => {
-              setHasEnded(true)
-              setIsPlaying(false)
+      {/* 1. 백도화 철학 모션그래픽 작품형 컨테이너 영상 영역 (본문 폭 정렬, 16:9 비율 유지) */}
+      <div className="container-premium relative z-10">
+        <div
+          ref={videoContainerRef}
+          className="relative w-full max-w-[1360px] mx-auto aspect-video rounded-2xl md:rounded-[20px] bg-[#0d0814] border border-[rgba(212,178,167,0.22)] shadow-[0_24px_70px_rgba(0,0,0,0.6)] overflow-hidden"
+        >
+          {/* 재생 실패·모바일 자동재생 제한·prefers-reduced-motion 시 대표 WebP 이미지 표시 */}
+          {usePosterFallback ? (
+            <Image
+              src={POSTER_SRC}
+              alt="백도화 철학 금박 회화"
+              fill
+              priority={false}
+              sizes="(max-width: 1440px) 100vw, 1360px"
+              className="object-cover"
+            />
+          ) : (
+            <video
+              ref={videoRef}
+              src={shouldLoadVideo ? VIDEO_SRC : undefined}
+              muted
+              playsInline
+              preload="none"
+              onLoadedData={() => setIsVideoReady(true)}
+              onPlay={() => setIsPlaying(true)}
+              onPause={() => setIsPlaying(false)}
+              onEnded={() => {
+                setHasEnded(true)
+                setIsPlaying(false)
+              }}
+              onError={() => setUsePosterFallback(true)}
+              className={`w-full h-full object-cover transition-opacity duration-700 ${
+                isVideoReady ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          )}
+
+          {/* 상·하단 가장자리만 은은하게 정돈하는 미세 그라데이션 */}
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-10 md:h-14"
+            style={{
+              background: 'linear-gradient(to bottom, rgba(10, 5, 20, 0.45) 0%, rgba(10, 5, 20, 0) 100%)',
             }}
-            onError={() => setUsePosterFallback(true)}
-            className={`w-full h-full object-cover transition-opacity duration-700 ${
-              isVideoReady ? 'opacity-100' : 'opacity-0'
-            }`}
           />
-        )}
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-12 md:h-16"
+            style={{
+              background: 'linear-gradient(to top, rgba(10, 5, 20, 0.55) 0%, rgba(10, 5, 20, 0) 100%)',
+            }}
+          />
 
-        {/* 상단·하단 경계만 메인 페이지 딥 퍼플 배경과 자연스럽게 이어주는 섬세한 그라데이션 */}
-        <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-16 md:h-28"
-          style={{
-            background: 'linear-gradient(to bottom, rgba(10, 5, 20, 0.85) 0%, rgba(10, 5, 20, 0) 100%)',
-          }}
-        />
-        <div
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-20 md:h-32"
-          style={{
-            background: 'linear-gradient(to top, rgba(10, 5, 20, 0.92) 0%, rgba(10, 5, 20, 0) 100%)',
-          }}
-        />
-
-        {/* 접근성을 위한 절제된 재생·정지 제어 (재생 중 또는 일시정지 상태에서만 표시) */}
-        {!usePosterFallback && !hasEnded && shouldLoadVideo && (
-          <button
-            type="button"
-            onClick={handleTogglePlay}
-            aria-label={isPlaying ? '철학 영상 일시정지' : '철학 영상 재생'}
-            className="absolute bottom-4 right-4 md:bottom-6 md:right-8 z-10 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#D4B2A7]/30 bg-[#0d0814]/60 backdrop-blur-sm text-[11px] tracking-[0.12em] text-[#D4B2A7]/85 hover:border-[#D4B2A7]/70 hover:text-[#F5E6D3] transition-colors duration-300"
-          >
-            {isPlaying ? (
-              <>
-                <Pause className="w-3 h-3" />
-                <span>정지</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3 h-3" />
-                <span>재생</span>
-              </>
-            )}
-          </button>
-        )}
+          {/* 접근성을 위한 절제된 재생·정지 제어 (재생 중 또는 일시정지 상태에서만 표시) */}
+          {!usePosterFallback && !hasEnded && shouldLoadVideo && (
+            <button
+              type="button"
+              onClick={handleTogglePlay}
+              aria-label={isPlaying ? '철학 영상 일시정지' : '철학 영상 재생'}
+              className="absolute bottom-3 right-3 md:bottom-5 md:right-6 z-10 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#D4B2A7]/30 bg-[#0d0814]/60 backdrop-blur-sm text-[11px] tracking-[0.12em] text-[#D4B2A7]/85 hover:border-[#D4B2A7]/70 hover:text-[#F5E6D3] transition-colors duration-300"
+            >
+              {isPlaying ? (
+                <>
+                  <Pause className="w-3 h-3" />
+                  <span>정지</span>
+                </>
+              ) : (
+                <>
+                  <Play className="w-3 h-3" />
+                  <span>재생</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 2~6. 철학 텍스트 및 백도화 낙관 영역 */}
@@ -234,7 +236,11 @@ export default function PhilosophySection() {
           {/* 5. 백도화 시그니처 선언 문구 */}
           <motion.p
             {...revealProps(1.25, 14, 1.05)}
-            className="font-elegant font-semibold text-[26px] sm:text-[31px] md:text-[40px] leading-[1.6] tracking-[0.02em] text-[#EBD5CD] break-keep"
+            className="font-elegant font-semibold text-[26px] sm:text-[31px] md:text-[40px] leading-[1.6] tracking-[0.02em] break-keep"
+            style={{
+              color: 'var(--accent-gold)',
+              textShadow: '0 0 30px rgba(212, 178, 167, 0.4), 0 0 10px rgba(0,0,0,0.3)',
+            }}
           >
             숙명은 주어지지만,
             <br />
@@ -256,9 +262,9 @@ export default function PhilosophySection() {
             <Image
               src={SEAL_SRC}
               alt="백도화 낙관"
-              width={90}
-              height={90}
-              className="w-[60px] h-[60px] sm:w-[68px] sm:h-[68px] md:w-[84px] md:h-[84px] object-contain"
+              width={120}
+              height={120}
+              className="w-[84px] h-[84px] sm:w-[96px] sm:h-[96px] md:w-[116px] md:h-[116px] object-contain"
             />
           </motion.div>
         </div>

@@ -49,8 +49,8 @@ html.pc-door-pending .pc-door-overlay {
   --glass-border: rgba(216, 191, 163, 0.15); /* 샴페인 골드 얇은 테두리 */
 
   /* 메인 페이지 반투명 정보 카드 공통 토큰 (배경 투명도/블러 일괄 조정용) */
-  --main-card-bg: linear-gradient(135deg, rgba(26, 15, 46, 0.56) 0%, rgba(12, 6, 24, 0.58) 100%);
-  --main-card-bg-hover: linear-gradient(135deg, rgba(32, 18, 56, 0.62) 0%, rgba(16, 8, 30, 0.64) 100%);
+  --main-card-bg: linear-gradient(135deg, rgba(26, 15, 46, 0.51) 0%, rgba(12, 6, 24, 0.53) 100%);
+  --main-card-bg-hover: linear-gradient(135deg, rgba(32, 18, 56, 0.57) 0%, rgba(16, 8, 30, 0.59) 100%);
   --main-card-border: rgba(216, 191, 163, 0.16);
   --main-card-border-hover: rgba(216, 191, 163, 0.32);
   --main-card-blur: blur(8px);
