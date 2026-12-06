@@ -104,30 +104,35 @@ export default function ProductCards() {
               <Reveal key={item.href} delayMs={80 * idx}>
                 <Link
                   href={item.href}
-                  className="group block relative aspect-[3/4] rounded-2xl overflow-hidden border border-white/10 hover:border-[#D8BFA3]/65 bg-[#120816]/60 transition-all duration-500 shadow-[0_18px_50px_rgba(0,0,0,0.45)]"
+                  className="group block relative aspect-[3/4] rounded-[10px] overflow-hidden border border-[rgba(212,178,167,0.3)] hover:border-[rgba(235,213,205,0.62)] bg-[#11081b]/75 transition-all duration-500 ease-out hover:-translate-y-1.5 shadow-[0_18px_46px_rgba(6,3,14,0.65)] hover:shadow-[0_26px_64px_rgba(4,2,10,0.82),0_0_24px_rgba(212,178,167,0.14)]"
                 >
                   <Image
                     src={item.image}
                     alt={item.title}
                     fill
                     sizes="(max-width: 768px) 100vw, 33vw"
-                    className="object-cover transition-all duration-700 ease-out group-hover:scale-[1.03] group-hover:brightness-110"
+                    className="object-cover transition-all duration-700 ease-out group-hover:scale-[1.04] group-hover:brightness-[1.04] group-hover:contrast-[1.03]"
                   />
+                  {/* 작품 안정감과 하단 캡션 가독성을 위한 은은한 비네팅·그라데이션 */}
                   <div
                     className="absolute inset-0 pointer-events-none transition-opacity duration-500"
                     style={{
                       background:
-                        'linear-gradient(180deg, rgba(10,5,20,0.05) 35%, rgba(10,5,20,0.55) 72%, rgba(10,5,20,0.92) 100%)',
+                        'radial-gradient(circle at center, rgba(12,6,22,0) 48%, rgba(10,5,20,0.38) 100%), linear-gradient(180deg, rgba(12,6,22,0.08) 0%, rgba(12,6,22,0.18) 45%, rgba(10,5,20,0.72) 76%, rgba(8,4,16,0.95) 100%)',
                     }}
                   />
-                  <div className="absolute inset-x-0 bottom-0 p-6 md:p-7 flex flex-col justify-end">
-                    <span className="text-[10px] tracking-[0.28em] uppercase text-[#D8BFA3]/80 group-hover:text-[#F0D9C2] transition-colors duration-500 mb-1.5 font-semibold">
+                  {/* 작품 액자 느낌의 절제된 내부 헤어라인 프레임 */}
+                  <div className="pointer-events-none absolute inset-[8px] rounded-[6px] border border-[rgba(212,178,167,0.15)] group-hover:border-[rgba(235,213,205,0.32)] transition-colors duration-500" />
+                  {/* 하단 전시 캡션 영역 */}
+                  <div className="absolute inset-x-0 bottom-0 p-7 md:p-8 flex flex-col justify-end">
+                    <span className="w-7 h-[1px] bg-[rgba(212,178,167,0.45)] group-hover:w-11 group-hover:bg-[rgba(235,213,205,0.8)] transition-all duration-500 mb-3" />
+                    <span className="text-[10px] tracking-[0.32em] uppercase text-[#D4B2A7]/85 group-hover:text-[#EBD5CD] transition-colors duration-500 mb-1.5 font-medium">
                       {item.label}
                     </span>
-                    <h3 className="text-xl md:text-2xl font-elegant font-bold text-[#F5F5F5] group-hover:text-[var(--accent-gold-light)] transition-colors duration-500">
+                    <h3 className="text-xl md:text-[23px] font-elegant font-bold tracking-[0.02em] text-[#F5F2EB] group-hover:text-[#FFF8EE] transition-colors duration-500">
                       {item.title}
                     </h3>
-                    <span className="mt-3 inline-flex items-center gap-1.5 text-xs tracking-[0.18em] uppercase text-[#D8BFA3]/75 group-hover:text-[#F5E6D3] transition-colors duration-500">
+                    <span className="mt-3.5 inline-flex items-center gap-2 text-[11px] tracking-[0.2em] uppercase text-[#D4B2A7]/80 group-hover:text-[#F5E6D3] transition-colors duration-500">
                       자세히 보기
                       <span className="transition-transform duration-500 group-hover:translate-x-1">→</span>
                     </span>

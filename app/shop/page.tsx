@@ -198,7 +198,7 @@ export default function ShopPage() {
         <Navigation />
         
         {/* 1. Hero Section: Premium Boutique Atmosphere + Showcase Gallery */}
-        <section className="relative min-h-screen flex flex-col justify-center pt-28 pb-12 md:pt-32 md:pb-16 overflow-hidden">
+        <section className="relative min-h-screen flex flex-col justify-start pt-36 pb-14 md:pt-64 md:pb-20 overflow-hidden">
           <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[120%] h-[120%] bg-gradient-radial from-[rgba(138,43,226,0.15)] via-transparent to-transparent pointer-events-none"></div>
           
           <div className="container mx-auto max-w-7xl relative z-10 px-6">
@@ -227,7 +227,7 @@ export default function ShopPage() {
               </Reveal>
               
               <Reveal delayMs={400}>
-                <p className="text-lg md:text-2xl text-[#EDE6DA] opacity-80 max-w-2xl mx-auto leading-relaxed mb-8 md:mb-10 break-keep font-light">
+                <p className="text-lg md:text-2xl text-[#EDE6DA] opacity-80 max-w-2xl mx-auto leading-relaxed mb-14 md:mb-28 break-keep font-light">
                   누구나 들어올 수 있지만,<br /> 아무나 쉽게 지나칠 수 없는 당신만을 위한 특별한 공간.
                 </p>
               </Reveal>

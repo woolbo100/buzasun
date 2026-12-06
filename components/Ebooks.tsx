@@ -154,10 +154,10 @@ export default function Ebooks() {
               return (
                 <Reveal key={`editorial-${ebook.href}`} delayMs={100 + index * 80}>
                   <div className="main-card-glass rounded-3xl overflow-hidden group">
-                    <div className="grid grid-cols-1 md:grid-cols-12 items-stretch">
-                      {/* 이미지 영역 */}
+                    <div className="flex flex-col md:flex-row items-stretch">
+                      {/* 이미지 영역 (PC 45%, 4종 동일 비율·높이 통일) */}
                       <div
-                        className={`relative md:col-span-5 min-h-[260px] md:min-h-[340px] overflow-hidden ${
+                        className={`relative w-full md:w-[45%] shrink-0 min-h-[290px] sm:min-h-[320px] md:min-h-[400px] overflow-hidden ${
                           isImageRight ? 'md:order-2' : 'md:order-1'
                         }`}
                       >
@@ -165,8 +165,8 @@ export default function Ebooks() {
                           src={ebook.editorialImage}
                           alt={ebook.title}
                           fill
-                          sizes="(max-width: 768px) 100vw, 42vw"
-                          className="object-cover transition-all duration-700 ease-out group-hover:scale-[1.03] group-hover:brightness-105"
+                          sizes="(max-width: 768px) 100vw, 45vw"
+                          className="object-cover object-center transition-all duration-700 ease-out group-hover:scale-[1.03] group-hover:brightness-105"
                         />
                         <div
                           className="absolute inset-0 pointer-events-none"
@@ -178,9 +178,9 @@ export default function Ebooks() {
                         />
                       </div>
 
-                      {/* 텍스트 영역 */}
+                      {/* 텍스트 영역 (PC 55%, 세로 중앙 정렬 유지) */}
                       <div
-                        className={`md:col-span-7 p-8 md:p-12 lg:p-14 flex flex-col justify-center text-left ${
+                        className={`w-full md:w-[55%] p-8 md:p-12 lg:p-14 flex flex-col justify-center text-left ${
                           isImageRight ? 'md:order-1' : 'md:order-2'
                         }`}
                       >

@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 
 export interface ShopGalleryItem {
   id: string
@@ -30,7 +30,8 @@ export default function ShopShowcaseGallery({
   loading = false,
 }: ShopShowcaseGalleryProps) {
   const [visibleCount, setVisibleCount] = useState<number>(3)
-  const [isPaused, setIsPaused] = useState<boolean>(false)
+  const [isHoverPaused, setIsHoverPaused] = useState<boolean>(false)
+  const [isUserPaused, setIsUserPaused] = useState<boolean>(false)
   const [isTouching, setIsTouching] = useState<boolean>(false)
   const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(false)
 
@@ -132,7 +133,7 @@ export default function ShopShowcaseGallery({
           offsetPercentRef.current += diff * Math.min(dt * 9, 0.35)
         }
         applyTransform(offsetPercentRef.current)
-      } else if (!isPaused && !isTouching && !prefersReducedMotion) {
+      } else if (!isHoverPaused && !isUserPaused && !isTouching && !prefersReducedMotion) {
         offsetPercentRef.current = normalizeOffset(
           offsetPercentRef.current + speedPerSecond * dt
         )
@@ -149,7 +150,8 @@ export default function ShopShowcaseGallery({
     }
   }, [
     canLoop,
-    isPaused,
+    isHoverPaused,
+    isUserPaused,
     isTouching,
     prefersReducedMotion,
     itemWidthPercent,
@@ -209,11 +211,9 @@ export default function ShopShowcaseGallery({
 
   return (
     <div
-      className="relative w-full py-4 md:py-8 overflow-x-clip"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-      onFocus={() => setIsPaused(true)}
-      onBlur={() => setIsPaused(false)}
+      className="relative w-full py-4 md:py-6 overflow-x-clip"
+      onMouseEnter={() => setIsHoverPaused(true)}
+      onMouseLeave={() => setIsHoverPaused(false)}
     >
       <div className="container-premium relative">
         {/* 좌우 절제된 화살표 버튼 */}
@@ -311,6 +311,31 @@ export default function ShopShowcaseGallery({
               className="w-8 h-8 rounded-full border border-[#D8BFA3]/35 bg-[#120816]/45 flex items-center justify-center text-[#D8BFA3]/85"
             >
               <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* 접근성용 자동 순환 정지/재생 토글 */}
+        {canLoop && !prefersReducedMotion && (
+          <div className="flex justify-center mt-5 md:mt-6">
+            <button
+              type="button"
+              onClick={() => setIsUserPaused((prev) => !prev)}
+              aria-pressed={isUserPaused}
+              aria-label={isUserPaused ? '갤러리 자동 순환 재생' : '갤러리 자동 순환 정지'}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#D8BFA3]/25 bg-[#120816]/40 hover:border-[#D8BFA3]/55 text-[11px] tracking-[0.14em] text-[#D8BFA3]/75 hover:text-[#FAF5EC] transition-colors duration-300"
+            >
+              {isUserPaused ? (
+                <>
+                  <Play className="w-3 h-3" />
+                  <span>자동 순환 재생</span>
+                </>
+              ) : (
+                <>
+                  <Pause className="w-3 h-3" />
+                  <span>자동 순환 정지</span>
+                </>
+              )}
             </button>
           </div>
         )}
