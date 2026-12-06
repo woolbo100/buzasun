@@ -217,26 +217,49 @@ export default function AdminProductsPage() {
       else setIsGalleryUploading(true);
 
       const uploadedUrls: string[] = [];
+      const extToMime: Record<string, string> = {
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        png: 'image/png',
+        webp: 'image/webp',
+      };
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        if (!file.type.startsWith('image/')) {
-          throw new Error(`이미지 파일만 업로드할 수 있습니다. (${file.name})`);
+        const fileExt = (file.name.split('.').pop() || '').toLowerCase();
+        const resolvedMime = extToMime[fileExt] || (file.type && file.type.startsWith('image/') ? file.type : '');
+        const isAllowedType = ['image/jpeg', 'image/png', 'image/webp'].includes(resolvedMime);
+
+        if (!isAllowedType) {
+          throw new Error(`JPG, PNG, WEBP 이미지 파일만 업로드할 수 있습니다. (${file.name})`);
         }
-        const fileExt = file.name.split('.').pop() || 'png';
-        const fileName = `${Math.random().toString(36).substring(2)}-${Date.now()}.${fileExt}`;
+        if (file.size > 10 * 1024 * 1024) {
+          throw new Error(`이미지 파일 용량은 10MB 이하만 업로드할 수 있습니다. (${file.name})`);
+        }
+
+        const safeExt = fileExt && extToMime[fileExt] ? fileExt : 'png';
+        const fileName = `${Math.random().toString(36).substring(2)}-${Date.now()}.${safeExt}`;
         const filePath = `products/${fileName}`;
 
         const { error: uploadError } = await supabase.storage
           .from('product-images')
-          .upload(filePath, file);
+          .upload(filePath, file, {
+            contentType: resolvedMime,
+            upsert: false,
+          });
 
-        if (uploadError) throw uploadError;
+        if (uploadError) {
+          throw new Error(`Storage 업로드 실패: ${uploadError.message}`);
+        }
 
         const { data: { publicUrl } } = supabase.storage
           .from('product-images')
           .getPublicUrl(filePath);
-        
+
+        if (!publicUrl || !publicUrl.startsWith('https://')) {
+          throw new Error('업로드된 이미지의 공개 URL을 생성하지 못했습니다.');
+        }
+
         uploadedUrls.push(publicUrl);
       }
 
@@ -775,7 +798,7 @@ export default function AdminProductsPage() {
                         type="file"
                         id="main-upload"
                         className="hidden"
-                        accept="image/*"
+                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                         disabled={isUploading}
                         onChange={e => handleFileUpload(e, 'main')}
                       />
