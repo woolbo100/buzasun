@@ -120,10 +120,10 @@ export default function EbookBundleManager({
   const [isSavingBundle, setIsSavingBundle] = useState(false)
   const [bundleFeedback, setBundleFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
 
-  const fetchCatalog = useCallback(async () => {
+  const fetchCatalog = useCallback(async (): Promise<EbookProductItem[] | null> => {
     try {
       setLoading(true)
-      const res = await authFetch('/api/admin/ebooks', { cache: 'no-store' })
+      const res = await authFetch(`/api/admin/ebooks?t=${Date.now()}`, { cache: 'no-store' })
       const data = await res.json()
       if (!res.ok) {
         throw new Error(data?.error || '전자책·번들 목록을 불러오지 못했습니다.')
@@ -131,15 +131,17 @@ export default function EbookBundleManager({
       const nextEbooks: EbookProductItem[] = data.ebooks || []
       setEbooks(nextEbooks)
       setBundles(data.bundles || [])
-      if (nextEbooks.length > 0 && !selectedProductId) {
-        setSelectedProductId(nextEbooks[0].product.id)
+      if (nextEbooks.length > 0) {
+        setSelectedProductId((prev) => prev || nextEbooks[0].product.id)
       }
+      return nextEbooks
     } catch (err: any) {
       setPdfFeedback({ type: 'error', text: err?.message || '목록 조회 실패' })
+      return null
     } finally {
       setLoading(false)
     }
-  }, [selectedProductId])
+  }, [])
 
   useEffect(() => {
     fetchCatalog()
@@ -213,19 +215,25 @@ export default function EbookBundleManager({
         }),
       })
       const commitData = await commitRes.json()
-      if (!commitRes.ok) {
-        throw new Error(commitData?.error || '서버 버전 등록에 실패했습니다.')
+      if (!commitRes.ok || !commitData?.verified) {
+        throw new Error(commitData?.error || '서버 버전 등록 및 DB 저장 확인에 실패했습니다.')
       }
 
       setUploadProgress(100)
       setUploadStatusText('완료')
-      setPdfFeedback({
-        type: 'success',
-        text: `${selectedItem.product.name.trim()} PDF가 ${commitData.version} 버전으로 안전하게 등록되었습니다.`,
-      })
       setSelectedFile(null)
       setVersionNote('')
-      await fetchCatalog()
+
+      const refreshedEbooks = await fetchCatalog()
+      const updatedItem = refreshedEbooks?.find((item) => item.product.id === selectedItem.product.id)
+      if (!updatedItem || !updatedItem.hasPdf) {
+        throw new Error('DB에는 저장되었으나 최신 목록 조회에서 등록 상태를 확인하지 못했습니다. 새로고침해 주세요.')
+      }
+
+      setPdfFeedback({
+        type: 'success',
+        text: `${selectedItem.product.name.trim()} PDF가 ${updatedItem.ebook?.version || commitData.version} 버전으로 안전하게 등록되었습니다.`,
+      })
       onProductsChanged?.()
     } catch (err: any) {
       setPdfFeedback({

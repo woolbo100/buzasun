@@ -53,3 +53,25 @@
   - 최종 배포 ID: `dpl_43c3XnneA2kWR2SjLmsqwWNrgFxA` (`https://buzasun-erwj1wha7-buzasuns-projects.vercel.app`, `READY`)
   - `https://www.baekdohwa.com` 페이지 `200`, 비인증 관리자·마이페이지 API `401`, 결제·무통장 API `503`, `physicalSalesEnabled: false` 확인
   - 운영 DB 보존 확인: `orders: 23`, `products: 13`, `user_entitlements: 0`, `payments: 0`
+
+---
+
+## 4. STEP 09-1B: 상품 이미지 업로드·표시 오류 수정 및 재배포 (`1e0ad61`)
+- **원인**: `product-images` 버킷(`public: true`)과 DB `main_image` URL 저장은 정상이었으나, `next.config.js`에 `remotePatterns`가 누락되어 Next.js `<Image>`(`/_next/image`)가 `400 Bad Request`를 반환함.
+- **해결**: [next.config.js](file:///c:/Users/SAMSUNG/Desktop/my/my-website/next.config.js)에 `https://**.supabase.co/storage/v1/object/public/product-images/**`만 허용(비공개 PDF 버킷 차단 유지)하고, [app/admin/(dashboard)/products/page.tsx](file:///c:/Users/SAMSUNG/Desktop/my/my-website/app/admin/%28dashboard%29/products/page.tsx)에 JPG/PNG/WEBP 확장자·MIME·10MB 용량 검증 및 `contentType` 명시 적용.
+- **검증**: `www.baekdohwa.com/_next/image`에서 `product-images` → `200 image/png`, `ebooks-private` → `400` 차단 확인.
+
+---
+
+## 5. STEP 09-2A: 전자책 PDF 등록 상태·버전 연동 오류 수정 (마스터 스킬 반영 포인트)
+- **원인**:
+  1. 실제 `ebooks-private` Storage, `ebooks`, `ebook_file_versions`에는 `v1`이 정상 저장되었으나, `GET /api/admin/ebooks` 응답에 `Cache-Control: no-store` 헤더가 누락되어 브라우저·중간 캐시가 이전 응답을 재사용할 수 있었음.
+  2. `EbookBundleManager.tsx`의 `fetchCatalog`가 `[selectedProductId]`에 의존해 초기 마운트 시 0.2초 간격으로 2번 연속 호출되는 경쟁 상태가 있었고, `commit` 응답만 보고 먼저 성공 메시지를 띄운 뒤 목록을 재조회해 실제 조회 반영 여부를 검증하지 않음.
+- **해결**:
+  - [app/api/admin/ebooks/route.ts](file:///c:/Users/SAMSUNG/Desktop/my/my-website/app/api/admin/ebooks/route.ts): `Cache-Control: no-store, no-cache, must-revalidate, private`, `Pragma: no-cache` 헤더 명시.
+  - [app/api/admin/ebooks/commit/route.ts](file:///c:/Users/SAMSUNG/Desktop/my/my-website/app/api/admin/ebooks/commit/route.ts): RPC 완료 후 실제 `ebooks` 테이블 재조회로 `storage_path` 반영 확인 후 `verified: true` 반환.
+  - [components/admin/EbookBundleManager.tsx](file:///c:/Users/SAMSUNG/Desktop/my/my-website/components/admin/EbookBundleManager.tsx): `fetchCatalog` 의존성 제거(`[]`), 캐시 버스팅 쿼리(`?t=...`) 적용, 재조회 목록에서 실제 `hasPdf === true` 확인 후에만 성공 메시지 표시.
+- **마스터 스킬 반영 표준 규칙**:
+  1. 모든 관리자·고객 실시간 상태 조회 API(`GET`)에는 반드시 `Cache-Control: no-store, no-cache, must-revalidate, private` 헤더를 포함한다.
+  2. 업로드/등록 `commit` API는 RPC 성공 후 DB 테이블을 재조회해 반영을 검증한 뒤 응답한다.
+  3. 클라이언트 목록 `useCallback`은 선택 상태(`selectedId`)를 의존성에 넣지 않아 초기 마운트 중복 호출을 방지하고, 재조회 확인 후 성공 UI를 표시한다.

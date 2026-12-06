@@ -82,10 +82,18 @@ export async function GET(request: Request) {
       ebookIds: bundleItemsByProductId.get(prod.id) || [],
     }))
 
-    return NextResponse.json({
-      ebooks: ebookCatalog,
-      bundles,
-    })
+    return NextResponse.json(
+      {
+        ebooks: ebookCatalog,
+        bundles,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+          Pragma: 'no-cache',
+        },
+      }
+    )
   } catch (err) {
     return handleAdminEbookBundleError(err)
   }
