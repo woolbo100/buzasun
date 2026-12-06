@@ -63,10 +63,10 @@ export default function RootLayout({
           rel="stylesheet" 
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" 
         />
-        {/* 모바일 & PC 인트로 도어 이미지 사전 로드 (Preload) */}
-        <link rel="preload" as="image" href="/image/baekdohwa-door-closed.webp" />
-        <link rel="preload" as="image" href="/image/baekdohwa-hero-door-pc.webp" />
-        <link rel="preload" as="image" href="/image/back.webp" />
+        {/* 모바일 & PC 인트로 도어 및 정원 이미지 사전 로드 (Preload) */}
+        <link rel="preload" as="image" href="/image/baekdohwa-hero-door-mobile.webp" media="(max-width: 768px)" />
+        <link rel="preload" as="image" href="/image/baekdohwa-hero-garden-mobile.webp" media="(max-width: 768px)" />
+        <link rel="preload" as="image" href="/image/baekdohwa-hero-door-pc.webp" media="(min-width: 769px)" />
         {/* PC 최초 방문 시 첫 화면 깜빡임 없이 창호문이 닫힌 상태로 먼저 보이도록 동기 처리 */}
         <script
           dangerouslySetInnerHTML={{

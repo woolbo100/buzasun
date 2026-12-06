@@ -7,6 +7,8 @@ interface GlobalBackgroundProps {
   children: React.ReactNode
   /** 페이지별 배경 이미지 경로 */
   src: string
+  /** 모바일 전용 배경 이미지 경로 (미지정 시 src 공통 사용) */
+  mobileSrc?: string
   /** 꽃잎 효과 활성화 여부 (기본값: true) */
   showPetals?: boolean
   /** 중앙 영역을 더 밝게 유지할지 여부 (기본값: false, 비밀상점용) */
@@ -36,6 +38,7 @@ interface GlobalBackgroundProps {
 export default function GlobalBackground({
   children,
   src,
+  mobileSrc,
   showPetals = true,
   brightCenter = false,
   overlay,
@@ -46,15 +49,24 @@ export default function GlobalBackground({
     <div className="relative min-h-screen">
       {/* 배경 레이어 시스템 (Fixed로 고정하여 스크롤 시에도 유지, transform-gpu로 레이어 격리) */}
       <div className="fixed inset-0 z-0 pointer-events-none transform-gpu" style={{ transform: 'translateZ(0)' }}>
-        {/* 1. 기본 이미지 레이어 (Next.js Image로 최적화) */}
+        {/* 1. 기본 이미지 레이어 */}
         <div className="absolute inset-0 z-0">
           <img
             src={src}
             alt=""
-            className="w-full h-full object-cover opacity-50"
+            className={`${mobileSrc ? 'hidden md:block ' : ''}w-full h-full object-cover opacity-50`}
             style={{ objectPosition: 'center' }}
             loading="eager"
           />
+          {mobileSrc && (
+            <img
+              src={mobileSrc}
+              alt=""
+              className="block md:hidden w-full h-full object-cover opacity-50"
+              style={{ objectPosition: 'center' }}
+              loading="eager"
+            />
+          )}
         </div>
 
         {/* 2. 퍼플 그라데이션 오버레이 (브랜드 톤 유지) 또는 대체 커스텀 베이스 */}
