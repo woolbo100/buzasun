@@ -178,5 +178,23 @@
 - **기존 계획 유지**: 쿠폰, 팝업, 배너, 공지사항, 추천 상품, 후기, 복수 입금 계좌, CRM, 뉴스레터, 파트너 및 정산 기능.
 
 ### D. MASTER01 / MASTER02 / MASTER03 반영 원칙
-- **MASTER01**: 검증된 판매 시스템 코드, DB 최소 권한·RLS 구조, 회원·인증 정책, 주문·결제·상품 전달·환불·웹훅, 오류 해결 사례(`.next` 캐시 충돌, `ADMIN_EMAILS`, PG17 `MAINTAIN`, 모바일 `m_redirect_url`), 통합 검증 체크리스트 수록.
+- **MASTER01**: 검증된 판매 시스템 코드, DB 최소 권한·RLS 구조, 회원·인증 정책, 주문·결제·상품 전달·환불·웹훅, 오류 해결 사례(`.next` 캐시 충돌, `ADMIN_EMAILS`, PG17 `MAINTAIN`, 모바일 `m_redirect_url`, 카카오 OAuth `Client Secret` 재입력, Tailwind CSS 변수 투명도 표기 주의), 통합 검증 체크리스트 수록.
 - **MASTER02 / MASTER03**: 기존 검증된 기능을 최대한 재사용하고 중복 구축을 최소화한다.
+
+---
+
+## 13. 운영 사이트 회원 인증·헤더·장바구니 오류 해결 기록 (2026-12-07)
+
+### A. 오늘 해결한 주요 오류 및 조치 내역
+1. **카카오 간편 로그인 실패 (동의 후 비로그인 복귀)**:
+   - **원인**: 운영 Supabase의 `Kakao` 제공자가 꺼져(`OFF`) 있었고, 활성화 후에도 `Client Secret` 값이 일치하지 않아 카카오 동의 후 세션이 생성되지 않음(`auth.users` 내 `kakao` 제공자 0건).
+   - **해결**: 운영 Supabase에서 Kakao `Enabled = ON` 설정 후 기존 카카오 앱의 `Client Secret`을 재입력하여 정상 로그인 확인. OAuth 콜백 오류 내용을 화면에서 바로 볼 수 있도록 [route.ts](file:///c:/Users/SAMSUNG/Desktop/my/my-website/app/auth/callback/route.ts) 및 [page.tsx](file:///c:/Users/SAMSUNG/Desktop/my/my-website/app/login/page.tsx)에 한국어 상세 오류 안내 추가.
+2. **헤더 UI 중복 및 로그아웃 글자색 시인성 오류**:
+   - **원인**: [Navigation.tsx](file:///c:/Users/SAMSUNG/Desktop/my/my-website/components/Navigation.tsx)에서 사람 아이콘과 `마이페이지`가 분리되어 있었고, `로그아웃` 버튼에 `text-[var(--accent-gold)]/90`이 적용되어 어두운 배경 위에서 글자가 어둡게 표시됨.
+   - **해결**: 사람 아이콘 + `마이페이지`를 하나의 링크로 통합하고, PC/모바일 `로그아웃` 버튼 색상을 `text-bd-ivory/85 hover:text-[var(--accent-gold)]`로 수정.
+3. **계정 전환 시 장바구니 데이터 섞임 및 UI 불일치**:
+   - **해결**: [useCart.ts](file:///c:/Users/SAMSUNG/Desktop/my/my-website/hooks/useCart.ts)에서 회원별·비회원별 장바구니 저장 키를 분리하고, [page.tsx](file:///c:/Users/SAMSUNG/Desktop/my/my-website/app/cart/page.tsx)를 결제 페이지와 동일한 크림베이지 한지 디자인(최대 너비 1280px)으로 통일.
+
+### B. MASTER01 반영 교훈
+- **카카오 OAuth 점검 순서**: 동의 화면에 이메일·닉네임이 정상 표시되어도 로그인 세션이 안 만들어지면 ① Supabase `Kakao Enabled` 상태 ② `REST API Key`와 `Client Secret` 재입력 여부 ③ 카카오 콘솔 `Redirect URI`(`https://<supabase-project>.supabase.co/auth/v1/callback`)를 가장 먼저 확인한다.
+- **Tailwind CSS 변수 투명도 주의**: `text-[var(--accent-gold)]/90`처럼 hex 기반 CSS 변수에 `/투명도`를 붙이면 브라우저에서 색상이 무효 처리될 수 있으므로 `text-bd-ivory/85` 같은 정의된 테마 색상이나 `var(--accent-gold)` 단독 표기를 사용한다.

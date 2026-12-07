@@ -414,7 +414,7 @@ function CheckoutContent() {
   const finalTotalAmount = productSubtotal + currentShippingFee
 
 // 긴급 보안 점검 기간 동안 신규 결제 실행을 일시 중단하는 안전 플래그
-const PAYMENT_MAINTENANCE_MODE = true;
+const PAYMENT_MAINTENANCE_MODE = false;
 
 // 결제수단 선택 모달 열기 전 기존 필수 입력 및 동의 검증
   const handleOpenPaymentModal = () => {
