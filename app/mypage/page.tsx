@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/auth-fetch'
+import { downloadSignedPdf } from '@/lib/client/download-file'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import {
@@ -200,14 +201,11 @@ function MyPageContent() {
         throw new Error(json?.message || '보안 다운로드 링크 발급에 실패했습니다.')
       }
 
-      const opened = window.open(json.signedUrl, '_blank', 'noopener,noreferrer')
-      if (!opened) {
-        window.location.href = json.signedUrl
-      }
+      await downloadSignedPdf(json.signedUrl, json.fileName || 'baekdohwa-document.pdf')
 
       setDownloadSuccesses((prev) => ({
         ...prev,
-        [params.key]: `보안 다운로드 링크가 발급되었습니다 (${json.expiresInSeconds}초 유효 · ${json.fileName}). 링크가 만료되면 다시 눌러 새 링크를 받으실 수 있습니다.`,
+        [params.key]: `다운로드 링크가 발급되었습니다. (${json.expiresInSeconds}초간 유효) 링크가 만료되면 다시 다운로드 버튼을 눌러 주세요.`,
       }))
     } catch (err: any) {
       setDownloadErrors((prev) => ({
@@ -377,7 +375,7 @@ function MyPageContent() {
 
                             <div className="space-y-1.5 min-w-0">
                               <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EBF5EE] text-[#22663D] border border-[#B7DEC4]">
-                                이용 가능 ({eb.version})
+                                이용 가능
                               </span>
                               <h3 className="text-base font-bold text-[#2B1D1A] leading-snug">{eb.title}</h3>
                               <p className="text-xs text-[#6B584E]">

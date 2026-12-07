@@ -254,7 +254,7 @@ export async function issueCustomerEbookDownloadUrl(
   }
 
   const expiresInSeconds = Math.max(10, Math.min(300, params.ttlSeconds ?? DEFAULT_DOWNLOAD_URL_TTL_SECONDS))
-  const downloadFileName = sanitizePdfDownloadFileName(ebook.title, ebook.version)
+  const downloadFileName = sanitizePdfDownloadFileName(ebook.title)
 
   try {
     const signedUrl = await repo.createSignedDownloadUrl({

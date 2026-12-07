@@ -5,6 +5,7 @@ import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
 import { supabase } from '@/lib/supabase'
+import { downloadSignedPdf } from '@/lib/client/download-file'
 import { KeyRound, Mail, Search, ShieldCheck, Landmark, Package, AlertCircle, Loader2, CheckCircle2, UserPlus, Download } from 'lucide-react'
 
 export default function GuestOrderLookupPage() {
@@ -45,11 +46,10 @@ export default function GuestOrderLookupPage() {
       if (!res.ok || !json.ok || !json.signedUrl) {
         throw new Error(json?.message || '다운로드 링크 발급에 실패했습니다.')
       }
-      const opened = window.open(json.signedUrl, '_blank', 'noopener,noreferrer')
-      if (!opened) window.location.href = json.signedUrl
+      await downloadSignedPdf(json.signedUrl, json.fileName || 'baekdohwa-document.pdf')
       setDownloadFeedback({
         type: 'success',
-        text: `보안 다운로드 링크가 발급되었습니다 (${json.expiresInSeconds}초 유효 · ${json.fileName}).`,
+        text: `다운로드 링크가 발급되었습니다. (${json.expiresInSeconds}초간 유효) 링크가 만료되면 다시 다운로드 버튼을 눌러 주세요.`,
       })
     } catch (err: any) {
       setDownloadFeedback({
