@@ -293,6 +293,19 @@ export default function AdminDashboardPage() {
             <h2 className="mt-2 text-2xl font-bold">{d.kpi.newMemberCount.toLocaleString()}명</h2>
             <p className="mt-2 text-[11px] text-[#FAF8F3]/50">KST 가입일 기준</p>
           </div>
+
+          <div className="rounded-3xl border border-rose-400/25 bg-rose-500/10 p-6 backdrop-blur-xl">
+            <div className="flex items-center justify-between text-xs text-rose-200/80">
+              <span>오늘 환불·취소 금액 (KST)</span>
+              <AlertTriangle className="w-4 h-4 text-rose-300" />
+            </div>
+            <h2 className="mt-2 text-2xl font-bold text-rose-200">
+              {formatWon(d.kpi.todayRefundedAmount)}
+            </h2>
+            <p className="mt-2 text-[11px] text-rose-200/70">
+              오늘 확정 환불 {d.kpi.todayRefundCount.toLocaleString()}건 · 미결제 취소 제외
+            </p>
+          </div>
         </section>
 
         {/* 4. 매출 추이 그래프 & 상품 유형/순위 */}

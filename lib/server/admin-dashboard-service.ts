@@ -153,6 +153,7 @@ export interface AdminDashboardResult {
   kpi: {
     todayPaidAmount: number
     todayRefundedAmount: number
+    todayRefundCount: number
     todayNetSales: number
     monthPaidAmount: number
     monthRefundedAmount: number
@@ -416,6 +417,7 @@ export function computeAdminDashboardData(
 
   let todayPaidAmount = 0
   let todayRefundedAmount = 0
+  let todayRefundCount = 0
   let monthPaidAmount = 0
   let monthRefundedAmount = 0
   let periodPaidAmount = 0
@@ -583,6 +585,7 @@ export function computeAdminDashboardData(
       )
       if (refundDateKey === todayKey) {
         todayRefundedAmount += cancelledAmt
+        todayRefundCount += 1
       }
       if (refundDateKey && refundDateKey.slice(0, 7) === monthKey) {
         monthRefundedAmount += cancelledAmt
@@ -746,6 +749,7 @@ export function computeAdminDashboardData(
     kpi: {
       todayPaidAmount,
       todayRefundedAmount,
+      todayRefundCount,
       todayNetSales: todayPaidAmount - todayRefundedAmount,
       monthPaidAmount,
       monthRefundedAmount,
