@@ -1,11 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
-import { Suspense } from 'react';
 import SocialAuthButtons from '@/components/auth/SocialAuthButtons';
 import Navigation from '@/components/Navigation';
 import { translateAuthErrorToKorean } from '@/lib/auth-error-ko';
@@ -18,6 +17,19 @@ function LoginContent() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const errParam = searchParams.get('error');
+    const errDesc = searchParams.get('error_description') || '';
+    if (errParam) {
+      const detail = errDesc ? `${errParam}: ${errDesc}` : errParam;
+      if (errDesc.toLowerCase().includes('email')) {
+        setError(`소셜 계정에서 이메일 정보를 받지 못해 로그인할 수 없습니다. 이메일 제공 동의 후 다시 시도해 주세요. (오류 내용: ${detail})`);
+      } else {
+        setError(`소셜 로그인 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요. (오류 내용: ${detail})`);
+      }
+    }
+  }, [searchParams]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

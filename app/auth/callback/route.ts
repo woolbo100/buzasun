@@ -5,8 +5,15 @@ import { NextResponse } from 'next/server'
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
+  const oauthError = searchParams.get('error')
+  const oauthErrorDesc = searchParams.get('error_description')
   // if "next" is in param, use it as the redirect URL
   const next = searchParams.get('next') ?? '/mypage'
+
+  if (oauthError) {
+    const descParam = oauthErrorDesc ? `&error_description=${encodeURIComponent(oauthErrorDesc)}` : ''
+    return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(oauthError)}${descParam}`)
+  }
 
   if (code) {
     const cookieStore = cookies()
