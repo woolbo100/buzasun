@@ -16,12 +16,15 @@ import { createSupabaseAdminClient } from './supabase-admin'
 
 function isBundleSnapshotContaining(snapshot: unknown, targetType: 'ebook' | 'digital_report'): boolean {
   if (!Array.isArray(snapshot)) return false
-  return snapshot.some(
-    (entry) =>
-      entry &&
-      typeof entry === 'object' &&
-      (entry as { product_type?: unknown }).product_type === targetType
-  )
+  return snapshot.some((entry) => {
+    if (!entry || typeof entry !== 'object') return false
+    const obj = entry as { product_type?: unknown; ebook_id?: unknown }
+    if (obj.product_type === targetType) return true
+    if (targetType === 'ebook' && typeof obj.ebook_id === 'string' && obj.ebook_id.trim().length > 0) {
+      return true
+    }
+    return false
+  })
 }
 
 export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
@@ -32,12 +35,16 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
       const { data: order, error } = await admin
         .from('orders')
         .select(
-          'id, merchant_uid, user_id, buyer_type, customer_name, customer_email, is_test, is_legacy, order_status, payment_status, refund_status, payment_method, total_amount, updated_at, created_at, product_name, report_review_status, report_file_version, bank_name, bank_account, account_holder, depositor_name, refund_reason, refund_amount, refund_completed_at, cancel_reason, cancelled_at'
+          'id, merchant_uid, user_id, buyer_type, customer_name, customer_email, is_test, is_legacy, order_status, payment_status, refund_status, payment_method, total_amount, updated_at, created_at, product_name, report_review_status, report_file_version, bank_name, bank_account, account_holder, depositor_name, refund_reason, refund_amount, refund_completed_at'
         )
         .eq('id', orderId)
         .maybeSingle()
 
-      if (error || !order) {
+      if (error) {
+        console.error('[email-outbox] loadOrderEmailContext query error:', error.message)
+        return null
+      }
+      if (!order) {
         return null
       }
 
@@ -58,9 +65,9 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
       let hasEbook = false
       let hasReport = false
       for (const item of items ?? []) {
-        if (item.product_type === 'ebook') hasEbook = true
-        if (item.product_type === 'digital_report') hasReport = true
-        if (item.product_type === 'bundle') {
+        if (item.product_type === 'ebook' || item.product_type === 'digital_ebook') hasEbook = true
+        if (item.product_type === 'digital_report' || item.product_type === 'report') hasReport = true
+        if (item.product_type === 'bundle' || item.product_type === 'digital_bundle') {
           if (isBundleSnapshotContaining(item.bundle_snapshot, 'ebook')) hasEbook = true
           if (isBundleSnapshotContaining(item.bundle_snapshot, 'digital_report')) hasReport = true
         }
@@ -98,16 +105,13 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
           depositorName: typeof order.depositor_name === 'string' ? order.depositor_name : null,
         },
         cancelOrRefundReason:
-          (typeof order.refund_reason === 'string' && order.refund_reason) ||
-          (typeof order.cancel_reason === 'string' && order.cancel_reason) ||
-          null,
+          typeof order.refund_reason === 'string' && order.refund_reason ? order.refund_reason : null,
         refundAmount:
           typeof order.refund_amount === 'number' && order.refund_amount > 0
             ? order.refund_amount
             : Number(order.total_amount ?? 0),
         refundProcessedAt:
-          (typeof order.refund_completed_at === 'string' ? order.refund_completed_at : null) ??
-          (typeof order.cancelled_at === 'string' ? order.cancelled_at : null),
+          typeof order.refund_completed_at === 'string' ? order.refund_completed_at : null,
       }
     },
 
@@ -251,7 +255,7 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
         .select('id, order_status, payment_status, refund_status, payment_method, report_review_status, report_file_version')
         .eq('is_legacy', false)
         .in('order_status', ['awaiting_deposit', 'paid', 'cancelled', 'refunded'])
-        .or(`updated_at.gte.${sinceIso},cancelled_at.gte.${sinceIso},refund_completed_at.gte.${sinceIso}`)
+        .or(`updated_at.gte.${sinceIso},refund_completed_at.gte.${sinceIso}`)
         .order('updated_at', { ascending: false })
         .limit(safeLimit)
 
