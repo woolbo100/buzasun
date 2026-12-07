@@ -84,6 +84,7 @@ export default function Navigation() {
     closeMobileMenu()
     setUser(null)
     await supabase.auth.signOut()
+    router.push('/')
     router.refresh()
   }
 
