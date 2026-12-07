@@ -32,7 +32,7 @@ export default function GlobalNorigae() {
       }}
       aria-hidden="true"
     >
-      <div className="relative group pointer-events-none lg:pointer-events-auto cursor-default w-[85px] sm:w-[130px] md:w-[180px]">
+      <div className="relative group pointer-events-none cursor-default w-[85px] sm:w-[130px] md:w-[180px]">
         {/* 마우스 호버 시 꽃 주변에만 은은하게 맺히는 자연스러운 미세 발광 효과 (PC 환경) */}
         <div 
           className="pointer-events-none absolute left-1/2 top-[35%] -translate-x-1/2 -translate-y-1/2 w-[42%] aspect-square rounded-full opacity-0 blur-md transition-opacity duration-700 ease-out group-hover:opacity-60"

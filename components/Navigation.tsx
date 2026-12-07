@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { ShoppingCart, User, Menu, X, ChevronDown } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useCart } from '@/hooks/useCart'
@@ -19,6 +19,7 @@ export default function Navigation() {
   const dropdownRef = useRef<HTMLDivElement>(null)
   const navRef = useRef<HTMLElement>(null)
   const pathname = usePathname()
+  const router = useRouter()
 
   const [user, setUser] = useState<any>(null)
   const { totalCount } = useCart()
@@ -77,6 +78,13 @@ export default function Navigation() {
     setMobileMenuOpen(false)
     setActiveDropdown(null)
     setMobileBicheopOpen(false)
+  }
+
+  const handleLogout = async () => {
+    closeMobileMenu()
+    setUser(null)
+    await supabase.auth.signOut()
+    router.refresh()
   }
 
   // 모바일 메뉴 열림 시 외부 터치/클릭 시 닫기
@@ -326,12 +334,44 @@ export default function Navigation() {
               <Link
                 href={user ? "/mypage" : "/login"}
                 className="text-bd-ivory/80 hover:text-[var(--accent-gold)] transition-all duration-300 relative group flex items-center justify-center"
-                title="마이페이지"
-                aria-label="마이페이지"
+                title={user ? "마이페이지" : "로그인"}
+                aria-label={user ? "마이페이지" : "로그인"}
               >
                 <User className="w-5 h-5" />
                 <span className="absolute -bottom-1.5 left-1/2 h-[1px] w-0 bg-[var(--accent-gold)] transition-all duration-300 ease-out -translate-x-1/2 group-hover:w-full" style={{ boxShadow: '0 0 12px var(--accent-gold)' }} />
               </Link>
+              {user ? (
+                <div className="flex items-center space-x-3 pl-1 text-sm whitespace-nowrap">
+                  <Link
+                    href="/mypage"
+                    className="text-bd-ivory/85 hover:text-[var(--accent-gold)] transition-colors font-medium"
+                  >
+                    마이페이지
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="text-[var(--accent-gold)]/90 hover:text-bd-ivory transition-colors font-medium"
+                  >
+                    로그아웃
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center space-x-3 pl-1 text-sm whitespace-nowrap">
+                  <Link
+                    href="/login"
+                    className="text-bd-ivory/85 hover:text-[var(--accent-gold)] transition-colors font-medium"
+                  >
+                    로그인
+                  </Link>
+                  <Link
+                    href="/signup"
+                    className="text-[var(--accent-gold)] hover:text-bd-ivory transition-colors font-medium"
+                  >
+                    회원가입
+                  </Link>
+                </div>
+              )}
             </div>
 
             <button
@@ -436,12 +476,29 @@ export default function Navigation() {
                   href={user ? "/mypage" : "/login"}
                   className="text-bd-ivory/80 hover:text-[var(--accent-gold)] transition-colors flex items-center space-x-2"
                   onClick={closeMobileMenu}
-                  title="마이페이지"
-                  aria-label="마이페이지"
+                  title={user ? "마이페이지" : "로그인"}
+                  aria-label={user ? "마이페이지" : "로그인"}
                 >
                   <User className="w-5 h-5" />
                   <span className="text-sm">{user ? '마이페이지' : '로그인'}</span>
                 </Link>
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="text-[var(--accent-gold)]/90 hover:text-bd-ivory transition-colors text-sm font-medium"
+                  >
+                    로그아웃
+                  </button>
+                ) : (
+                  <Link
+                    href="/signup"
+                    className="text-[var(--accent-gold)] hover:text-bd-ivory transition-colors text-sm font-medium"
+                    onClick={closeMobileMenu}
+                  >
+                    회원가입
+                  </Link>
+                )}
               </div>
             </div>
           </div>

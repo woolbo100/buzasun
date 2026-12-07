@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, Suspense } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
@@ -33,9 +33,14 @@ interface VerifiedOrderSummary {
 }
 
 function SuccessContent() {
+  const router = useRouter()
   const searchParams = useSearchParams()
   const merchantUid = (searchParams.get('merchant_uid') || '').trim()
   const fromCart = searchParams.get('from_cart') === '1'
+  const impUid = (searchParams.get('imp_uid') || '').trim()
+  const impSuccessParam = (searchParams.get('imp_success') || searchParams.get('success') || '').trim().toLowerCase()
+  const errorMsgParam = (searchParams.get('error_msg') || '').trim()
+  const errorCodeParam = (searchParams.get('error_code') || '').trim()
 
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
@@ -46,6 +51,14 @@ function SuccessContent() {
     let cancelled = false
 
     async function loadVerifiedOrder() {
+      // 모바일 PG 결제 취소·실패 복귀 시 실패 안내 페이지로 즉시 이동
+      if (impSuccessParam === 'false') {
+        const msg = errorMsgParam || '결제가 취소되었거나 실패했습니다.'
+        const code = errorCodeParam || 'PAYMENT_CANCELLED'
+        router.replace(`/checkout/fail?error_msg=${encodeURIComponent(msg)}&error_code=${encodeURIComponent(code)}`)
+        return
+      }
+
       if (!merchantUid) {
         setErrorMessage('주문번호가 확인되지 않았습니다. 마이페이지 또는 비회원 주문 조회에서 확인해 주세요.')
         setLoading(false)
@@ -61,6 +74,41 @@ function SuccessContent() {
             ? window.sessionStorage.getItem(`bdh_guest_token_${merchantUid}`)
             : null
 
+        // 모바일 리다이렉트(imp_uid 존재) 시 URL 파라미터를 신뢰하지 않고 서버 결제 검증 API를 반드시 거침
+        let completeFailureMessage: string | null = null
+        if (impUid) {
+          try {
+            const completeHeaders: Record<string, string> = {
+              'Content-Type': 'application/json',
+            }
+            if (accessToken) completeHeaders.Authorization = `Bearer ${accessToken}`
+
+            const completeRes = await fetch('/api/payments/complete', {
+              method: 'POST',
+              headers: completeHeaders,
+              body: JSON.stringify({
+                impUid,
+                merchantUid,
+                ...(guestToken ? { guestAccessToken: guestToken } : {}),
+              }),
+              cache: 'no-store',
+            })
+            const completeJson = await completeRes.json().catch(() => null)
+            if (!completeRes.ok || !completeJson?.ok) {
+              completeFailureMessage =
+                completeJson?.message ||
+                '결제 승인 확인 중 오류가 발생했습니다. 잠시 후 마이페이지 또는 비회원 주문 조회에서 상태를 확인해 주세요.'
+            } else if (typeof window !== 'undefined') {
+              // 새로고침 시 중복 검증 요청을 줄이기 위해 일회성 PG 쿼리 파라미터만 정리
+              const cleanUrl = `/order-success?merchant_uid=${encodeURIComponent(merchantUid)}${fromCart ? '&from_cart=1' : ''}`
+              window.history.replaceState(null, '', cleanUrl)
+            }
+          } catch {
+            completeFailureMessage =
+              '결제 검증 요청 중 네트워크 오류가 발생했습니다. 잠시 후 주문 조회 화면에서 확인해 주세요.'
+          }
+        }
+
         const headers: Record<string, string> = {}
         if (accessToken) headers.Authorization = `Bearer ${accessToken}`
         if (guestToken) headers['X-Guest-Access-Token'] = guestToken
@@ -73,11 +121,19 @@ function SuccessContent() {
 
         if (!cancelled) {
           if (res.ok && json?.ok && json.order) {
-            setOrder(json.order as VerifiedOrderSummary)
-            if (fromCart) clearCart()
+            const verifiedOrder = json.order as VerifiedOrderSummary
+            const alreadyPaid = verifiedOrder.order_status === 'paid' || verifiedOrder.payment_status === '결제완료'
+            if (completeFailureMessage && !alreadyPaid) {
+              setErrorMessage(completeFailureMessage)
+            } else {
+              setOrder(verifiedOrder)
+              if (fromCart) clearCart()
+            }
           } else {
             setErrorMessage(
-              json?.message || '서버에서 검증된 주문 정보를 불러올 수 없습니다. 아래 주문 조회 메뉴를 이용해 주세요.'
+              completeFailureMessage ||
+                json?.message ||
+                '서버에서 검증된 주문 정보를 불러올 수 없습니다. 아래 주문 조회 메뉴를 이용해 주세요.'
             )
           }
         }
@@ -94,7 +150,7 @@ function SuccessContent() {
     return () => {
       cancelled = true
     }
-  }, [merchantUid, fromCart])
+  }, [merchantUid, fromCart, impUid, impSuccessParam, errorMsgParam, errorCodeParam, router])
 
   const handleCopyAccount = () => {
     if (order?.bank_snapshot?.bankAccount && typeof window !== 'undefined' && navigator.clipboard) {

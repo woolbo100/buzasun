@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase';
 
 import SocialAuthButtons from '@/components/auth/SocialAuthButtons';
 import Navigation from '@/components/Navigation';
+import { translateAuthErrorToKorean } from '@/lib/auth-error-ko';
 
 export default function SignupPage() {
   const router = useRouter();
@@ -29,19 +30,26 @@ export default function SignupPage() {
     }
 
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/login`,
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=/mypage`,
         },
       });
 
       if (error) throw error;
 
+      // 이메일 인증이 비활성화된 경우 즉시 세션이 발급되므로 바로 마이페이지로 이동
+      if (data.session) {
+        router.push('/mypage');
+        router.refresh();
+        return;
+      }
+
       setSuccess(true);
     } catch (err: any) {
-      setError(err.message);
+      setError(translateAuthErrorToKorean(err?.message));
     } finally {
       setLoading(false);
     }

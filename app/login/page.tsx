@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase';
 import { Suspense } from 'react';
 import SocialAuthButtons from '@/components/auth/SocialAuthButtons';
 import Navigation from '@/components/Navigation';
+import { translateAuthErrorToKorean } from '@/lib/auth-error-ko';
 
 function LoginContent() {
   const router = useRouter();
@@ -34,7 +35,7 @@ function LoginContent() {
       router.push(returnUrl);
       router.refresh();
     } catch (err: any) {
-      setError(err.message === 'Invalid login credentials' ? '이메일 또는 비밀번호가 일치하지 않습니다.' : err.message);
+      setError(translateAuthErrorToKorean(err?.message));
     } finally {
       setLoading(false);
     }
