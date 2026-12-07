@@ -57,18 +57,22 @@ function parseRetryAfterSeconds(headerVal: string | null): number | undefined {
   return undefined
 }
 
+function normalizeEmailEnvValue(raw: string | undefined): string {
+  return (raw || '').trim().replace(/^["']+|["']+$/g, '').trim()
+}
+
 /**
  * Resend 기반 트랜잭션 이메일 발송 어댑터.
  * RESEND_API_KEY 및 EMAIL_FROM 환경변수가 없으면 정상 발송으로 위장하지 않고 안전하게 실패를 반환한다.
  */
 export class ResendEmailSender implements EmailSender, TransactionalEmailSender {
   async sendGuestOtpEmail(payload: GuestOtpEmailPayload): Promise<EmailSendResult> {
-    const apiKey = process.env.RESEND_API_KEY?.trim()
-    const fromEmail = process.env.EMAIL_FROM?.trim()
+    const apiKey = normalizeEmailEnvValue(process.env.RESEND_API_KEY)
+    const fromEmail = normalizeEmailEnvValue(process.env.EMAIL_FROM)
     if (!apiKey || !fromEmail) {
       return { sent: false, reason: 'EMAIL_PROVIDER_NOT_CONFIGURED' }
     }
-    const replyTo = process.env.EMAIL_REPLY_TO?.trim() || undefined
+    const replyTo = normalizeEmailEnvValue(process.env.EMAIL_REPLY_TO) || undefined
 
     const rendered = renderGuestOtpEmail(payload)
 
@@ -98,8 +102,8 @@ export class ResendEmailSender implements EmailSender, TransactionalEmailSender 
   async sendTransactionalEmail(
     payload: TransactionalEmailPayload
   ): Promise<TransactionalEmailSendResult> {
-    const apiKey = process.env.RESEND_API_KEY?.trim()
-    const fromEmail = process.env.EMAIL_FROM?.trim()
+    const apiKey = normalizeEmailEnvValue(process.env.RESEND_API_KEY)
+    const fromEmail = normalizeEmailEnvValue(process.env.EMAIL_FROM)
     if (!apiKey || !fromEmail) {
       return {
         sent: false,
@@ -109,7 +113,8 @@ export class ResendEmailSender implements EmailSender, TransactionalEmailSender 
       }
     }
 
-    const replyTo = payload.replyTo?.trim() || process.env.EMAIL_REPLY_TO?.trim() || undefined
+    const replyTo =
+      normalizeEmailEnvValue(payload.replyTo) || normalizeEmailEnvValue(process.env.EMAIL_REPLY_TO) || undefined
     const headers: Record<string, string> = {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
