@@ -331,22 +331,16 @@ export default function Navigation() {
                 )}
                 <span className="absolute -bottom-1.5 left-1/2 h-[1px] w-0 bg-[var(--accent-gold)] transition-all duration-300 ease-out -translate-x-1/2 group-hover:w-full" style={{ boxShadow: '0 0 12px var(--accent-gold)' }} />
               </Link>
-              <Link
-                href={user ? "/mypage" : "/login"}
-                className="text-bd-ivory/80 hover:text-[var(--accent-gold)] transition-all duration-300 relative group flex items-center justify-center"
-                title={user ? "마이페이지" : "로그인"}
-                aria-label={user ? "마이페이지" : "로그인"}
-              >
-                <User className="w-5 h-5" />
-                <span className="absolute -bottom-1.5 left-1/2 h-[1px] w-0 bg-[var(--accent-gold)] transition-all duration-300 ease-out -translate-x-1/2 group-hover:w-full" style={{ boxShadow: '0 0 12px var(--accent-gold)' }} />
-              </Link>
               {user ? (
-                <div className="flex items-center space-x-3 pl-1 text-sm whitespace-nowrap">
+                <div className="flex items-center space-x-3.5 pl-1 text-sm whitespace-nowrap">
                   <Link
                     href="/mypage"
-                    className="text-bd-ivory/85 hover:text-[var(--accent-gold)] transition-colors font-medium"
+                    className="text-bd-ivory/85 hover:text-[var(--accent-gold)] transition-colors font-medium flex items-center gap-1.5"
+                    title="마이페이지"
+                    aria-label="마이페이지"
                   >
-                    마이페이지
+                    <User className="w-5 h-5" />
+                    <span>마이페이지</span>
                   </Link>
                   <button
                     type="button"
@@ -472,32 +466,43 @@ export default function Navigation() {
                   </div>
                   <span className="text-sm">장바구니</span>
                 </Link>
-                <Link
-                  href={user ? "/mypage" : "/login"}
-                  className="text-bd-ivory/80 hover:text-[var(--accent-gold)] transition-colors flex items-center space-x-2"
-                  onClick={closeMobileMenu}
-                  title={user ? "마이페이지" : "로그인"}
-                  aria-label={user ? "마이페이지" : "로그인"}
-                >
-                  <User className="w-5 h-5" />
-                  <span className="text-sm">{user ? '마이페이지' : '로그인'}</span>
-                </Link>
                 {user ? (
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    className="text-[var(--accent-gold)]/90 hover:text-bd-ivory transition-colors text-sm font-medium"
-                  >
-                    로그아웃
-                  </button>
+                  <>
+                    <Link
+                      href="/mypage"
+                      className="text-bd-ivory/85 hover:text-[var(--accent-gold)] transition-colors flex items-center space-x-1.5"
+                      onClick={closeMobileMenu}
+                      title="마이페이지"
+                      aria-label="마이페이지"
+                    >
+                      <User className="w-5 h-5" />
+                      <span className="text-sm font-medium">마이페이지</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="text-[var(--accent-gold)]/90 hover:text-bd-ivory transition-colors text-sm font-medium"
+                    >
+                      로그아웃
+                    </button>
+                  </>
                 ) : (
-                  <Link
-                    href="/signup"
-                    className="text-[var(--accent-gold)] hover:text-bd-ivory transition-colors text-sm font-medium"
-                    onClick={closeMobileMenu}
-                  >
-                    회원가입
-                  </Link>
+                  <>
+                    <Link
+                      href="/login"
+                      className="text-bd-ivory/85 hover:text-[var(--accent-gold)] transition-colors text-sm font-medium"
+                      onClick={closeMobileMenu}
+                    >
+                      로그인
+                    </Link>
+                    <Link
+                      href="/signup"
+                      className="text-[var(--accent-gold)] hover:text-bd-ivory transition-colors text-sm font-medium"
+                      onClick={closeMobileMenu}
+                    >
+                      회원가입
+                    </Link>
+                  </>
                 )}
               </div>
             </div>
