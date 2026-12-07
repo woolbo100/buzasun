@@ -57,6 +57,17 @@ export interface OrderEmailContext {
   productName: string
   hasEbook: boolean
   hasReport: boolean
+  hasPhysical?: boolean
+  subtotalAmount?: number
+  shippingFee?: number
+  shippingAddress?: {
+    receiverName?: string | null
+    receiverPhone?: string | null
+    zipcode?: string | null
+    address?: string | null
+    detailAddress?: string | null
+    deliveryNote?: string | null
+  }
   latestPaymentId: string | null
   reportReviewStatus: string | null
   currentReportVersionNo: number | null
@@ -365,6 +376,10 @@ export async function processEmailOutboxBatch(
       purchasedAt: ctx.paidAt ?? ctx.createdAt,
       hasEbook: ctx.hasEbook,
       hasReport: ctx.hasReport,
+      hasPhysical: ctx.hasPhysical,
+      subtotalAmount: ctx.subtotalAmount,
+      shippingFee: ctx.shippingFee,
+      shippingAddress: ctx.shippingAddress,
       bankSnapshot: ctx.bankSnapshot,
       reportVersionNo: job.report_version_no ?? ctx.currentReportVersionNo,
       cancelOrRefundReason: ctx.cancelOrRefundReason,

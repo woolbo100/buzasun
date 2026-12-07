@@ -24,9 +24,26 @@ export function escapeHtml(raw: string | null | undefined): string {
     .replace(/'/g, '&#39;')
 }
 
+const OFFICIAL_SITE_URL = 'https://www.baekdohwa.com'
+
 function getSiteBaseUrl(): string {
-  const envUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim() || 'https://baekdohwa.com'
-  return envUrl.replace(/\/+$/, '')
+  const raw = (process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '')
+  if (
+    !raw ||
+    raw === 'https://baekdohwa.com' ||
+    raw === 'http://baekdohwa.com' ||
+    raw === 'http://www.baekdohwa.com'
+  ) {
+    return OFFICIAL_SITE_URL
+  }
+  return raw
+}
+
+function formatKstDateTime(raw: string | null | undefined): string {
+  if (!raw) return '-'
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return '-'
+  return d.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })
 }
 
 function buildActionUrl(buyerType: string | null | undefined): { label: string; url: string } {
@@ -113,6 +130,17 @@ export function renderOrderEmail(params: {
   purchasedAt?: string | null
   hasEbook: boolean
   hasReport: boolean
+  hasPhysical?: boolean
+  subtotalAmount?: number
+  shippingFee?: number
+  shippingAddress?: {
+    receiverName?: string | null
+    receiverPhone?: string | null
+    zipcode?: string | null
+    address?: string | null
+    detailAddress?: string | null
+    deliveryNote?: string | null
+  }
   bankSnapshot?: {
     bankName?: string | null
     bankAccount?: string | null
@@ -141,30 +169,71 @@ export function renderOrderEmail(params: {
     const guides: string[] = []
     const textGuides: string[] = []
     if (params.hasEbook) {
-      guides.push('<li><strong>전자책 안내:</strong> 마이페이지(비회원은 주문 조회 인증)에서 즉시 PDF를 다운로드하실 수 있습니다.</li>')
-      textGuides.push('- 전자책 안내: 마이페이지(비회원은 주문 조회 인증)에서 즉시 PDF를 다운로드하실 수 있습니다.')
+      guides.push('<li><strong>전자책 안내:</strong> 구매하신 전자책은 마이페이지(비회원은 주문 조회 인증)에서 즉시 PDF를 다운로드하실 수 있습니다.</li>')
+      textGuides.push('- 전자책 안내: 구매하신 전자책은 마이페이지(비회원은 주문 조회 인증)에서 즉시 PDF를 다운로드하실 수 있습니다.')
+    }
+    if (params.hasPhysical) {
+      guides.push('<li><strong>실물 상품 배송 안내:</strong> 주문 내역 및 배송 정보 확인 후 상품이 준비되는 대로 입력하신 배송지로 순차 발송됩니다.</li>')
+      textGuides.push('- 실물 상품 배송 안내: 주문 내역 및 배송 정보 확인 후 상품이 준비되는 대로 입력하신 배송지로 순차 발송됩니다.')
     }
     if (params.hasReport) {
-      guides.push('<li><strong>맞춤형 리포트 안내:</strong> 입력하신 정보를 바탕으로 전문 검수를 거쳐 제작이 진행되며, 완성 시 별도 안내 메일을 보내드립니다.</li>')
-      textGuides.push('- 맞춤형 리포트 안내: 전문 검수를 거쳐 제작이 진행되며, 완성 시 별도 안내 메일을 보내드립니다.')
+      guides.push('<li><strong>선천코드 리포트 안내:</strong> 주문 접수 및 입력하신 정보를 바탕으로 제작이 진행되며, 완성 시 별도 안내 메일을 보내드립니다.</li>')
+      textGuides.push('- 선천코드 리포트 안내: 주문 접수 및 입력하신 정보를 바탕으로 제작이 진행되며, 완성 시 별도 안내 메일을 보내드립니다.')
     }
-    const when = params.purchasedAt ? new Date(params.purchasedAt).toLocaleString('ko-KR') : '-'
+    const when = formatKstDateTime(params.purchasedAt)
+    const shippingFeeVal = Number(params.shippingFee ?? 0)
+    const subtotalVal =
+      typeof params.subtotalAmount === 'number'
+        ? params.subtotalAmount
+        : Math.max(0, Number(params.totalAmount || 0) - shippingFeeVal)
+    const subtotalText = `₩${subtotalVal.toLocaleString('ko-KR')}`
+    const shippingFeeText = shippingFeeVal > 0 ? `₩${shippingFeeVal.toLocaleString('ko-KR')}` : '무료'
+
+    const amountRowsHtml = params.hasPhysical
+      ? `
+        <tr><td><strong>상품 금액:</strong> ${escapeHtml(subtotalText)}</td></tr>
+        <tr><td><strong>배송비:</strong> ${escapeHtml(shippingFeeText)}</td></tr>
+        <tr><td><strong>총 결제금액:</strong> ${escapeHtml(amountText)} (${escapeHtml(methodLabel)})</td></tr>
+      `
+      : `<tr><td><strong>결제 금액:</strong> ${escapeHtml(amountText)} (${escapeHtml(methodLabel)})</td></tr>`
+
+    const addr = params.shippingAddress
+    const fullAddr = [
+      addr?.zipcode ? `(${addr.zipcode})` : '',
+      addr?.address || '',
+      addr?.detailAddress || '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+    const shippingBoxHtml =
+      params.hasPhysical && (addr?.receiverName || fullAddr)
+        ? `
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:14px;background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+        <tr><td style="padding-bottom:4px;color:#6B1D2F;"><strong>배송 정보</strong></td></tr>
+        ${addr?.receiverName ? `<tr><td><strong>수령인:</strong> ${escapeHtml(addr.receiverName)}</td></tr>` : ''}
+        ${addr?.receiverPhone ? `<tr><td><strong>연락처:</strong> ${escapeHtml(addr.receiverPhone)}</td></tr>` : ''}
+        ${fullAddr ? `<tr><td><strong>배송지:</strong> ${escapeHtml(fullAddr)}</td></tr>` : ''}
+        ${addr?.deliveryNote ? `<tr><td><strong>배송 메모:</strong> ${escapeHtml(addr.deliveryNote)}</td></tr>` : ''}
+      </table>
+      `
+        : ''
 
     const bodyHtml = `
       <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">안녕하세요, <strong>${safeName}</strong>님.<br />백도화 주문 결제가 정상적으로 확인되었습니다.</p>
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
         <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
         <tr><td><strong>구매 상품:</strong> ${safeProd}</td></tr>
-        <tr><td><strong>결제 금액:</strong> ${escapeHtml(amountText)} (${escapeHtml(methodLabel)})</td></tr>
-        <tr><td><strong>구매 일시:</strong> ${escapeHtml(when)}</td></tr>
+        ${amountRowsHtml}
+        <tr><td><strong>구매 일시:</strong> ${escapeHtml(when)} (KST)</td></tr>
       </table>
+      ${shippingBoxHtml}
       ${guides.length > 0 ? `<ul style="margin:18px 0 0 0;padding-left:18px;font-size:13px;line-height:1.8;color:#4A2E23;">${guides.join('')}</ul>` : ''}
     `
     return {
       subject: `[백도화] 결제가 완료되었습니다 (${params.merchantUid})`,
       html: wrapBaekdohwaLayout({
         title: '구매가 완료되었습니다',
-        subtitle: '백도화 비밀서재에서 구매하신 콘텐츠를 확인하실 수 있습니다.',
+        subtitle: '백도화 비밀서재에서 구매하신 콘텐츠와 주문 내역을 확인하실 수 있습니다.',
         bodyHtml,
         ctaLabel: action.label,
         ctaUrl: action.url,
@@ -174,8 +243,19 @@ export function renderOrderEmail(params: {
         `안녕하세요, ${params.customerName}님. 백도화 주문 결제가 확인되었습니다.`,
         `주문번호: ${params.merchantUid}`,
         `구매 상품: ${params.productName}`,
-        `결제 금액: ${amountText} (${methodLabel})`,
-        `구매 일시: ${when}`,
+        ...(params.hasPhysical
+          ? [`상품 금액: ${subtotalText}`, `배송비: ${shippingFeeText}`, `총 결제금액: ${amountText} (${methodLabel})`]
+          : [`결제 금액: ${amountText} (${methodLabel})`]),
+        `구매 일시: ${when} (KST)`,
+        ...(params.hasPhysical && (addr?.receiverName || fullAddr)
+          ? [
+              '--- 배송 정보 ---',
+              addr?.receiverName ? `수령인: ${addr.receiverName}` : '',
+              addr?.receiverPhone ? `연락처: ${addr.receiverPhone}` : '',
+              fullAddr ? `배송지: ${fullAddr}` : '',
+              addr?.deliveryNote ? `배송 메모: ${addr.deliveryNote}` : '',
+            ].filter(Boolean)
+          : []),
         ...textGuides,
         `확인 링크: ${action.url}`,
       ].join('\n'),
@@ -281,7 +361,7 @@ export function renderOrderEmail(params: {
 
   // refund_complete
   const refundAmtText = `₩${Number(params.refundAmount ?? params.totalAmount ?? 0).toLocaleString('ko-KR')}`
-  const refundWhen = params.refundProcessedAt ? new Date(params.refundProcessedAt).toLocaleString('ko-KR') : '-'
+  const refundWhen = formatKstDateTime(params.refundProcessedAt)
   const refundMethodGuide =
     params.paymentMethod === 'bank_transfer_manual'
       ? '무통장 환불 처리가 완료되었습니다. 입금 계좌 반영까지 영업일 기준 1~2일 소요될 수 있습니다.'

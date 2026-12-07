@@ -35,7 +35,7 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
       const { data: order, error } = await admin
         .from('orders')
         .select(
-          'id, merchant_uid, user_id, buyer_type, customer_name, customer_email, is_test, is_legacy, order_status, payment_status, refund_status, payment_method, total_amount, updated_at, created_at, product_name, report_review_status, report_file_version, bank_name, bank_account, account_holder, depositor_name, refund_reason, refund_amount, refund_completed_at'
+          'id, merchant_uid, user_id, buyer_type, customer_name, customer_email, is_test, is_legacy, order_status, payment_status, refund_status, payment_method, subtotal_amount, shipping_fee, total_amount, updated_at, created_at, product_name, report_review_status, report_file_version, bank_name, bank_account, account_holder, depositor_name, receiver_name, receiver_phone, zipcode, address, detail_address, delivery_note, refund_reason, refund_amount, refund_completed_at'
         )
         .eq('id', orderId)
         .maybeSingle()
@@ -64,9 +64,11 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
 
       let hasEbook = false
       let hasReport = false
+      let hasPhysical = false
       for (const item of items ?? []) {
         if (item.product_type === 'ebook' || item.product_type === 'digital_ebook') hasEbook = true
         if (item.product_type === 'digital_report' || item.product_type === 'report') hasReport = true
+        if (item.product_type === 'physical') hasPhysical = true
         if (item.product_type === 'bundle' || item.product_type === 'digital_bundle') {
           if (isBundleSnapshotContaining(item.bundle_snapshot, 'ebook')) hasEbook = true
           if (isBundleSnapshotContaining(item.bundle_snapshot, 'digital_report')) hasReport = true
@@ -93,6 +95,20 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
         productName: typeof order.product_name === 'string' ? order.product_name : '백도화 상품',
         hasEbook,
         hasReport,
+        hasPhysical,
+        subtotalAmount:
+          typeof order.subtotal_amount === 'number' ? order.subtotal_amount : Number(order.total_amount ?? 0),
+        shippingFee: typeof order.shipping_fee === 'number' ? order.shipping_fee : 0,
+        shippingAddress: hasPhysical
+          ? {
+              receiverName: typeof order.receiver_name === 'string' ? order.receiver_name : null,
+              receiverPhone: typeof order.receiver_phone === 'string' ? order.receiver_phone : null,
+              zipcode: typeof order.zipcode === 'string' ? order.zipcode : null,
+              address: typeof order.address === 'string' ? order.address : null,
+              detailAddress: typeof order.detail_address === 'string' ? order.detail_address : null,
+              deliveryNote: typeof order.delivery_note === 'string' ? order.delivery_note : null,
+            }
+          : undefined,
         latestPaymentId: typeof payment?.id === 'string' ? payment.id : null,
         reportReviewStatus:
           typeof order.report_review_status === 'string' ? order.report_review_status : null,
