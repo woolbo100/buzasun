@@ -6,9 +6,9 @@ import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
-import GlobalBackground from '@/components/GlobalBackground'
 import Reveal from '@/components/Reveal'
-import { useCart, CartItem } from '@/hooks/useCart'
+import { hanjiFiberSvg } from '@/components/RecommendedForCards'
+import { useCart } from '@/hooks/useCart'
 import { supabase } from '@/lib/supabase'
 import { calculateShippingFee, DEFAULT_SHIPPING_POLICY, type ShippingPolicy } from '@/lib/pricing'
 import { Plus, Minus, Trash2, ShoppingBag, ArrowRight, AlertCircle } from 'lucide-react'
@@ -99,14 +99,22 @@ export default function CartPage() {
 
   if (!mounted) {
     return (
-      <main className="relative min-h-screen bg-[#0a0514]">
-        <GlobalBackground src="/image/shop-hero.png" brightCenter={false}>
+      <main className="relative min-h-screen bg-[#F7F3EB] text-[#2B211E] overflow-x-clip">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 opacity-[0.14]"
+          style={{ backgroundImage: hanjiFiberSvg }}
+        />
+        <div className="relative z-10">
           <Navigation />
-          <div className="min-h-[60vh] flex items-center justify-center">
-            <p className="text-[var(--accent-gold)] animate-pulse tracking-widest">장바구니 불러오는 중...</p>
+          <div className="h-[68px] md:h-[72px] w-full bg-[#24131E] border-b border-[#C7A97A]/35" />
+          <div className="min-h-[60vh] flex items-center justify-center px-4">
+            <p className="text-[#6E2334] animate-pulse tracking-wider text-[18px] font-medium">
+              장바구니 불러오는 중...
+            </p>
           </div>
           <Footer />
-        </GlobalBackground>
+        </div>
       </main>
     )
   }
@@ -124,202 +132,236 @@ export default function CartPage() {
   const finalPrice = effectiveSubtotal + shippingFee
 
   return (
-    <main className="relative min-h-screen bg-[#0a0514] text-white selection:bg-[var(--accent-gold)] selection:text-black">
-      <GlobalBackground src="/image/shop-hero.png" brightCenter={false}>
+    <main className="relative min-h-screen bg-[#F7F3EB] text-[#2B211E] text-[18px] overflow-x-clip selection:bg-[#6E2334] selection:text-[#FAF8F3]">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 opacity-[0.14]"
+        style={{ backgroundImage: hanjiFiberSvg }}
+      />
+      <div className="relative z-10">
         <Navigation />
+        <div className="h-[68px] md:h-[72px] w-full bg-[#24131E] border-b border-[#C7A97A]/35" />
 
-        <div className="relative z-10 pt-40 pb-20">
-          <div className="container-premium max-w-5xl mx-auto px-6">
-            <Reveal>
-              <h1 className="text-3xl md:text-5xl font-elegant font-bold text-center mb-12 text-white">
-                비밀 <span className="text-[var(--accent-gold)]">장바구니</span>
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16">
+          <Reveal>
+            <div className="text-center mb-10 md:mb-12">
+              <p className="text-[12px] font-bold tracking-[0.22em] uppercase text-[#9B7847] mb-2">
+                SECRET CART
+              </p>
+              <h1 className="text-3xl md:text-4xl font-bold text-[#2B211E] font-serif">
+                비밀 <span className="text-[#6E2334]">장바구니</span>
               </h1>
-            </Reveal>
+            </div>
+          </Reveal>
 
-            {cartItems.length === 0 ? (
-              /* 장바구니가 비어있을 때의 고급스러운 안내 화면 */
-              <Reveal delayMs={100}>
-                <div className="gungjung-glass p-12 md:p-20 text-center border-white/5 max-w-2xl mx-auto rounded-[32px] bg-gradient-to-b from-white/[0.02] to-transparent">
-                  <div className="w-20 h-20 bg-[#2D0A1E] border border-[var(--accent-gold)]/20 rounded-full flex items-center justify-center mx-auto mb-8 shadow-[0_0_30px_rgba(230,190,138,0.1)]">
-                    <ShoppingBag className="w-8 h-8 text-[var(--accent-gold)]" />
-                  </div>
-                  <h2 className="text-xl md:text-2xl font-bold mb-4 text-white">장바구니가 비어 있습니다.</h2>
-                  <p className="text-[#EDE6DA] opacity-60 text-sm md:text-base mb-8 max-w-md mx-auto break-keep leading-relaxed">
-                    비밀상점에서 백도화의 비법서와 특별한 상품을 만나보세요.
-                  </p>
-                  <button
-                    onClick={() => router.push('/shop')}
-                    className="btn-primary inline-flex items-center gap-2 px-10 py-4.5 rounded-xl font-bold text-sm tracking-widest hover:scale-[1.03] transition-all duration-300"
-                    style={{
-                      background: 'linear-gradient(135deg, #E6BE8A 0%, #BA8D7E 100%)',
-                      color: '#2D0A1E',
-                      boxShadow: '0 0 30px rgba(230, 190, 138, 0.2)'
-                    }}
-                  >
-                    비밀상점으로 이동하기
-                    <ArrowRight className="w-4 h-4 text-[#2D0A1E]" />
-                  </button>
+          {cartItems.length === 0 ? (
+            /* 장바구니가 비어있을 때의 크림베이지·아이보리 안내 화면 */
+            <Reveal delayMs={100}>
+              <div className="bg-[#FCFBF8] border-2 border-[#C7A97A]/70 p-10 md:p-16 text-center max-w-2xl mx-auto rounded-3xl shadow-[0_6px_24px_rgba(43,33,30,0.06)]">
+                <div className="w-20 h-20 bg-[#6E2334]/10 border-2 border-[#C7A97A] rounded-full flex items-center justify-center mx-auto mb-7">
+                  <ShoppingBag className="w-8 h-8 text-[#6E2334]" />
                 </div>
-              </Reveal>
-            ) : (
-              /* 장바구니 목록이 있을 때의 화면 */
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                {/* 왼쪽: 상품 리스트 */}
-                <div className="lg:col-span-2 space-y-4">
-                  {cartItems.map((item, idx) => (
-                    <Reveal key={`${item.slug}-${item.option || 'none'}`} delayMs={idx * 50}>
-                      <div className="gungjung-glass p-5 flex gap-4 md:gap-6 items-center border-white/5 rounded-2xl bg-white/[0.02] relative group">
-                        {/* 상품 이미지 */}
-                        <div className="relative w-20 h-24 rounded-lg overflow-hidden shrink-0 border border-white/10 bg-[#0a0514]">
-                          <Image
-                            src={item.image || '/image/product-love-report.png'}
-                            alt={item.name}
-                            fill
-                            className="object-cover"
-                          />
+                <h2 className="text-2xl font-bold mb-3 text-[#2B211E] font-serif">
+                  장바구니가 비어 있습니다.
+                </h2>
+                <p className="text-[#6F6259] text-[18px] mb-8 max-w-md mx-auto break-keep leading-relaxed">
+                  비밀상점에서 백도화의 비법서와 특별한 상품을 만나보세요.
+                </p>
+                <button
+                  onClick={() => router.push('/shop')}
+                  className="inline-flex items-center justify-center gap-2 px-10 py-4 rounded-xl bg-[#6E2334] text-[#FAF8F3] border border-[#C7A97A] font-bold text-[17px] hover:bg-[#5A1B29] transition-all shadow-sm"
+                >
+                  비밀상점으로 이동하기
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </Reveal>
+          ) : (
+            /* 장바구니 목록 (좌측 약 65% / 우측 약 35%) */
+            <div className="grid grid-cols-1 lg:grid-cols-[65fr_35fr] gap-8 items-start">
+              {/* 왼쪽: 상품 리스트 (약 65%) */}
+              <div className="space-y-4">
+                {cartItems.map((item, idx) => (
+                  <Reveal key={`${item.slug}-${item.option || 'none'}`} delayMs={idx * 50}>
+                    <div className="bg-[#FCFBF8] border border-[#C7A97A]/75 p-5 sm:p-6 flex flex-col sm:flex-row gap-5 items-start sm:items-center rounded-2xl shadow-[0_2px_12px_rgba(43,33,30,0.04)]">
+                      {/* 확대된 상품 이미지 */}
+                      <div className="relative w-28 h-32 sm:w-32 sm:h-36 rounded-xl overflow-hidden shrink-0 border border-[#DED5C5] bg-[#F7F3EB]">
+                        <Image
+                          src={item.image || '/image/product-love-report.png'}
+                          alt={item.name}
+                          fill
+                          className="object-cover"
+                        />
+                      </div>
+
+                      {/* 상품 정보 및 수량·가격 */}
+                      <div className="flex-grow min-w-0 w-full">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="text-[12px] tracking-[0.14em] text-[#9B7847] uppercase font-bold mb-1 block">
+                              {item.category || (item.type === 'physical' ? 'PHYSICAL CARE' : 'DIGITAL CONTENT')}
+                            </span>
+                            <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                              <h3 className="text-xl font-bold text-[#2B211E] leading-snug break-keep font-serif">
+                                {item.name}
+                              </h3>
+                              {inactiveSlugs.includes(item.slug) && (
+                                <span className="inline-flex items-center gap-1 text-[12px] font-bold px-2.5 py-0.5 rounded-md bg-red-50 border border-red-200 text-[#6E2334]">
+                                  <AlertCircle className="w-3.5 h-3.5" /> 현재 판매 중지
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* 개별 제거 버튼 */}
+                          <button
+                            type="button"
+                            onClick={() => removeFromCart(item.slug, item.option)}
+                            className="text-[#9A8D84] hover:text-[#6E2334] p-2 rounded-lg hover:bg-[#F7F3EB] transition-colors shrink-0"
+                            title="삭제하기"
+                            aria-label={`${item.name} 삭제하기`}
+                          >
+                            <Trash2 className="w-5 h-5" />
+                          </button>
                         </div>
 
-                        {/* 상품 정보 및 조절부 */}
-                        <div className="flex-grow min-w-0">
-                          <span className="text-[9px] tracking-widest text-[var(--accent-gold)] opacity-60 uppercase font-bold mb-0.5 block">
-                            {item.category || (item.type === 'physical' ? 'PHYSICAL CARE' : 'DIGITAL CONTENT')}
-                          </span>
-                          <div className="flex items-center gap-2 flex-wrap mb-1">
-                            <h3 className="text-base md:text-lg font-bold text-white truncate">{item.name}</h3>
-                            {inactiveSlugs.includes(item.slug) && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-red-500/20 border border-red-500/40 text-red-300">
-                                <AlertCircle className="w-3 h-3" /> 현재 판매 중지
+                        {item.option && (
+                          <p className="text-[15px] text-[#6F6259] mb-3">
+                            옵션: <span className="font-medium text-[#2B211E]">{item.option}</span>
+                          </p>
+                        )}
+
+                        <div className="flex items-center justify-between mt-4 pt-3 border-t border-[#DED5C5]/70 flex-wrap gap-3">
+                          {/* 수량 변경기 */}
+                          <div className="inline-flex items-center bg-[#FFFFFF] border border-[#DED5C5] rounded-xl py-1.5 px-3 space-x-4">
+                            <button
+                              type="button"
+                              onClick={() => updateCartQuantity(item.slug, item.option, item.quantity - 1)}
+                              disabled={item.quantity <= 1}
+                              aria-label="수량 감소"
+                              className={`text-[#6F6259] hover:text-[#6E2334] transition-colors p-0.5 ${
+                                item.quantity <= 1 ? 'opacity-30 cursor-not-allowed' : ''
+                              }`}
+                            >
+                              <Minus className="w-4 h-4" />
+                            </button>
+                            <span className="text-[16px] font-bold w-6 text-center text-[#2B211E]">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => updateCartQuantity(item.slug, item.option, item.quantity + 1)}
+                              aria-label="수량 증가"
+                              className="text-[#6F6259] hover:text-[#6E2334] transition-colors p-0.5"
+                            >
+                              <Plus className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {/* 가격 */}
+                          <div className="text-right">
+                            <p className="text-[20px] font-bold text-[#6E2334]">
+                              {(item.price * item.quantity).toLocaleString()}원
+                            </p>
+                            {item.quantity > 1 && (
+                              <span className="text-[13px] text-[#6F6259] block">
+                                (개당 {item.price.toLocaleString()}원)
                               </span>
                             )}
                           </div>
-                          
-                          {/* 옵션 표시 */}
-                          {item.option && (
-                            <p className="text-xs text-white/40 mb-3 block">
-                              옵션: <span className="text-white/60">{item.option}</span>
-                            </p>
-                          )}
-
-                          <div className="flex items-center justify-between mt-2 flex-wrap gap-3">
-                            {/* 수량 변경기 */}
-                            <div className="flex items-center bg-white/5 border border-white/10 rounded-lg py-1 px-2.5 space-x-3.5">
-                              <button
-                                onClick={() => updateCartQuantity(item.slug, item.option, item.quantity - 1)}
-                                disabled={item.quantity <= 1}
-                                className={`text-white/40 hover:text-white transition-colors ${item.quantity <= 1 ? 'opacity-30 cursor-not-allowed' : ''}`}
-                              >
-                                <Minus className="w-3.5 h-3.5" />
-                              </button>
-                              <span className="text-xs font-mono font-bold w-4 text-center">{item.quantity}</span>
-                              <button
-                                onClick={() => updateCartQuantity(item.slug, item.option, item.quantity + 1)}
-                                className="text-white/40 hover:text-white transition-colors"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-
-                            {/* 가격 */}
-                            <p className="text-sm font-bold text-[var(--accent-gold)]">
-                              ₩{(item.price * item.quantity).toLocaleString()}
-                              {item.quantity > 1 && (
-                                <span className="text-[10px] text-white/30 font-normal ml-1.5 block md:inline">
-                                  (개당 ₩{item.price.toLocaleString()})
-                                </span>
-                              )}
-                            </p>
-                          </div>
                         </div>
-
-                        {/* 개별 제거 버튼 */}
-                        <button
-                          onClick={() => removeFromCart(item.slug, item.option)}
-                          className="text-white/30 hover:text-red-400 p-2 transition-colors duration-300 self-start md:self-center"
-                          title="삭제하기"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </Reveal>
-                  ))}
-                </div>
-
-                {/* 오른쪽: 결제 요약 및 주문 버튼 */}
-                <div className="space-y-6">
-                  <Reveal delayMs={150}>
-                    <div className="gungjung-glass p-6 md:p-8 border-white/5 rounded-2xl bg-gradient-to-br from-white/[0.03] to-[#2D0A1E]/10 sticky top-24">
-                      <h2 className="text-lg font-bold text-white mb-6 border-b border-white/10 pb-4">결제 내역</h2>
-                      
-                      <div className="space-y-4 mb-6">
-                        <div className="flex justify-between text-sm">
-                          <span className="text-white/40">상품 합계</span>
-                          <span className="text-white font-medium">₩{totalPrice.toLocaleString()}</span>
-                        </div>
-                        <div className="flex justify-between text-sm">
-                          <span className="text-white/40">배송비</span>
-                          <span className="text-white font-medium">
-                            {shippingFee > 0 ? `₩${shippingFee.toLocaleString()}` : '무료 배송'}
-                          </span>
-                        </div>
-                        {hasPhysicalProduct && shippingPolicy.freeShippingEnabled && shippingFee > 0 && (
-                          <p className="text-[10px] text-[var(--accent-gold)] opacity-70 text-right leading-none">
-                            ※ 실물 상품 {shippingPolicy.freeShippingThreshold.toLocaleString()}원 이상 구매 시 배송비 무료
-                          </p>
-                        )}
-                        <div className="pt-4 border-t border-white/10 flex justify-between items-center">
-                          <span className="text-white font-bold">총 결제금액</span>
-                          <span className="text-xl font-bold text-[var(--accent-gold)]">₩{finalPrice.toLocaleString()}</span>
-                        </div>
-                      </div>
-
-                      <div className="space-y-3">
-                        {priceChangedNotice && (
-                          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs text-amber-200 leading-relaxed flex items-start gap-2">
-                            <AlertCircle className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-                            <span>{priceChangedNotice}</span>
-                          </div>
-                        )}
-                        {(hasInactiveItems || availabilityWarning) && (
-                          <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/30 text-xs text-red-200 leading-relaxed flex items-start gap-2">
-                            <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                            <span>{availabilityWarning || '현재 판매하지 않는 상품이 포함되어 있습니다. 해당 상품을 삭제하신 후 주문해 주세요.'}</span>
-                          </div>
-                        )}
-                        <button
-                          disabled={hasInactiveItems}
-                          onClick={() => {
-                            if (hasInactiveItems) {
-                              alert('판매 중지된 상품을 장바구니에서 삭제한 후 주문해 주세요.')
-                              return
-                            }
-                            router.push('/checkout')
-                          }}
-                          className={`w-full py-4 font-bold rounded-xl tracking-widest transition-all flex items-center justify-center gap-2 ${
-                            hasInactiveItems
-                              ? 'bg-white/10 text-white/30 cursor-not-allowed'
-                              : 'bg-gradient-to-r from-[#E6BE8A] to-[#BA8D7E] text-[#2D0A1E] hover:scale-[1.02] active:scale-95 shadow-[0_10px_20px_rgba(212,178,167,0.15)]'
-                          }`}
-                        >
-                          {hasInactiveItems ? '판매 중지 상품 포함 (주문 불가)' : '주문하기'}
-                          {!hasInactiveItems && <ArrowRight className="w-4 h-4" />}
-                        </button>
-                        <button
-                          onClick={() => router.push('/shop')}
-                          className="w-full py-3.5 bg-white/5 border border-white/10 text-white/80 hover:text-white hover:bg-white/[0.08] font-bold rounded-xl tracking-widest transition-all text-sm"
-                        >
-                          계속 쇼핑하기
-                        </button>
                       </div>
                     </div>
                   </Reveal>
-                </div>
+                ))}
               </div>
-            )}
-          </div>
+
+              {/* 오른쪽: 결제 요약 및 주문 버튼 (약 35%) */}
+              <div className="space-y-6">
+                <Reveal delayMs={150}>
+                  <div className="bg-[#FCFBF8] border-2 border-[#C7A97A] p-6 md:p-8 rounded-2xl shadow-[0_4px_18px_rgba(43,33,30,0.06)] lg:sticky lg:top-24">
+                    <h2 className="text-xl font-bold text-[#2B211E] mb-6 border-b border-[#DED5C5] pb-4 font-serif">
+                      결제 내역
+                    </h2>
+
+                    <div className="space-y-4 mb-6 text-[17px]">
+                      <div className="flex justify-between items-center">
+                        <span className="text-[#6F6259]">상품 합계</span>
+                        <span className="text-[#2B211E] font-semibold">
+                          {effectiveSubtotal.toLocaleString()}원
+                        </span>
+                      </div>
+                      <div className="flex justify-between items-center">
+                        <span className="text-[#6F6259]">배송비</span>
+                        <span className="text-[#2B211E] font-semibold">
+                          {shippingFee > 0 ? `${shippingFee.toLocaleString()}원` : '무료 배송'}
+                        </span>
+                      </div>
+                      {hasPhysicalProduct && shippingPolicy.freeShippingEnabled && shippingFee > 0 && (
+                        <p className="text-[13px] text-[#9B7847] text-right leading-snug">
+                          ※ 실물 상품 {shippingPolicy.freeShippingThreshold.toLocaleString()}원 이상 구매 시 배송비 무료
+                        </p>
+                      )}
+                      <div className="pt-4 border-t border-[#DED5C5] flex justify-between items-center">
+                        <span className="text-[#2B211E] font-bold text-[18px]">총 결제금액</span>
+                        <span className="text-[24px] font-bold text-[#6E2334]">
+                          {finalPrice.toLocaleString()}원
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3">
+                      {priceChangedNotice && (
+                        <div className="p-3.5 rounded-xl bg-[#FAF5EC] border border-[#C7A97A] text-[14px] text-[#5C4D45] leading-relaxed flex items-start gap-2">
+                          <AlertCircle className="w-4 h-4 text-[#9B7847] shrink-0 mt-0.5" />
+                          <span>{priceChangedNotice}</span>
+                        </div>
+                      )}
+                      {(hasInactiveItems || availabilityWarning) && (
+                        <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-[14px] text-[#6E2334] leading-relaxed flex items-start gap-2">
+                          <AlertCircle className="w-4 h-4 text-[#6E2334] shrink-0 mt-0.5" />
+                          <span>
+                            {availabilityWarning ||
+                              '현재 판매하지 않는 상품이 포함되어 있습니다. 해당 상품을 삭제하신 후 주문해 주세요.'}
+                          </span>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        disabled={hasInactiveItems}
+                        onClick={() => {
+                          if (hasInactiveItems) {
+                            alert('판매 중지된 상품을 장바구니에서 삭제한 후 주문해 주세요.')
+                            return
+                          }
+                          router.push('/checkout')
+                        }}
+                        className={`w-full min-h-[54px] py-4 font-bold rounded-xl text-[17px] transition-all flex items-center justify-center gap-2 ${
+                          hasInactiveItems
+                            ? 'bg-[#DED5C5] text-[#9A8D84] cursor-not-allowed'
+                            : 'bg-[#6E2334] text-[#FAF8F3] border border-[#C7A97A] hover:bg-[#5A1B29] shadow-sm'
+                        }`}
+                      >
+                        {hasInactiveItems ? '판매 중지 상품 포함 (주문 불가)' : '주문하기'}
+                        {!hasInactiveItems && <ArrowRight className="w-4 h-4" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => router.push('/shop')}
+                        className="w-full min-h-[48px] py-3.5 bg-[#FFFFFF] border border-[#DED5C5] text-[#2B211E] hover:border-[#C7A97A] hover:bg-[#FAF5EC] font-semibold rounded-xl transition-all text-[16px]"
+                      >
+                        계속 쇼핑하기
+                      </button>
+                    </div>
+                  </div>
+                </Reveal>
+              </div>
+            </div>
+          )}
         </div>
 
         <Footer />
-      </GlobalBackground>
+      </div>
     </main>
   )
 }
