@@ -345,7 +345,7 @@ export default function Navigation() {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="text-[var(--accent-gold)]/90 hover:text-bd-ivory transition-colors font-medium"
+                    className="text-bd-ivory/85 hover:text-[var(--accent-gold)] transition-colors font-medium"
                   >
                     로그아웃
                   </button>
@@ -481,7 +481,7 @@ export default function Navigation() {
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="text-[var(--accent-gold)]/90 hover:text-bd-ivory transition-colors text-sm font-medium"
+                      className="text-bd-ivory/85 hover:text-[var(--accent-gold)] transition-colors text-sm font-medium"
                     >
                       로그아웃
                     </button>
