@@ -1190,3 +1190,44 @@ html.pc-door-pending .pc-door-overlay {
     transition: none !important;
   }
 }
+
+/* 결제 페이지 입력창 자동완성/입력됨/포커스 로즈핑크 배경 스타일 (Chrome/Edge autofill 포함) */
+.checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):not(:placeholder-shown),
+.checkout-hanji-inputs textarea:not(:placeholder-shown) {
+  background-color: #FFF3F4 !important;
+  color: #2B211E;
+}
+
+.checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill,
+.checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill:hover,
+.checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill:active,
+.checkout-hanji-inputs textarea:-webkit-autofill,
+.checkout-hanji-inputs textarea:-webkit-autofill:hover,
+.checkout-hanji-inputs textarea:-webkit-autofill:active,
+.checkout-hanji-inputs select:-webkit-autofill,
+.checkout-hanji-inputs select:-webkit-autofill:hover,
+.checkout-hanji-inputs select:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #FFF3F4 inset !important;
+  box-shadow: 0 0 0 1000px #FFF3F4 inset !important;
+  background-color: #FFF3F4 !important;
+  -webkit-text-fill-color: #2B211E !important;
+  caret-color: #2B211E;
+  transition: background-color 99999s ease-out 0s;
+}
+
+.checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):focus,
+.checkout-hanji-inputs textarea:focus,
+.checkout-hanji-inputs select:focus {
+  background-color: #FBE9ED !important;
+  color: #2B211E;
+}
+
+.checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill:focus,
+.checkout-hanji-inputs textarea:-webkit-autofill:focus,
+.checkout-hanji-inputs select:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #FBE9ED inset !important;
+  box-shadow: 0 0 0 1000px #FBE9ED inset !important;
+  background-color: #FBE9ED !important;
+  -webkit-text-fill-color: #2B211E !important;
+  caret-color: #2B211E;
+}

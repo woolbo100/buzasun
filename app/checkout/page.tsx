@@ -788,7 +788,7 @@ const PAYMENT_MAINTENANCE_MODE = false;
     Boolean(product.options && product.options.length > 0 && !checkoutOption)
 
   return (
-    <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-5 lg:px-8 py-10 sm:py-14 lg:py-16">
+    <div className="checkout-hanji-inputs w-full max-w-[1280px] mx-auto px-4 sm:px-5 lg:px-8 py-10 sm:py-14 lg:py-16">
       {/* 포트원 SDK & 다음 우편번호 스크립트 */}
       <Script src="https://cdn.iamport.kr/v1/iamport.js" strategy="afterInteractive" />
       {isPhysicalProduct && (
