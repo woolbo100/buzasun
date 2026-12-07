@@ -757,7 +757,7 @@ export async function prepareOrder(
     bank_account: bankAccount,
     account_holder: accountHolder,
     bank_payment_notice: bankPaymentNotice,
-    product_id: firstItem.product_slug,
+    product_id: firstItem.product_id,
     product_name: summaryName,
     product_title: summaryName,
     payment_name: summaryName,
