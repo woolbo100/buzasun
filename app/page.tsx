@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import Navigation from '@/components/Navigation'
 import Hero from '@/components/Hero'
+import WhySeoncheonCodeSection from '@/components/WhySeoncheonCodeSection'
 import CompatibilityBanner from '@/components/CompatibilityBanner'
 import AbundanceReportBanner from '@/components/AbundanceReportBanner'
 import ProductCards from '@/components/ProductCards'
@@ -62,6 +63,8 @@ export default function Home() {
             <Hero />
             
             <div className="gold-divider my-0" />
+            <WhySeoncheonCodeSection />
+
             <ProductCards />
             
             {/* 프리미엄 궁합 리포트 배너 - 연애 리포트(ProductCards) 아래로 이동 */}

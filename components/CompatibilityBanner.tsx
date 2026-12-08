@@ -41,10 +41,10 @@ export default function CompatibilityBanner() {
             {/* Left Image Area (PC: 왼쪽 배치 / 모바일: 하단 배치 유지) */}
             <div className="relative md:absolute md:top-0 md:left-0 md:bottom-0 w-full md:w-1/2 min-h-[350px] md:min-h-full overflow-hidden z-0">
               <Image 
-                src="/image/love2.png" 
-                alt="Premium Compatibility"
+                src="/image/feature-compatibility-report.webp" 
+                alt="프리미엄 궁합 리포트"
                 fill
-                className="object-cover transition-transform duration-[5000ms] group-hover:scale-110"
+                className="object-cover object-center transition-transform duration-[5000ms] group-hover:scale-110"
               />
             </div>
           </div>

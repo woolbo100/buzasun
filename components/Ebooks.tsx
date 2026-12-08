@@ -12,8 +12,8 @@ const ebooks = [
     desc: "반복되는 연애 패턴을 이해하고, 나만의 매력과 관계의 균형을 설계하는 실전 심리 비급. 상대의 마음에 휘둘리지 않는 단단한 나를 만들어갑니다.",
     href: "/reports/love-secret",
     subLabel: "매력 각성 · 관계 심리 비급",
-    galleryImage: "/image/baekdohwa-gallery-love.webp",
-    editorialImage: "/image/love-secret-thumb.png",
+    galleryImage: "/image/archive-love-secret.webp",
+    editorialImage: "/image/feature-love-secret.webp",
   },
   {
     title: "재회비방",
@@ -22,8 +22,8 @@ const ebooks = [
     desc: "매달림과 설득이 아닌 심리적 거리와 관계의 재정립. 이별의 원인을 해독하고, 더욱 단단해진 나로 새로운 관계의 가능성을 준비합니다.",
     href: "/reports/reunion-secret",
     subLabel: "관계 회복 · 역전 비방",
-    galleryImage: "/image/baekdohwa-gallery-reunion.webp",
-    editorialImage: "/image/reunion-secret-thumb.png",
+    galleryImage: "/image/archive-reunion-secret.webp",
+    editorialImage: "/image/feature-reunion-secret.webp",
   },
   {
     title: "풍요비책",
@@ -32,8 +32,8 @@ const ebooks = [
     desc: "무의식에 자리 잡은 결핍의 패턴을 발견하고, 내면의 정화와 상태 전환을 통해 풍요의 감각을 일상에 체화하는 마음공부 실전 가이드입니다.",
     href: "/reports/abundance-secret",
     subLabel: "상태 · 주파수 비책",
-    galleryImage: "/image/baekdohwa-gallery-wealth.webp",
-    editorialImage: "/image/abundance-secret-thumb.png",
+    galleryImage: "/image/archive-abundance-secret.webp",
+    editorialImage: "/image/feature-abundance-secret.webp",
   },
   {
     title: "선천코드 비기",
@@ -42,8 +42,8 @@ const ebooks = [
     desc: "사주 오행에 담긴 나만의 선천코드를 읽고, 타고난 강점과 매력, 반복되는 삶의 패턴을 발견합니다. 주어진 숙명 위에서 나다운 선택을 설계하는 자기이해의 지침서입니다.",
     href: "/reports/seoncheon-code-bigi",
     subLabel: "선천코드 · 명리 비기",
-    galleryImage: "/image/baekdohwa-gallery-secret-code.webp",
-    editorialImage: "/image/seoncheon-code-secret-book.webp",
+    galleryImage: "/image/archive-seoncheon-code-bigi.webp",
+    editorialImage: "/image/feature-seoncheon-code-bigi.webp",
   },
 ] as const
 

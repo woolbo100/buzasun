@@ -86,19 +86,19 @@ export default function ProductCards() {
                 label: 'LOVE REPORT',
                 title: '선천코드 연애 리포트',
                 href: '/reports/baekdohwa-report',
-                image: '/image/baekdohwa-gallery-report-love.webp',
+                image: '/image/archive-love-report.webp',
               },
               {
                 label: 'COMPATIBILITY REPORT',
                 title: '선천코드 궁합 리포트',
                 href: '/reports/premium-compatibility-report',
-                image: '/image/baekdohwa-gallery-report-bond.webp',
+                image: '/image/archive-compatibility-report.webp',
               },
               {
                 label: 'ABUNDANCE REPORT',
                 title: '선천코드 풍요 리포트',
                 href: '/reports/abundance-report',
-                image: '/image/baekdohwa-gallery-report-wealth.webp',
+                image: '/image/archive-abundance-report.webp',
               },
             ].map((item, idx) => (
               <Reveal key={item.href} delayMs={80 * idx}>
@@ -185,10 +185,10 @@ export default function ProductCards() {
               {/* Right Image Area - Restored to standard layout with the fixed image */}
               <div className="relative md:absolute md:top-0 md:right-0 md:bottom-0 w-full md:w-1/2 min-h-[350px] md:min-h-full overflow-hidden z-0">
                 <Image 
-                  src="/image/love1.png" 
-                  alt="Love Code Analysis"
+                  src="/image/feature-love-report.webp" 
+                  alt="선천코드 연애 리포트"
                   fill
-                  className="object-cover transition-transform duration-[5000ms] group-hover:scale-110"
+                  className="object-cover object-center transition-transform duration-[5000ms] group-hover:scale-110"
                   priority
                 />
               </div>
