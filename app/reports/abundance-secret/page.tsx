@@ -91,13 +91,13 @@ function HybridImageSlot({
   const isPlaceholderPath = !asset.src || asset.src.includes('placeholder')
 
   return (
-    <div className={`relative overflow-hidden rounded-2xl md:rounded-3xl border border-[#CBEBDE]/40 bg-gradient-to-br from-[#789E90]/45 via-[#224A3E]/75 to-[#12241F] shadow-xl flex items-center justify-center ${asset.aspectRatio} ${className}`}>
+    <div className={`relative overflow-hidden rounded-2xl md:rounded-3xl border border-[#CBEBDE]/40 bg-gradient-to-br from-[#789E90]/45 via-[#224A3E]/75 to-[#12241F] shadow-xl flex items-center justify-center ${className.includes('aspect-') ? '' : asset.aspectRatio} ${className}`}>
       {!hasError && !isPlaceholderPath ? (
         <img
           src={asset.src}
           alt={asset.alt}
           onError={() => setHasError(true)}
-          style={{ objectFit: asset.objectFit }}
+          style={imgClassName.includes('object-') ? undefined : { objectFit: asset.objectFit }}
           className={`w-full h-full transition-transform duration-500 hover:scale-[1.02] ${imgClassName}`}
         />
       ) : (
