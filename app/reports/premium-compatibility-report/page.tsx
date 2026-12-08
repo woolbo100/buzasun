@@ -17,6 +17,7 @@ import { ChevronRight } from 'lucide-react'
 import BrandSignatureEnding from '@/components/reports/common/BrandSignatureEnding'
 import BaekdohwaDivider from '@/components/reports/baekdohwa-report/BaekdohwaDivider'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
+import ProductPurchaseSection from '@/components/ProductPurchaseSection'
 
 // ══════════════════════════════════════════════════════════════════════
 // 풍요 리포트 마스터 템플릿 1:1 매핑 궁합 전용 컴포넌트 목록
@@ -254,92 +255,84 @@ export default function PremiumCompatibilityReportPage() {
                   <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#B78C86]/35 to-transparent" />
                 </div>
 
-                {/* 메인 프리미엄 상품 소개 & 구매 CTA 상자 (풍요 리포트 규격 일치화) */}
-                <div className="max-w-[1280px] mx-auto mb-36 md:mb-48 lg:mb-52 text-left">
-                  <div 
-                    className="relative rounded-[32px] md:rounded-[40px] p-7 sm:p-10 lg:p-12 border border-[#B78C86]/35 overflow-hidden shadow-2xl"
-                    style={{
+                {/* 메인 프리미엄 상품 소개 & 구매 CTA 상자 (좌측 독립 3:4 이미지 + 우측 와인/골드 테마 카드) */}
+                <div className="mb-36 md:mb-48 lg:mb-52">
+                  <ProductPurchaseSection
+                    cardClassName="relative rounded-[32px] md:rounded-[40px] p-7 sm:p-10 lg:p-12 border border-[#B78C86]/35 shadow-2xl"
+                    cardStyle={{
                       background: 'radial-gradient(ellipse at 50% 0%, rgba(90, 38, 56, 0.45) 0%, rgba(58, 22, 35, 0.40) 50%, rgba(20, 8, 14, 0.95) 100%)',
                       boxShadow: '0 0 60px rgba(90, 38, 56, 0.22)'
                     }}
-                  >
-                    {/* 은은한 배경 오라 */}
-                    <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#5A2638]/20 rounded-full blur-[90px] pointer-events-none" />
-
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center relative z-10">
-                      {/* 좌측 (약 58%): 라벨 + 메인 카피 + 설명 + 가격 + 버튼 */}
-                      <div className="lg:col-span-7 space-y-5 md:space-y-6">
-                        {/* 1. 상단 라벨 */}
-                        <div>
-                          <span className="inline-flex items-center justify-center py-1.5 px-3.5 rounded-full bg-[#3D1825]/80 border border-[#B78C86]/50 text-[#D8BB94] text-xs font-bold tracking-wider whitespace-nowrap">
-                            선천코드 프리미엄 궁합 리포트
+                    glowNode={
+                      <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#5A2638]/20 rounded-full blur-[90px] pointer-events-none" />
+                    }
+                    imageNode={
+                      <div className="relative w-full max-w-[400px] mx-auto aspect-[3/4] rounded-2xl md:rounded-3xl overflow-hidden border border-[#B78C86]/35 shadow-2xl bg-black/30 group">
+                        <Image
+                          src="/image/compatibility/compatibility-royal-bond-blueprint.webp"
+                          alt="선천코드 프리미엄 궁합 리포트 인연 설계도"
+                          fill
+                          className="object-contain object-center group-hover:scale-105 transition-transform duration-700"
+                          sizes="(max-width: 1024px) 100vw, 400px"
+                          priority
+                        />
+                      </div>
+                    }
+                    badgeNode={
+                      <span className="inline-flex items-center justify-center py-1.5 px-3.5 rounded-full bg-[#3D1825]/80 border border-[#B78C86]/50 text-[#D8BB94] text-xs font-bold tracking-wider whitespace-nowrap">
+                        선천코드 프리미엄 궁합 리포트
+                      </span>
+                    }
+                    titleNode={
+                      <h3 className="text-2xl sm:text-3xl md:text-[34px] font-elegant font-bold text-white leading-[1.35] md:leading-[1.4] break-keep">
+                        선천코드로 읽는 <span className="gradient-text-reunion">두 사람의 인연 설계도</span>
+                      </h3>
+                    }
+                    descriptionNode={
+                      <p className="text-[16px] md:text-[18px] text-[#EDE6DA]/90 leading-[1.7] font-light break-keep">
+                        서로를 있는 그대로 이해하는 순간, 소모적 갈등은 멈추고 깊은 신뢰가 시작됩니다.
+                      </p>
+                    }
+                    priceNode={
+                      <div className="pt-1">
+                        <div className="flex flex-wrap items-baseline gap-3">
+                          <span className="text-3xl sm:text-4xl md:text-[42px] font-elegant font-bold text-[#FAF7F2] tracking-tight">
+                            {livePrice.effectivePrice.toLocaleString()}원
+                          </span>
+                          <span className="text-xs sm:text-sm text-[#D8BB94] font-medium tracking-wide">
+                            1:1 맞춤 PDF 리포트 · 오행 아트카드 + 수호자 카드 2종 증정
                           </span>
                         </div>
-
-                        {/* 2. 메인 카피 */}
-                        <h3 className="text-2xl sm:text-3xl md:text-[34px] font-elegant font-bold text-white leading-[1.35] md:leading-[1.4] break-keep">
-                          선천코드로 읽는 <span className="gradient-text-reunion">두 사람의 인연 설계도</span>
-                        </h3>
-
-                        {/* 3. 설명 문구 */}
-                        <p className="text-[16px] md:text-[18px] text-[#EDE6DA]/90 leading-[1.7] font-light break-keep lg:whitespace-nowrap">
-                          서로를 있는 그대로 이해하는 순간, 소모적 갈등은 멈추고 깊은 신뢰가 시작됩니다.
+                        <p className="text-[12px] sm:text-[13px] leading-[1.5] text-[#EDE6DA]/75 font-light mt-1.5 break-keep">
+                          ※ 주문 접수 후 두 분의 사주 정보를 바탕으로 순차 제작되는 디지털 맞춤 리포트입니다.
                         </p>
-
-                        {/* 4. 가격 영역 & 5. 상품 정보 */}
-                        <div className="pt-2">
-                          <div className="flex flex-wrap items-baseline gap-3">
-                            <span className="text-3xl sm:text-4xl md:text-[42px] font-elegant font-bold text-[#FAF7F2] tracking-tight">
-                              {livePrice.effectivePrice.toLocaleString()}원
-                            </span>
-                            <span className="text-xs sm:text-sm text-[#D8BB94] font-medium tracking-wide">
-                              1:1 맞춤 PDF 리포트 · 오행 아트카드 + 수호자 카드 2종 증정
-                            </span>
-                          </div>
-                          <p className="text-[12px] sm:text-[13px] leading-[1.5] text-[#EDE6DA]/75 font-light mt-1.5 break-keep">
-                            ※ 주문 접수 후 두 분의 사주 정보를 바탕으로 순차 제작되는 디지털 맞춤 리포트입니다.
-                          </p>
-                        </div>
-
-                        {/* 6. 구매 버튼 2개 */}
-                        <div className="flex flex-col sm:flex-row gap-3.5 pt-2 items-stretch sm:items-center">
-                          <button
-                            type="button"
-                            onClick={handleAddToCart}
-                            className="py-3.5 px-6 rounded-2xl font-bold text-sm md:text-base border border-[#B78C86]/45 text-[#D8BB94] hover:bg-[#5A2638]/25 hover:border-[#B78C86]/70 transition-all duration-300 text-center shrink-0 order-2 sm:order-1"
-                          >
-                            장바구니 담기
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handlePurchase}
-                            className="py-4 px-8 rounded-2xl font-bold text-base md:text-lg hover:scale-[1.01] active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 text-[#FAF7F2] shadow-[0_4px_20px_rgba(90,38,56,0.5)] hover:shadow-[0_0_30px_rgba(183,140,134,0.45)] hover:brightness-110 flex-1 order-1 sm:order-2"
-                            style={{
-                              background: 'linear-gradient(135deg, #5A2638 0%, #4A1F2D 100%)',
-                              border: '1px solid rgba(199, 169, 122, 0.45)',
-                            }}
-                          >
-                            <span>바로 신청하기</span>
-                            <ChevronRight className="w-5 h-5 text-[#FAF7F2] shrink-0" />
-                          </button>
-                        </div>
                       </div>
-
-                      {/* 우측 (약 42%): 프리미엄 리포트 대표 목업 이미지 */}
-                      <div className="lg:col-span-5 w-full flex justify-center">
-                        <div className="relative w-full max-w-[420px] aspect-[4/3] rounded-2xl md:rounded-3xl overflow-hidden border border-[#B78C86]/35 shadow-2xl bg-black/30 group">
-                          <Image
-                            src="/image/compatibility/compatibility-royal-bond-blueprint.webp"
-                            alt="선천코드 프리미엄 궁합 리포트 인연 설계도"
-                            fill
-                            className="object-cover object-center group-hover:scale-105 transition-transform duration-700"
-                            sizes="(max-width: 1024px) 100vw, 420px"
-                            priority
-                          />
-                        </div>
+                    }
+                    optionNode={null}
+                    buttonsNode={
+                      <div className="flex flex-col sm:flex-row gap-3.5 pt-2 items-stretch sm:items-center">
+                        <button
+                          type="button"
+                          onClick={handleAddToCart}
+                          className="py-3.5 px-6 rounded-2xl font-bold text-sm md:text-base border border-[#B78C86]/45 text-[#D8BB94] hover:bg-[#5A2638]/25 hover:border-[#B78C86]/70 transition-all duration-300 text-center shrink-0 order-2 sm:order-1"
+                        >
+                          장바구니 담기
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handlePurchase}
+                          className="py-4 px-8 rounded-2xl font-bold text-base md:text-lg hover:scale-[1.01] active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 text-[#FAF7F2] shadow-[0_4px_20px_rgba(90,38,56,0.5)] hover:shadow-[0_0_30px_rgba(183,140,134,0.45)] hover:brightness-110 flex-1 order-1 sm:order-2"
+                          style={{
+                            background: 'linear-gradient(135deg, #5A2638 0%, #4A1F2D 100%)',
+                            border: '1px solid rgba(199, 169, 122, 0.45)',
+                          }}
+                        >
+                          <span>바로 신청하기</span>
+                          <ChevronRight className="w-5 h-5 text-[#FAF7F2] shrink-0" />
+                        </button>
                       </div>
-                    </div>
-                  </div>
+                    }
+                  />
                 </div>
 
                 {/* 2. 공감 서사 — 두 사람 사이에서 반복되는 고민 */}

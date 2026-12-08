@@ -16,6 +16,8 @@ import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
 import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
 import PhysicalPriceShippingText from '@/components/PhysicalPriceShippingText'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
+import ProductPurchaseSection from '@/components/ProductPurchaseSection'
+import ProductOptionDropdown, { UnifiedProductOption } from '@/components/ProductOptionDropdown'
 import { supabase } from '@/lib/supabase'
 import { Check, ArrowRight } from 'lucide-react'
 
@@ -328,49 +330,110 @@ Golden Age가 아닌,
                   {heroDescription}
                 </div>
 
-                {/* CTA 버튼 & 가격 */}
-                <div className="flex flex-col items-center gap-6">
-                  {dbOptions && dbOptions.length > 0 && (
-                    <div className="w-full max-w-md text-left">
-                      <label className="block text-xs text-[#EDE6DA]/70 mb-2">옵션 선택</label>
-                      <select
-                        value={selectedOption}
-                        onChange={(e) => setSelectedOption(e.target.value)}
-                        className="w-full bg-[#180b22] border border-[#E6BE8A]/30 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-[#E6BE8A]"
+                {/* CTA 버튼 & 가격 (좌측 독립 3:4 이미지 + 우측 기존 테마 구매 카드) */}
+                <div className="mt-10 text-left">
+                  <ProductPurchaseSection
+                    cardClassName="rounded-3xl relative shadow-2xl p-6 sm:p-8 md:p-10 border border-[#E6BE8A]/25"
+                    cardStyle={{
+                      background: 'linear-gradient(135deg, rgba(45, 10, 30, 0.75) 0%, rgba(18, 8, 28, 0.95) 100%)',
+                      boxShadow: '0 12px 40px rgba(0, 0, 0, 0.45)',
+                    }}
+                    imageNode={
+                      <div className="relative w-full max-w-[400px] mx-auto aspect-[3/4] rounded-2xl overflow-hidden border border-[#E6BE8A]/25 shadow-2xl bg-black/30">
+                        <Image
+                          src={heroImage}
+                          alt={title}
+                          fill
+                          sizes="(max-width: 1024px) 100vw, 400px"
+                          className="object-contain"
+                          priority
+                        />
+                      </div>
+                    }
+                    badgeNode={
+                      <span
+                        className="inline-block px-4 py-1 rounded-full text-[10px] md:text-xs font-bold tracking-[0.2em] uppercase"
+                        style={{
+                          background: 'rgba(45, 10, 30, 0.75)',
+                          border: `1px solid ${accentColor}4D`,
+                          color: accentColor,
+                        }}
                       >
-                        {dbOptions.map((opt: any, idx: number) => (
-                          <option key={idx} value={opt.name}>
-                            {opt.name} {opt.priceDiff ? `(+${opt.priceDiff.toLocaleString()}원)` : ''}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
-                  <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md">
-                    <button
-                      onClick={handleAddToCart}
-                      className="flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-white/[0.02]"
-                    >
-                      장바구니 담기
-                    </button>
-                    <button
-                      onClick={handlePurchase}
-                      className="flex-grow-[1.3] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E] flex items-center justify-center gap-2"
-                      style={{
-                        background: 'linear-gradient(135deg, #E6BE8A 0%, #D8A48F 100%)',
-                        boxShadow: `0 0 30px ${accentColor}33`,
-                      }}
-                    >
-                      {heroButtonText}
-                      <ArrowRight className="w-4 h-4 text-[#2D0A1E]" />
-                    </button>
-                  </div>
-
-                  <PhysicalPriceShippingText
-                    livePrice={livePrice}
-                    extraPriceDiff={
-                      Number(dbOptions.find((o: any) => o.name === selectedOption)?.priceDiff || 0)
+                        {tagline}
+                      </span>
+                    }
+                    titleNode={
+                      <h2 className="text-2xl sm:text-3xl font-elegant font-bold text-white leading-[1.4] break-keep">
+                        두봄 <span style={{ color: accentColor }}>| DUBOM</span>
+                      </h2>
+                    }
+                    descriptionNode={
+                      <p className="text-sm sm:text-base text-[#EDE6DA]/85 leading-relaxed break-keep">
+                        여성의 건강한 변화와 일상의 밸런스를 위한 프리미엄 여성 데일리 케어
+                      </p>
+                    }
+                    priceNode={
+                      <PhysicalPriceShippingText
+                        livePrice={livePrice}
+                        extraPriceDiff={
+                          Number(dbOptions.find((o: any) => o.name === selectedOption)?.priceDiff || 0)
+                        }
+                      />
+                    }
+                    optionNode={
+                      dbOptions && dbOptions.length > 0 ? (
+                        <ProductOptionDropdown
+                          label="옵션 선택"
+                          options={dbOptions.map((opt: any): UnifiedProductOption => ({
+                            id: opt.name,
+                            slug: productId,
+                            name: opt.name,
+                            kind: 'physical_option',
+                            price: livePrice.effectivePrice + Number(opt.priceDiff || 0),
+                            subtitle: opt.priceDiff ? `추가 금액 +${Number(opt.priceDiff).toLocaleString()}원` : undefined,
+                            available: true,
+                            optionValue: opt.name,
+                          }))}
+                          selectedId={selectedOption}
+                          onSelect={(opt) => setSelectedOption(opt.optionValue || opt.id)}
+                          theme={{
+                            triggerBg: 'rgba(255, 255, 255, 0.04)',
+                            triggerBorder: 'rgba(230, 190, 138, 0.35)',
+                            menuBg: '#180B22',
+                            selectedBg: 'rgba(216, 164, 143, 0.18)',
+                            selectedBorder: 'rgba(230, 190, 138, 0.65)',
+                            accentText: accentColor,
+                            textPrimary: '#FAF7F2',
+                            textMuted: 'rgba(237, 230, 218, 0.65)',
+                            badgeBg: 'rgba(45, 10, 30, 0.85)',
+                            badgeText: accentColor,
+                            badgeBorder: 'rgba(230, 190, 138, 0.35)',
+                            radioSelectedBg: accentColor,
+                            radioBorder: 'rgba(230, 190, 138, 0.5)',
+                          }}
+                        />
+                      ) : null
+                    }
+                    buttonsNode={
+                      <div className="flex flex-col sm:flex-row gap-3 pt-1 items-stretch sm:items-center">
+                        <button
+                          onClick={handleAddToCart}
+                          className="flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-white/[0.02]"
+                        >
+                          장바구니 담기
+                        </button>
+                        <button
+                          onClick={handlePurchase}
+                          className="flex-grow-[1.3] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E] flex items-center justify-center gap-2"
+                          style={{
+                            background: 'linear-gradient(135deg, #E6BE8A 0%, #D8A48F 100%)',
+                            boxShadow: `0 0 30px ${accentColor}33`,
+                          }}
+                        >
+                          {heroButtonText}
+                          <ArrowRight className="w-4 h-4 text-[#2D0A1E]" />
+                        </button>
+                      </div>
                     }
                   />
                 </div>

@@ -36,7 +36,9 @@ import {
 } from 'lucide-react'
 import RecommendedForCards, { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
-import EbookPurchaseSelector from '@/components/EbookPurchaseSelector'
+import ProductPurchaseSection from '@/components/ProductPurchaseSection'
+import ProductOptionDropdown from '@/components/ProductOptionDropdown'
+import { useEbookPurchaseOptions } from '@/hooks/useEbookPurchaseOptions'
 import { reunionSecretAssets } from './assets'
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -383,6 +385,11 @@ export default function ReunionSecretPage() {
   useScrollAnimation()
   const router = useRouter()
   const livePrice = useLiveProductPrice(productData.productId, productData.price)
+  const ebookOptions = useEbookPurchaseOptions(
+    productData.productId,
+    productData.title + ' 3종 올인원 세트',
+    livePrice.effectivePrice
+  )
   const [isAdminPreview, setIsAdminPreview] = useState(false)
 
   useEffect(() => {
@@ -468,25 +475,35 @@ export default function ReunionSecretPage() {
     setCaseSlideIndex((prev) => (prev - 1 + transformationSlides.length) % transformationSlides.length)
   }
 
-  // 구매 버튼 클릭 핸들러 (기존 결제 흐름 동일 유지)
+  // 구매 버튼 클릭 핸들러 (선택된 단품 또는 번들 SKU 전달)
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
-    router.push(productData.checkoutUrl)
+    if (!ebookOptions.activeRaw.available) {
+      alert(ebookOptions.activeRaw.reasonMessage || '현재 구매할 수 없는 상품입니다.')
+      return
+    }
+    const targetSlug = ebookOptions.activeRaw.slug || ebookOptions.activeRaw.id || productData.productId
+    router.push(`/checkout?productId=${encodeURIComponent(targetSlug)}`)
   }
 
-  // 장바구니 추가 핸들러 (기존 동일 유지)
+  // 장바구니 추가 핸들러 (선택된 단품 또는 번들 SKU 전달)
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!ebookOptions.activeRaw.available) {
+      alert(ebookOptions.activeRaw.reasonMessage || '현재 장바구니에 담을 수 없는 상품입니다.')
+      return
+    }
+    const opt = ebookOptions.activeRaw
     addToCart({
-      id: productData.productId,
-      slug: productData.slug,
-      name: productData.title + ' 3종 올인원 세트',
-      price: livePrice.effectivePrice,
-      image: productData.heroImage,
-      type: productData.type,
+      id: opt.id || productData.productId,
+      slug: opt.slug || productData.slug,
+      name: opt.name || productData.title + ' 3종 올인원 세트',
+      price: opt.price || livePrice.effectivePrice,
+      image: opt.mainImage || productData.heroImage,
+      type: opt.type || productData.type,
       category: 'SECRET METHOD'
     }, 1)
-    alert("장바구니에 담았습니다.")
+    alert(`[${opt.name}] 상품이 장바구니에 담겼습니다.`)
   }
 
   // 백도화 전통 붉은 실 장식 구분선 (샴페인 골드 포인트)
@@ -626,98 +643,118 @@ export default function ReunionSecretPage() {
                   </div>
                 </div>
 
-                {/* 3. Hero Banner 3종 패키지 소개 상자 (단일 구매 영역 - 딥 브라운 버건디) */}
-                <div
-                  className="rounded-3xl relative overflow-hidden shadow-2xl"
-                  style={{
+                {/* 3. Hero Banner 3종 패키지 소개 상자 (좌측 독립 3:4 이미지 + 우측 딥 브라운 버건디 카드) */}
+                <ProductPurchaseSection
+                  cardClassName="rounded-3xl relative shadow-2xl p-6 sm:p-8 md:p-10"
+                  cardStyle={{
                     background: 'linear-gradient(115deg, #302023 0%, #29191d 52%, #302027 100%)',
                     border: '1px solid rgba(185, 154, 115, 0.35)',
                     boxShadow: '0 12px 40px rgba(0, 0, 0, 0.35)'
                   }}
-                >
-                  <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 items-stretch break-keep">
-                    {/* 좌측: 통합 배지, 큰 제목, 설명, 가격, 구매/장바구니 버튼 */}
-                    <div className="lg:col-span-7 w-full flex flex-col justify-between space-y-6 text-left p-6 sm:p-8 md:p-10 lg:p-12">
-                      <div className="space-y-4">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <ReunionBadge>
-                            재회비방 3종 올인원 세트
-                          </ReunionBadge>
-                        </div>
-
-                        <h2 className="text-2xl sm:text-3xl md:text-[34px] font-elegant font-bold text-[#FAF7F2] leading-[1.6] md:leading-[1.65] break-keep">
-                          을(乙)의 자리를 끝내고,<br />
-                          상대가 먼저 찾게 만드는 <span className="text-[#C2A477]">재회의 정석</span>
-                        </h2>
-
-                        <div className="text-[16px] md:text-[18px] text-[#EDE6DA]/90 space-y-3 leading-[1.8] font-light">
-                          <p>
-                            이별 후 무너진 감정, 흐트러진 프레임, 반복되는 집착의 패턴을 정리하고<br />
-                            다시 나의 중심을 회복하기 위한 실전 재회 전략서입니다.
-                          </p>
-                          <p className="font-semibold text-white">
-                            단순한 위로가 아닌, 상대를 뒤흔드는 무의식 공략 비방을 담았습니다.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-white/10 space-y-4">
-                        {/* 가격 안내 */}
-                        <div className="space-y-1">
-                          {livePrice.isSaleApplied && (
-                            <span className="text-xs text-[#EDE6DA]/60 line-through">정가 {livePrice.basePrice.toLocaleString()}원</span>
-                          )}
-                          <div className="text-2xl sm:text-3xl font-elegant font-bold text-[#C2A477] leading-none">
-                            {livePrice.isSaleApplied ? `할인가 ${livePrice.effectivePrice.toLocaleString()}원` : `${livePrice.effectivePrice.toLocaleString()}원`}
-                            {livePrice.isSaleApplied && (
-                              <span className="text-sm text-white/70 font-sans font-normal ml-1.5">({livePrice.discountPercent}% OFF)</span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* 구매/장바구니 버튼 */}
-                        <div className="flex flex-col sm:flex-row gap-3 pt-1 items-stretch sm:items-center w-full">
-                          <button
-                            type="button"
-                            onClick={handleAddToCart}
-                            className="py-3.5 px-5 sm:px-6 rounded-xl font-elegant font-bold text-sm md:text-base border border-[#B49A70]/60 text-[#B59C88] hover:bg-[#462D38]/30 hover:border-[#B49A70]/70 transition-all duration-300 shrink-0 whitespace-nowrap text-center bg-transparent order-2 sm:order-1"
-                          >
-                            장바구니 담기
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handlePurchase}
-                            className="reunion-cta-btn flex-1 py-3.5 px-6 rounded-xl font-elegant font-bold text-sm md:text-base hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 text-[#FAF7F2] order-1 sm:order-2 cursor-pointer"
-                          >
-                            <span>재회비방 구매하기</span>
-                            <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
-                          </button>
-                        </div>
-
-                        <EbookPurchaseSelector
-                          baseProductId={productData.productId}
-                          fallbackName={productData.title}
-                          fallbackPrice={productData.price}
-                          fallbackImage={productData.heroImage}
-                        />
+                  imageNode={
+                    <div className="relative w-full aspect-[3/4] max-w-[400px] mx-auto rounded-2xl overflow-hidden shadow-xl border border-white/10 bg-black/20">
+                      <Image
+                        src={productData.heroImage}
+                        alt="재회비방 3종 올인원 세트 목업"
+                        fill
+                        sizes="(max-width: 1024px) 100vw, 400px"
+                        className="object-contain"
+                        priority
+                      />
+                    </div>
+                  }
+                  badgeNode={
+                    <ReunionBadge>
+                      재회비방 3종 올인원 세트
+                    </ReunionBadge>
+                  }
+                  titleNode={
+                    <h2 className="text-2xl sm:text-3xl md:text-[32px] font-elegant font-bold text-[#FAF7F2] leading-[1.5] md:leading-[1.55] break-keep">
+                      을(乙)의 자리를 끝내고,<br />
+                      상대가 먼저 찾게 만드는 <span className="text-[#C2A477]">재회의 정석</span>
+                    </h2>
+                  }
+                  descriptionNode={
+                    <div className="text-[16px] md:text-[17px] text-[#EDE6DA]/90 space-y-2.5 leading-[1.75] font-light break-keep">
+                      <p>
+                        이별 후 무너진 감정, 흐트러진 프레임, 반복되는 집착의 패턴을 정리하고<br />
+                        다시 나의 중심을 회복하기 위한 실전 재회 전략서입니다.
+                      </p>
+                      <p className="font-semibold text-white">
+                        단순한 위로가 아닌, 상대를 뒤흔드는 무의식 공략 비방을 담았습니다.
+                      </p>
+                    </div>
+                  }
+                  priceNode={
+                    <div className="space-y-1">
+                      {ebookOptions.activeOption.isSaleApplied && ebookOptions.activeOption.basePrice && (
+                        <span className="text-xs text-[#EDE6DA]/60 line-through">정가 {ebookOptions.activeOption.basePrice.toLocaleString()}원</span>
+                      )}
+                      <div className="text-2xl sm:text-3xl font-elegant font-bold text-[#C2A477] leading-none">
+                        {ebookOptions.activeOption.isSaleApplied ? `할인가 ${ebookOptions.activeOption.price.toLocaleString()}원` : `${ebookOptions.activeOption.price.toLocaleString()}원`}
+                        {ebookOptions.activeOption.isSaleApplied && ebookOptions.activeOption.discountPercent && (
+                          <span className="text-sm text-white/70 font-sans font-normal ml-1.5">({ebookOptions.activeOption.discountPercent}% OFF)</span>
+                        )}
                       </div>
                     </div>
-
-                    {/* 우측 목업 (1:1 비율로 잘림 없이 온전히 표시) */}
-                    <div className="lg:col-span-5 relative w-full min-h-[300px] sm:min-h-[360px] lg:min-h-full overflow-hidden flex items-center justify-center p-6 sm:p-8">
-                      <div className="relative w-full aspect-square max-w-[440px] rounded-2xl overflow-hidden shadow-xl border border-white/10">
-                        <Image
-                          src={productData.heroImage}
-                          alt="재회비방 3종 올인원 세트 목업"
-                          fill
-                          sizes="(max-width: 1024px) 100vw, 45vw"
-                          className="object-cover object-center rounded-2xl"
-                          priority
-                        />
-                      </div>
+                  }
+                  optionNode={
+                    ebookOptions.showDropdown ? (
+                      <ProductOptionDropdown
+                        label="상품 구성 선택"
+                        loading={ebookOptions.loading}
+                        options={ebookOptions.dropdownOptions}
+                        selectedId={ebookOptions.selectedId}
+                        onSelect={(opt) => ebookOptions.setSelectedId(opt.id)}
+                        theme={{
+                          triggerBg: 'rgba(255, 255, 255, 0.04)',
+                          triggerBorder: 'rgba(185, 154, 115, 0.4)',
+                          menuBg: '#241619',
+                          selectedBg: 'rgba(140, 29, 36, 0.32)',
+                          selectedBorder: 'rgba(194, 164, 119, 0.7)',
+                          accentText: '#C2A477',
+                          textPrimary: '#FAF7F2',
+                          textMuted: 'rgba(237, 230, 218, 0.65)',
+                          badgeBg: 'rgba(180, 154, 112, 0.2)',
+                          badgeText: '#FAF7F2',
+                          badgeBorder: 'rgba(185, 154, 115, 0.45)',
+                          radioSelectedBg: '#C2A477',
+                          radioBorder: 'rgba(185, 154, 115, 0.55)',
+                        }}
+                      />
+                    ) : null
+                  }
+                  bundleNoticeNode={
+                    ebookOptions.showDropdown ? (
+                      <p className="text-[12px] text-[#EDE6DA]/80 bg-white/[0.04] rounded-xl px-3.5 py-2.5 border border-[#B49A70]/25 break-keep min-h-[42px] flex items-center">
+                        {ebookOptions.activeOption.kind === 'digital_bundle'
+                          ? '안내: 이미 보유 중인 전자책이 포함된 번들을 선택하신 경우, 중복 지급되지 않고 미보유 전자책만 추가됩니다.'
+                          : '안내: 단품 또는 세트 구성을 선택해 바로 구매·장바구니에 담으실 수 있습니다.'}
+                      </p>
+                    ) : null
+                  }
+                  buttonsNode={
+                    <div className="flex flex-col sm:flex-row gap-3 pt-1 items-stretch sm:items-center w-full">
+                      <button
+                        type="button"
+                        onClick={handleAddToCart}
+                        disabled={!ebookOptions.activeRaw.available}
+                        className="py-3.5 px-5 sm:px-6 rounded-xl font-elegant font-bold text-sm md:text-base border border-[#B49A70]/60 text-[#B59C88] hover:bg-[#462D38]/30 hover:border-[#B49A70]/70 transition-all duration-300 shrink-0 whitespace-nowrap text-center bg-transparent order-2 sm:order-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        장바구니 담기
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handlePurchase}
+                        disabled={!ebookOptions.activeRaw.available}
+                        className="reunion-cta-btn flex-1 py-3.5 px-6 rounded-xl font-elegant font-bold text-sm md:text-base hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 text-[#FAF7F2] order-1 sm:order-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <span>재회비방 구매하기</span>
+                        <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
+                      </button>
                     </div>
-                  </div>
-                </div>
+                  }
+                />
               </Reveal>
             </section>
 
@@ -3425,7 +3462,7 @@ export default function ReunionSecretPage() {
 
         {/* 📱 모바일 화면 하단 고정 구매 바 */}
         <MobileStickyBuyBar
-          price={productData.price}
+          price={ebookOptions.activeOption.price}
           onPurchase={handlePurchase}
           buttonText="재회비방 구매하기 →"
         />

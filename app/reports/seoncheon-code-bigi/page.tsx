@@ -39,7 +39,9 @@ import {
 } from 'lucide-react'
 import RecommendedForCards, { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
-import EbookPurchaseSelector from '@/components/EbookPurchaseSelector'
+import ProductPurchaseSection from '@/components/ProductPurchaseSection'
+import ProductOptionDropdown from '@/components/ProductOptionDropdown'
+import { useEbookPurchaseOptions } from '@/hooks/useEbookPurchaseOptions'
 import { seoncheonCodeAssets } from './assets'
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -485,6 +487,11 @@ export default function SeoncheonCodeBigiPage() {
   useScrollAnimation()
   const router = useRouter()
   const livePrice = useLiveProductPrice(productData.productId, productData.price)
+  const ebookOptions = useEbookPurchaseOptions(
+    productData.productId,
+    productData.title + ' 3종 올인원 세트',
+    livePrice.effectivePrice
+  )
   const [isAdminPreview, setIsAdminPreview] = useState(false)
 
   useEffect(() => {
@@ -572,33 +579,43 @@ export default function SeoncheonCodeBigiPage() {
 
   const { isActive } = useProductActiveStatus(productData.productId)
 
-  // 구매 버튼 클릭 핸들러 (실제 결제 페이지 이동)
+  // 구매 버튼 클릭 핸들러 (선택된 단품 또는 번들 SKU 전달)
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
     if (!isActive) {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
-    router.push(productData.checkoutUrl)
+    if (!ebookOptions.activeRaw.available) {
+      alert(ebookOptions.activeRaw.reasonMessage || '현재 구매할 수 없는 상품입니다.')
+      return
+    }
+    const targetSlug = ebookOptions.activeRaw.slug || ebookOptions.activeRaw.id || productData.productId
+    router.push(`/checkout?productId=${encodeURIComponent(targetSlug)}`)
   }
 
-  // 장바구니 추가 핸들러 (실제 장바구니 연동)
+  // 장바구니 추가 핸들러 (선택된 단품 또는 번들 SKU 전달)
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
     if (!isActive) {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
+    if (!ebookOptions.activeRaw.available) {
+      alert(ebookOptions.activeRaw.reasonMessage || '현재 장바구니에 담을 수 없는 상품입니다.')
+      return
+    }
+    const opt = ebookOptions.activeRaw
     addToCart({
-      id: productData.productId,
-      slug: productData.slug,
-      name: productData.title + ' 3종 올인원 세트',
-      price: livePrice.effectivePrice,
-      image: productData.heroImage,
-      type: productData.type,
+      id: opt.id || productData.productId,
+      slug: opt.slug || productData.slug,
+      name: opt.name || productData.title + ' 3종 올인원 세트',
+      price: opt.price || livePrice.effectivePrice,
+      image: opt.mainImage || productData.heroImage,
+      type: opt.type || productData.type,
       category: 'SECRET METHOD'
     }, 1)
-    alert("장바구니에 담았습니다.")
+    alert(`[${opt.name}] 상품이 장바구니에 담겼습니다.`)
   }
 
   // 구매/상세 안내 영역으로 부드럽게 스크롤 이동
@@ -761,102 +778,122 @@ export default function SeoncheonCodeBigiPage() {
                   </div>
                 </div>
 
-                {/* 3. Hero Banner 패키지 소개 상자 (단일 구매 영역 - 딥 먹묵자색) */}
-                <div
-                  className="rounded-3xl relative overflow-hidden shadow-2xl"
-                  style={{
+                {/* 3. Hero Banner 패키지 소개 상자 (좌측 독립 3:4 이미지 + 우측 딥 먹묵자색 카드) */}
+                <ProductPurchaseSection
+                  cardClassName="rounded-3xl relative shadow-2xl p-6 sm:p-8 md:p-10"
+                  cardStyle={{
                     background: 'linear-gradient(115deg, #241E25 0%, #30262F 52%, #1C171D 100%)',
                     border: '1px solid rgba(183, 161, 138, 0.35)',
                     boxShadow: '0 12px 40px rgba(0, 0, 0, 0.35)'
                   }}
-                >
-                  <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 items-stretch break-keep">
-                    {/* 좌측: 통합 배지, 큰 제목, 설명, 가격, 구매/장바구니 버튼 */}
-                    <div className="lg:col-span-7 w-full flex flex-col justify-between space-y-6 text-left p-6 sm:p-8 md:p-10 lg:p-12">
-                      <div className="space-y-4">
-                        <div className="flex flex-wrap items-center gap-2.5">
-                          <SeoncheonBadge>
-                            선천코드 비기 3종 올인원 세트
-                          </SeoncheonBadge>
-                        </div>
-
-                        <h2 className="text-2xl sm:text-3xl md:text-[34px] font-elegant font-bold text-[#FAF7F2] leading-[1.6] md:leading-[1.65] break-keep">
-                          나의 매력부터 상대의 연애 성향까지,<br />
-                          한 권으로 만나보는 <span className="text-[#B7A18A]">선천코드 관계 도감</span>
-                        </h2>
-
-                        <div className="text-[16px] md:text-[18px] text-[#EDE6DA]/90 space-y-3 leading-[1.8] font-light">
-                          <p>
-                            십성 5대 본능 캐릭터, 10대 일간 매력 페르소나, 도화와 본능적 끌림, 이상형과 배우자, 궁합과 재회까지
-                          </p>
-                          <p className="font-bold text-[#FAF7F2]">
-                            어렵게만 느껴졌던 사주를 쉽고 재미있게 이해하고, 나와 상대의 관계를 새로운 시선으로 전체를 조망하는 마스터 비기입니다.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-white/10 space-y-4">
-                        {/* 가격 안내 */}
-                        <div className="space-y-1">
-                          {livePrice.isSaleApplied && (
-                            <span className="text-xs text-[#EDE6DA]/60 line-through">정가 {livePrice.basePrice.toLocaleString()}원</span>
-                          )}
-                          <div className="text-2xl sm:text-3xl font-elegant font-bold text-[#B7A18A] leading-none">
-                            {livePrice.isSaleApplied ? `할인가 ${livePrice.effectivePrice.toLocaleString()}원` : `${livePrice.effectivePrice.toLocaleString()}원`}
-                            {livePrice.isSaleApplied && (
-                              <span className="text-sm text-white/70 font-sans font-normal ml-1.5">({livePrice.discountPercent}% OFF)</span>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* 구매/장바구니 버튼 */}
-                        <div className="flex flex-col sm:flex-row gap-3 pt-1 items-stretch sm:items-center w-full">
-                          <button
-                            type="button"
-                            onClick={handleAddToCart}
-                            className="py-3.5 px-5 sm:px-6 rounded-xl font-elegant font-bold text-sm md:text-base border border-[#B7A18A]/60 text-[#B7A18A] hover:bg-[#493740]/40 hover:border-[#B7A18A]/80 transition-all duration-300 shrink-0 whitespace-nowrap text-center bg-transparent order-2 sm:order-1 cursor-pointer"
-                          >
-                            장바구니 담기
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handlePurchase}
-                            className="flex-1 py-3.5 px-6 rounded-xl font-elegant font-bold text-sm md:text-base hover:scale-[1.01] active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 text-[#FAF7F2] order-1 sm:order-2 cursor-pointer shadow-lg"
-                            style={{
-                              background: 'linear-gradient(135deg, #493740 0%, #30262F 100%)',
-                              border: '1px solid #B7A18A',
-                              boxShadow: '0 4px 15px rgba(0, 0, 0, 0.4)'
-                            }}
-                          >
-                            <span>선천코드 비기 구매하기</span>
-                            <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
-                          </button>
-                        </div>
-
-                        <EbookPurchaseSelector
-                          baseProductId={productData.productId}
-                          fallbackName={productData.title}
-                          fallbackPrice={productData.price}
-                          fallbackImage={productData.heroImage}
-                        />
+                  imageNode={
+                    <div className="relative w-full max-w-[400px] mx-auto aspect-[3/4] rounded-2xl overflow-hidden shadow-2xl border border-[#B7A18A]/30 bg-black/20">
+                      <Image
+                        src={productData.heroImage}
+                        alt="선천코드 비기 책 표지"
+                        fill
+                        sizes="(max-width: 1024px) 100vw, 400px"
+                        className="object-contain"
+                        priority
+                      />
+                    </div>
+                  }
+                  badgeNode={
+                    <SeoncheonBadge>
+                      선천코드 비기 3종 올인원 세트
+                    </SeoncheonBadge>
+                  }
+                  titleNode={
+                    <h2 className="text-2xl sm:text-3xl md:text-[32px] font-elegant font-bold text-[#FAF7F2] leading-[1.5] md:leading-[1.55] break-keep">
+                      나의 매력부터 상대의 연애 성향까지,<br />
+                      한 권으로 만나보는 <span className="text-[#B7A18A]">선천코드 관계 도감</span>
+                    </h2>
+                  }
+                  descriptionNode={
+                    <div className="text-[16px] md:text-[17px] text-[#EDE6DA]/90 space-y-2.5 leading-[1.75] font-light break-keep">
+                      <p>
+                        십성 5대 본능 캐릭터, 10대 일간 매력 페르소나, 도화와 본능적 끌림, 이상형과 배우자, 궁합과 재회까지
+                      </p>
+                      <p className="font-bold text-[#FAF7F2]">
+                        어렵게만 느껴졌던 사주를 쉽고 재미있게 이해하고, 나와 상대의 관계를 새로운 시선으로 전체를 조망하는 마스터 비기입니다.
+                      </p>
+                    </div>
+                  }
+                  priceNode={
+                    <div className="space-y-1">
+                      {ebookOptions.activeOption.isSaleApplied && ebookOptions.activeOption.basePrice && (
+                        <span className="text-xs text-[#EDE6DA]/60 line-through">정가 {ebookOptions.activeOption.basePrice.toLocaleString()}원</span>
+                      )}
+                      <div className="text-2xl sm:text-3xl font-elegant font-bold text-[#B7A18A] leading-none">
+                        {ebookOptions.activeOption.isSaleApplied ? `할인가 ${ebookOptions.activeOption.price.toLocaleString()}원` : `${ebookOptions.activeOption.price.toLocaleString()}원`}
+                        {ebookOptions.activeOption.isSaleApplied && ebookOptions.activeOption.discountPercent && (
+                          <span className="text-sm text-white/70 font-sans font-normal ml-1.5">({ebookOptions.activeOption.discountPercent}% OFF)</span>
+                        )}
                       </div>
                     </div>
-
-                    {/* 우측: 대표 책 이미지 목업 */}
-                    <div className="lg:col-span-5 relative w-full min-h-[300px] sm:min-h-[360px] lg:min-h-full p-6 sm:p-8 flex items-center justify-center bg-black/20">
-                      <div className="relative w-full max-w-[320px] aspect-[3/4] rounded-2xl overflow-hidden shadow-2xl border border-[#B7A18A]/30">
-                        <Image
-                          src={productData.heroImage}
-                          alt="선천코드 비기 책 표지"
-                          fill
-                          sizes="(max-width: 1024px) 100vw, 40vw"
-                          className="object-contain"
-                          priority
-                        />
-                      </div>
+                  }
+                  optionNode={
+                    ebookOptions.showDropdown ? (
+                      <ProductOptionDropdown
+                        label="상품 구성 선택"
+                        loading={ebookOptions.loading}
+                        options={ebookOptions.dropdownOptions}
+                        selectedId={ebookOptions.selectedId}
+                        onSelect={(opt) => ebookOptions.setSelectedId(opt.id)}
+                        theme={{
+                          triggerBg: 'rgba(255, 255, 255, 0.04)',
+                          triggerBorder: 'rgba(183, 161, 138, 0.4)',
+                          menuBg: '#1E1820',
+                          selectedBg: 'rgba(73, 55, 64, 0.45)',
+                          selectedBorder: 'rgba(183, 161, 138, 0.7)',
+                          accentText: '#B7A18A',
+                          textPrimary: '#FAF7F2',
+                          textMuted: 'rgba(237, 230, 218, 0.65)',
+                          badgeBg: 'rgba(73, 55, 64, 0.65)',
+                          badgeText: '#FAF7F2',
+                          badgeBorder: 'rgba(183, 161, 138, 0.45)',
+                          radioSelectedBg: '#B7A18A',
+                          radioBorder: 'rgba(183, 161, 138, 0.55)',
+                        }}
+                      />
+                    ) : null
+                  }
+                  bundleNoticeNode={
+                    ebookOptions.showDropdown ? (
+                      <p className="text-[12px] text-[#EDE6DA]/80 bg-white/[0.04] rounded-xl px-3.5 py-2.5 border border-[#B7A18A]/25 break-keep min-h-[42px] flex items-center">
+                        {ebookOptions.activeOption.kind === 'digital_bundle'
+                          ? '안내: 이미 보유 중인 전자책이 포함된 번들을 선택하신 경우, 중복 지급되지 않고 미보유 전자책만 추가됩니다.'
+                          : '안내: 단품 또는 세트 구성을 선택해 바로 구매·장바구니에 담으실 수 있습니다.'}
+                      </p>
+                    ) : null
+                  }
+                  buttonsNode={
+                    <div className="flex flex-col sm:flex-row gap-3 pt-1 items-stretch sm:items-center w-full">
+                      <button
+                        type="button"
+                        onClick={handleAddToCart}
+                        disabled={!isActive || !ebookOptions.activeRaw.available}
+                        className="py-3.5 px-5 sm:px-6 rounded-xl font-elegant font-bold text-sm md:text-base border border-[#B7A18A]/60 text-[#B7A18A] hover:bg-[#493740]/40 hover:border-[#B7A18A]/80 transition-all duration-300 shrink-0 whitespace-nowrap text-center bg-transparent order-2 sm:order-1 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        장바구니 담기
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handlePurchase}
+                        disabled={!isActive || !ebookOptions.activeRaw.available}
+                        className="flex-1 py-3.5 px-6 rounded-xl font-elegant font-bold text-sm md:text-base hover:scale-[1.01] active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 text-[#FAF7F2] order-1 sm:order-2 cursor-pointer shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                        style={{
+                          background: 'linear-gradient(135deg, #493740 0%, #30262F 100%)',
+                          border: '1px solid #B7A18A',
+                          boxShadow: '0 4px 15px rgba(0, 0, 0, 0.4)'
+                        }}
+                      >
+                        <span>선천코드 비기 구매하기</span>
+                        <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
+                      </button>
                     </div>
-                  </div>
-                </div>
+                  }
+                />
               </Reveal>
             </section>
 
@@ -4214,9 +4251,9 @@ export default function SeoncheonCodeBigiPage() {
 
         {/* 📱 모바일 화면 하단 고정 구매 바 */}
         <MobileStickyBuyBar
-          price={productData.price}
+          price={ebookOptions.activeOption.price}
           onPurchase={handlePurchase}
-          disabled={!isActive}
+          disabled={!isActive || !ebookOptions.activeRaw.available}
           buttonText="선천코드 비기 구매하기 →"
         />
 

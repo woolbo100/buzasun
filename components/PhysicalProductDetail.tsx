@@ -12,11 +12,13 @@ import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
 import PhysicalPriceShippingText from '@/components/PhysicalPriceShippingText'
 import { supabase } from '@/lib/supabase'
 import { useState, useEffect } from 'react'
-import { ChevronDown, AlertCircle, Check, ArrowRight } from 'lucide-react'
+import { Check, ArrowRight } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { addToCart } from '@/hooks/useCart'
 import RecommendedForCards from '@/components/RecommendedForCards'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
+import ProductPurchaseSection from '@/components/ProductPurchaseSection'
+import ProductOptionDropdown, { UnifiedProductOption } from '@/components/ProductOptionDropdown'
 
 export interface Ingredient {
   title: string;
@@ -271,72 +273,119 @@ export default function PhysicalProductDetail({
                   </p>
                 )}
 
-                {/* 옵션 & 구매 버튼 */}
-                <div className="flex flex-col items-center gap-6">
-                  {activeOptions && activeOptions.values && activeOptions.values.length > 0 && (
-                    <div className="w-full max-w-md space-y-3 text-left">
-                      <div className="flex items-center justify-between px-2">
-                        <label className="text-xs font-bold tracking-widest text-white/50 uppercase">
-                          {activeOptions.name} 선택
-                        </label>
-                        {showError && !selectedOption && (
-                          <span className="text-[10px] text-red-400 flex items-center gap-1 animate-pulse">
-                            <AlertCircle className="w-3 h-3" /> 필수 선택입니다
-                          </span>
-                        )}
+                {/* 옵션 & 구매 영역 (좌측 독립 3:4 이미지 + 우측 기존 테마 구매 카드) */}
+                <div className="mt-10 text-left">
+                  <ProductPurchaseSection
+                    cardClassName="rounded-3xl relative shadow-2xl p-6 sm:p-8 md:p-10 border border-white/15"
+                    cardStyle={{
+                      background: 'linear-gradient(135deg, rgba(45, 10, 30, 0.72) 0%, rgba(18, 8, 28, 0.94) 100%)',
+                      boxShadow: '0 12px 40px rgba(0, 0, 0, 0.45)',
+                    }}
+                    imageNode={
+                      <div className="relative w-full max-w-[400px] mx-auto aspect-[3/4] rounded-2xl overflow-hidden border border-white/15 shadow-2xl bg-black/30">
+                        <Image
+                          src={heroImage}
+                          alt={title}
+                          fill
+                          sizes="(max-width: 1024px) 100vw, 400px"
+                          className="object-contain"
+                          priority
+                        />
                       </div>
-                      <div className="relative group">
-                        <select 
-                          value={selectedOption}
-                          onChange={(e) => {
-                            setSelectedOption(e.target.value)
+                    }
+                    badgeNode={
+                      <span
+                        className="inline-block px-4 py-1 rounded-full text-[10px] md:text-xs font-bold tracking-[0.2em] uppercase"
+                        style={{
+                          background: 'rgba(45, 10, 30, 0.75)',
+                          border: `1px solid ${accentColor}4D`,
+                          color: accentColor,
+                        }}
+                      >
+                        {tagline || 'PREMIUM PHYSICAL CARE'}
+                      </span>
+                    }
+                    titleNode={
+                      <h2 className="text-2xl sm:text-3xl font-elegant font-bold text-white leading-[1.4] break-keep">
+                        {title}
+                      </h2>
+                    }
+                    descriptionNode={
+                      <p className="text-sm sm:text-base text-[#EDE6DA]/85 leading-relaxed break-keep">
+                        {subtitle || heroMainCopy}
+                      </p>
+                    }
+                    priceNode={<PhysicalPriceShippingText livePrice={livePrice} />}
+                    optionNode={
+                      activeOptions && activeOptions.values && activeOptions.values.length > 0 ? (
+                        <ProductOptionDropdown
+                          label={`${activeOptions.name} 선택`}
+                          options={activeOptions.values.map((val: string): UnifiedProductOption => ({
+                            id: val,
+                            slug: productId,
+                            name: val,
+                            kind: 'physical_option',
+                            price: livePrice.effectivePrice,
+                            available: true,
+                            optionValue: val,
+                          }))}
+                          selectedId={selectedOption}
+                          placeholder="옵션을 선택하세요"
+                          errorMessage={showError && !selectedOption ? '필수 선택입니다' : undefined}
+                          onSelect={(opt) => {
+                            setSelectedOption(opt.optionValue || opt.id)
                             setShowError(false)
                           }}
-                          className={`w-full bg-white/[0.04] border ${showError && !selectedOption ? 'border-red-500/50' : 'border-white/10'} rounded-2xl px-6 py-4 text-white appearance-none outline-none focus:border-[var(--accent-gold)] transition-all cursor-pointer font-elegant`}
+                          theme={{
+                            triggerBg: 'rgba(255, 255, 255, 0.04)',
+                            triggerBorder: 'rgba(230, 190, 138, 0.35)',
+                            menuBg: '#160A1E',
+                            selectedBg: 'rgba(230, 190, 138, 0.16)',
+                            selectedBorder: 'rgba(230, 190, 138, 0.65)',
+                            accentText: accentColor,
+                            textPrimary: '#FAF7F2',
+                            textMuted: 'rgba(237, 230, 218, 0.65)',
+                            badgeBg: 'rgba(45, 10, 30, 0.8)',
+                            badgeText: accentColor,
+                            badgeBorder: 'rgba(230, 190, 138, 0.35)',
+                            radioSelectedBg: accentColor,
+                            radioBorder: 'rgba(230, 190, 138, 0.5)',
+                          }}
+                        />
+                      ) : null
+                    }
+                    buttonsNode={
+                      <div className="flex flex-col sm:flex-row gap-3 pt-1 items-stretch sm:items-center">
+                        <button
+                          onClick={handleAddToCart}
+                          disabled={!isActive}
+                          className={`flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-2xl font-bold text-base transition-all duration-300 border ${
+                            !isActive
+                              ? 'border-white/10 text-white/30 bg-white/[0.02] cursor-not-allowed'
+                              : 'hover:scale-[1.02] active:scale-95 border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-white/[0.02]'
+                          }`}
                         >
-                          <option value="" className="bg-[#0a0514]">옵션을 선택하세요</option>
-                          {activeOptions.values.map((val: string) => (
-                            <option key={val} value={val} className="bg-[#0a0514]">{val}</option>
-                          ))}
-                        </select>
-                        <div className="absolute right-6 top-1/2 -translate-y-1/2 pointer-events-none text-white/30 group-hover:text-[var(--accent-gold)] transition-colors">
-                          <ChevronDown className="w-5 h-5" />
-                        </div>
+                          장바구니 담기
+                        </button>
+                        <button
+                          onClick={handlePurchase}
+                          disabled={!isActive}
+                          className={`flex-grow-[1.3] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-2xl font-bold text-base transition-all duration-500 flex items-center justify-center gap-2 ${
+                            !isActive
+                              ? 'bg-white/10 text-white/40 cursor-not-allowed'
+                              : 'hover:scale-[1.02] active:scale-95 text-[#2D0A1E]'
+                          }`}
+                          style={isActive ? {
+                            background: 'linear-gradient(135deg, #E6BE8A 0%, #D8A48F 100%)',
+                            boxShadow: `0 0 30px ${accentColor}33`
+                          } : undefined}
+                        >
+                          {!isActive ? '현재 판매하지 않는 상품입니다' : (heroButtonText || '바로 구매하기')}
+                          {isActive && <ArrowRight className="w-4 h-4 text-[#2D0A1E]" />}
+                        </button>
                       </div>
-                    </div>
-                  )}
-
-                  <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md">
-                    <button 
-                      onClick={handleAddToCart}
-                      disabled={!isActive}
-                      className={`flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-2xl font-bold text-base transition-all duration-300 border ${
-                        !isActive
-                          ? 'border-white/10 text-white/30 bg-white/[0.02] cursor-not-allowed'
-                          : 'hover:scale-[1.02] active:scale-95 border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-white/[0.02]'
-                      }`}
-                    >
-                      장바구니 담기
-                    </button>
-                    <button 
-                      onClick={handlePurchase}
-                      disabled={!isActive}
-                      className={`flex-grow-[1.3] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-2xl font-bold text-base transition-all duration-500 flex items-center justify-center gap-2 ${
-                        !isActive
-                          ? 'bg-white/10 text-white/40 cursor-not-allowed'
-                          : 'hover:scale-[1.02] active:scale-95 text-[#2D0A1E]'
-                      }`}
-                      style={isActive ? {
-                        background: 'linear-gradient(135deg, #E6BE8A 0%, #D8A48F 100%)',
-                        boxShadow: `0 0 30px ${accentColor}33`
-                      } : undefined}
-                    >
-                      {!isActive ? '현재 판매하지 않는 상품입니다' : (heroButtonText || '바로 구매하기')}
-                      {isActive && <ArrowRight className="w-4 h-4 text-[#2D0A1E]" />}
-                    </button>
-                  </div>
-
-                  <PhysicalPriceShippingText livePrice={livePrice} />
+                    }
+                  />
                 </div>
               </Reveal>
             </section>

@@ -267,13 +267,13 @@ export default function BaekdohwaReportPage() {
                       <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#B7788D]/15 rounded-full blur-[90px] pointer-events-none" />
                     }
                     imageNode={
-                      <div className="relative w-full max-w-[420px] aspect-[4/3] rounded-2xl md:rounded-3xl overflow-hidden border border-white/10 shadow-2xl bg-black/30 group">
+                      <div className="relative w-full max-w-[400px] aspect-[3/4] rounded-2xl md:rounded-3xl overflow-hidden border border-white/10 shadow-2xl bg-black/30 group mx-auto">
                         <Image
                           src="/image/lovereport/the%20secret%20love%20map.webp"
                           alt="선천코드로 읽는 나의 사랑 설계도"
                           fill
-                          className="object-cover object-center group-hover:scale-105 transition-transform duration-700"
-                          sizes="(max-width: 1024px) 100vw, 420px"
+                          className="object-contain object-center group-hover:scale-105 transition-transform duration-700"
+                          sizes="(max-width: 1024px) 100vw, 400px"
                           priority
                         />
                       </div>

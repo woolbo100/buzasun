@@ -1,6 +1,6 @@
 'use client'
 
-import React from 'react'
+import React, { useState, useEffect } from 'react'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import Reveal from '@/components/Reveal'
@@ -17,12 +17,38 @@ import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
 import PhysicalPriceShippingText from '@/components/PhysicalPriceShippingText'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
 import RecommendedForCards from '@/components/RecommendedForCards'
+import ProductPurchaseSection from '@/components/ProductPurchaseSection'
+import ProductOptionDropdown, { UnifiedProductOption } from '@/components/ProductOptionDropdown'
+import { supabase } from '@/lib/supabase'
 
 export default function PinkLadyDetailPage() {
   useScrollAnimation()
   const router = useRouter()
   const { isActive } = useProductActiveStatus('pink-lady')
   const livePrice = useLiveProductPrice('pink-lady', 89000)
+  const [dbOptions, setDbOptions] = useState<any[]>([])
+  const [selectedOption, setSelectedOption] = useState<string>('')
+  const [showError, setShowError] = useState(false)
+
+  useEffect(() => {
+    async function fetchOptions() {
+      try {
+        const { data } = await supabase
+          .from('products')
+          .select('options')
+          .or('slug.eq."pink-lady",product_id.eq."pink-lady"')
+          .maybeSingle()
+        if (data?.options && Array.isArray(data.options)) {
+          setDbOptions(data.options)
+        }
+      } catch (err) {
+        console.error('Failed to load pink-lady options:', err)
+      }
+    }
+    fetchOptions()
+  }, [])
+
+  const activeOptions = dbOptions?.[0]
 
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -30,7 +56,15 @@ export default function PinkLadyDetailPage() {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
-    router.push('/checkout?productId=pink-lady')
+    if (activeOptions?.values?.length > 0 && !selectedOption) {
+      setShowError(true)
+      alert('옵션을 선택해주세요.')
+      return
+    }
+    const url = selectedOption
+      ? `/checkout?productId=pink-lady&option=${encodeURIComponent(selectedOption)}`
+      : '/checkout?productId=pink-lady'
+    router.push(url)
   }
 
   const handleAddToCart = (e: React.MouseEvent) => {
@@ -39,11 +73,17 @@ export default function PinkLadyDetailPage() {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
+    if (activeOptions?.values?.length > 0 && !selectedOption) {
+      setShowError(true)
+      alert('옵션을 선택해주세요.')
+      return
+    }
     addToCart({
       id: 'pink-lady',
       slug: 'pink-lady',
       name: '핑크레이디',
       price: livePrice.effectivePrice,
+      option: selectedOption || undefined,
       image: '/image/pinklady/p7.webp',
       type: 'physical',
       category: 'women-balance-care'
@@ -159,28 +199,102 @@ export default function PinkLadyDetailPage() {
                   </p>
                 </div>
 
-                <div className="flex flex-col items-center gap-6">
-                  <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md">
-                    <button 
-                      onClick={handleAddToCart}
-                      className="flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-transparent"
-                    >
-                      장바구니 담기
-                    </button>
-                    <button 
-                      onClick={handlePurchase}
-                      className="flex-grow-[1.5] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 hover:shadow-[0_0_35px_rgba(230,190,138,0.3)] flex items-center justify-center gap-2"
-                      style={{
-                        background: 'linear-gradient(135deg, #2D0A1E 0%, #1A0514 100%)',
-                        border: '1px solid rgba(230, 190, 138, 0.4)',
-                        color: '#E6BE8A',
-                      }}
-                    >
-                      바로 구매하기
-                      <ArrowRight className="w-4 h-4 text-[#E6BE8A]" />
-                    </button>
-                  </div>
-                  <PhysicalPriceShippingText livePrice={livePrice} />
+                <div className="mt-10 text-left">
+                  <ProductPurchaseSection
+                    cardClassName="rounded-3xl relative shadow-2xl p-6 sm:p-8 md:p-10 border border-[#E6BE8A]/25"
+                    cardStyle={{
+                      background: 'linear-gradient(135deg, rgba(45, 10, 30, 0.78) 0%, rgba(16, 6, 22, 0.95) 100%)',
+                      boxShadow: '0 12px 40px rgba(0, 0, 0, 0.45)',
+                    }}
+                    imageNode={
+                      <div className="relative w-full max-w-[400px] mx-auto aspect-[3/4] rounded-2xl overflow-hidden border border-[#E6BE8A]/25 shadow-2xl bg-white">
+                        <Image
+                          src="/image/pinklady/p7.webp"
+                          alt="Pink Lady Secret Ritual"
+                          fill
+                          sizes="(max-width: 1024px) 100vw, 400px"
+                          className="object-contain"
+                          priority
+                        />
+                      </div>
+                    }
+                    badgeNode={
+                      <span className="inline-block px-4 py-1 rounded-full text-[10px] md:text-xs font-bold tracking-[0.2em] uppercase text-[#E6BE8A] bg-[#2D0A1E]/85 border border-[#E6BE8A]/25">
+                        PRIVATE FEMININE RITUAL
+                      </span>
+                    }
+                    titleNode={
+                      <h2 className="text-2xl sm:text-3xl font-elegant font-bold text-white leading-[1.4] break-keep">
+                        핑크레이디 <span className="text-[#E6BE8A]">시크릿 리추얼</span>
+                      </h2>
+                    }
+                    descriptionNode={
+                      <p className="text-sm sm:text-base text-[#EDE6DA]/85 leading-relaxed break-keep">
+                        보이지 않는 곳까지 우아하게 관리하는 여성의 섬세한 밸런스 케어 루틴
+                      </p>
+                    }
+                    priceNode={<PhysicalPriceShippingText livePrice={livePrice} />}
+                    optionNode={
+                      activeOptions && activeOptions.values && activeOptions.values.length > 0 ? (
+                        <ProductOptionDropdown
+                          label={`${activeOptions.name} 선택`}
+                          options={activeOptions.values.map((val: string): UnifiedProductOption => ({
+                            id: val,
+                            slug: 'pink-lady',
+                            name: val,
+                            kind: 'physical_option',
+                            price: livePrice.effectivePrice,
+                            available: true,
+                            optionValue: val,
+                          }))}
+                          selectedId={selectedOption}
+                          placeholder="옵션을 선택하세요"
+                          errorMessage={showError && !selectedOption ? '필수 선택입니다' : undefined}
+                          onSelect={(opt) => {
+                            setSelectedOption(opt.optionValue || opt.id)
+                            setShowError(false)
+                          }}
+                          theme={{
+                            triggerBg: 'rgba(255, 255, 255, 0.04)',
+                            triggerBorder: 'rgba(230, 190, 138, 0.35)',
+                            menuBg: '#1B0714',
+                            selectedBg: 'rgba(230, 190, 138, 0.16)',
+                            selectedBorder: 'rgba(230, 190, 138, 0.65)',
+                            accentText: '#E6BE8A',
+                            textPrimary: '#FAF7F2',
+                            textMuted: 'rgba(237, 230, 218, 0.65)',
+                            badgeBg: 'rgba(45, 10, 30, 0.85)',
+                            badgeText: '#E6BE8A',
+                            badgeBorder: 'rgba(230, 190, 138, 0.35)',
+                            radioSelectedBg: '#E6BE8A',
+                            radioBorder: 'rgba(230, 190, 138, 0.5)',
+                          }}
+                        />
+                      ) : null
+                    }
+                    buttonsNode={
+                      <div className="flex flex-col sm:flex-row gap-3 pt-1 items-stretch sm:items-center">
+                        <button
+                          onClick={handleAddToCart}
+                          className="flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-transparent"
+                        >
+                          장바구니 담기
+                        </button>
+                        <button
+                          onClick={handlePurchase}
+                          className="flex-grow-[1.5] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 hover:shadow-[0_0_35px_rgba(230,190,138,0.3)] flex items-center justify-center gap-2"
+                          style={{
+                            background: 'linear-gradient(135deg, #2D0A1E 0%, #1A0514 100%)',
+                            border: '1px solid rgba(230, 190, 138, 0.4)',
+                            color: '#E6BE8A',
+                          }}
+                        >
+                          바로 구매하기
+                          <ArrowRight className="w-4 h-4 text-[#E6BE8A]" />
+                        </button>
+                      </div>
+                    }
+                  />
                 </div>
               </Reveal>
             </section>

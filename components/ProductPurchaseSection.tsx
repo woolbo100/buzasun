@@ -33,10 +33,12 @@ export default function ProductPurchaseSection({
 }: ProductPurchaseSectionProps) {
   return (
     <div className={wrapperClassName}>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-        {/* 좌측: 카드 외부 독립 상품 이미지 영역 */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+        {/* 좌측: 카드 외부 독립 상품 이미지 영역 (권장 세로 3:4 비율 프레임) */}
         <div className="lg:col-span-5 w-full flex justify-center">
-          {imageNode}
+          <div className="w-full max-w-[400px] mx-auto">
+            {imageNode}
+          </div>
         </div>
 
         {/* 우측: 기존 상품별 카드 디자인을 유지한 구매 영역 */}

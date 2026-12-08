@@ -380,7 +380,8 @@ export default function LoveSecretEbookPage() {
                     imageNode={
                       <HybridImageSlot
                         assetKey="hero"
-                        className="w-full aspect-square max-w-md mx-auto"
+                        imgClassName="object-contain"
+                        className="w-full aspect-[3/4] max-w-[400px] mx-auto"
                       />
                     }
                     badgeNode={
@@ -444,9 +445,11 @@ export default function LoveSecretEbookPage() {
                       ) : null
                     }
                     bundleNoticeNode={
-                      ebookOptions.activeOption.kind === 'digital_bundle' ? (
-                        <p className="text-[12px] text-[#EDE6DA]/80 bg-white/[0.04] rounded-xl px-3.5 py-2.5 border border-[#D4B2A7]/25 break-keep">
-                          안내: 이미 보유 중인 전자책이 포함된 번들을 선택하신 경우, 중복 지급되지 않고 미보유 전자책만 추가됩니다.
+                      ebookOptions.showDropdown ? (
+                        <p className="text-[12px] text-[#EDE6DA]/80 bg-white/[0.04] rounded-xl px-3.5 py-2.5 border border-[#D4B2A7]/25 break-keep min-h-[42px] flex items-center">
+                          {ebookOptions.activeOption.kind === 'digital_bundle'
+                            ? '안내: 이미 보유 중인 전자책이 포함된 번들을 선택하신 경우, 중복 지급되지 않고 미보유 전자책만 추가됩니다.'
+                            : '안내: 단품 또는 세트 구성을 선택해 바로 구매·장바구니에 담으실 수 있습니다.'}
                         </p>
                       ) : null
                     }
@@ -3733,7 +3736,7 @@ export default function LoveSecretEbookPage() {
 
         {/* 📱 모바일 화면 하단 고정 구매 바 (모바일 전용, PC에서는 숨김) */}
         <MobileStickyBuyBar
-          price={productData.price}
+          price={ebookOptions.activeOption.price}
           onPurchase={handlePurchase}
         />
       </GlobalBackground>

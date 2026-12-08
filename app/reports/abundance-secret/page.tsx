@@ -35,7 +35,9 @@ import {
 } from 'lucide-react'
 import RecommendedForCards, { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
-import EbookPurchaseSelector from '@/components/EbookPurchaseSelector'
+import ProductPurchaseSection from '@/components/ProductPurchaseSection'
+import ProductOptionDropdown from '@/components/ProductOptionDropdown'
+import { useEbookPurchaseOptions } from '@/hooks/useEbookPurchaseOptions'
 import { abundanceSecretAssets } from './assets'
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -168,6 +170,11 @@ export default function AbundanceSecretPage() {
   ]
 
   const livePrice = useLiveProductPrice(productData.productId, productData.price)
+  const ebookOptions = useEbookPurchaseOptions(
+    productData.productId,
+    productData.title + ' 3종 올인원 세트',
+    livePrice.effectivePrice
+  )
 
   const nextReview = () => {
     setReviewIndex((prev) => (prev + 1) % reviewCards.length)
@@ -177,25 +184,35 @@ export default function AbundanceSecretPage() {
     setReviewIndex((prev) => (prev - 1 + reviewCards.length) % reviewCards.length)
   }
 
-  // 구매 버튼 클릭 핸들러
+  // 구매 버튼 클릭 핸들러 (선택된 단품 또는 번들 SKU 전달)
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
-    router.push(productData.checkoutUrl)
+    if (!ebookOptions.activeRaw.available) {
+      alert(ebookOptions.activeRaw.reasonMessage || '현재 구매할 수 없는 상품입니다.')
+      return
+    }
+    const targetSlug = ebookOptions.activeRaw.slug || ebookOptions.activeRaw.id || productData.productId
+    router.push(`/checkout?productId=${encodeURIComponent(targetSlug)}`)
   }
 
-  // 장바구니 추가 핸들러
+  // 장바구니 추가 핸들러 (선택된 단품 또는 번들 SKU 전달)
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!ebookOptions.activeRaw.available) {
+      alert(ebookOptions.activeRaw.reasonMessage || '현재 장바구니에 담을 수 없는 상품입니다.')
+      return
+    }
+    const opt = ebookOptions.activeRaw
     addToCart({
-      id: productData.productId,
-      slug: productData.slug,
-      name: productData.title + ' 3종 올인원 세트',
-      price: livePrice.effectivePrice,
-      image: productData.heroImage,
-      type: productData.type,
+      id: opt.id || productData.productId,
+      slug: opt.slug || productData.slug,
+      name: opt.name || productData.title + ' 3종 올인원 세트',
+      price: opt.price || livePrice.effectivePrice,
+      image: opt.mainImage || productData.heroImage,
+      type: opt.type || productData.type,
       category: 'SECRET METHOD'
     }, 1)
-    alert("장바구니에 담았습니다.")
+    alert(`[${opt.name}] 상품이 장바구니에 담겼습니다.`)
   }
 
   // 샴페인 골드 & 전통 금박 구름 장식 구분선
@@ -318,91 +335,116 @@ export default function AbundanceSecretPage() {
                   </div>
                 </div>
 
-                {/* 3. Section 1: Hero Banner 3종 패키지 소개 상자 (단일 구매 영역) */}
-                <div className="w-full max-w-[1280px] mx-auto mb-16 mt-8">
-                  <div
-                    className="w-full rounded-[32px] md:rounded-[40px] p-6 sm:p-8 md:p-12 border border-[#947852]/40 text-left relative overflow-hidden shadow-2xl"
-                    style={{
+                {/* 3. Section 1: 좌측 독립 상품 이미지 + 우측 기존 스타일 구매 카드 */}
+                <div className="mb-16 mt-8">
+                  <ProductPurchaseSection
+                    cardClassName="w-full rounded-[32px] md:rounded-[40px] p-6 sm:p-8 lg:p-10 border border-[#947852]/40 text-left relative shadow-2xl"
+                    cardStyle={{
                       background: 'radial-gradient(ellipse at 50% 0%, rgba(120, 158, 144, 0.45) 0%, rgba(18, 38, 32, 0.92) 100%)',
                       boxShadow: '0 0 40px rgba(120, 158, 144, 0.12)'
                     }}
-                  >
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center relative z-10">
-                      {/* 좌측: 통합 배지, 큰 제목, 설명, 가격, 구매/장바구니 버튼 */}
-                      <div className="lg:col-span-7 space-y-5 md:space-y-6">
-                        <div className="flex flex-wrap gap-2">
-                          <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#8CD3B6]/25 border border-[#CBEBDE]/40 text-[#FAF7F2] text-xs font-bold tracking-wider whitespace-nowrap">
-                            풍요비책 3종 올인원 패키지
-                          </span>
-                        </div>
-
-                        <h2 className="text-2xl md:text-[36px] font-elegant font-bold text-white leading-[1.4] break-keep">
-                          &ldquo;부는 쫓아야 할 것이 아니라,<br className="hidden sm:inline" />
-                          <span className="text-[#AA8A57]">내면에서 &apos;여는&apos; 것이다.</span>&rdquo;
-                        </h2>
-
-                        <p className="text-[17px] md:text-[18px] text-[#F0EBE2] leading-[1.8] font-normal break-keep max-w-xl">
-                          이를 악물고 일해도 통장이 비어 있던 진짜 이유. 무의식의 가난 바이러스를 소각하고 황금의 비밀코드를 깨우는 황금의 비밀서(秘密書)
+                    imageNode={
+                      <HybridImageSlot
+                        assetKey="hero"
+                        imgClassName="object-contain"
+                        className="w-full aspect-[3/4] max-w-[400px] mx-auto"
+                      />
+                    }
+                    badgeNode={
+                      <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#8CD3B6]/25 border border-[#CBEBDE]/40 text-[#FAF7F2] text-xs font-bold tracking-wider whitespace-nowrap">
+                        풍요비책 3종 올인원 패키지
+                      </span>
+                    }
+                    titleNode={
+                      <h2 className="text-2xl md:text-[34px] font-elegant font-bold text-white leading-[1.4] break-keep">
+                        &ldquo;부는 쫓아야 할 것이 아니라,<br className="hidden sm:inline" />
+                        <span className="text-[#AA8A57]">내면에서 &apos;여는&apos; 것이다.</span>&rdquo;
+                      </h2>
+                    }
+                    descriptionNode={
+                      <p className="text-[16px] md:text-[17px] text-[#F0EBE2] leading-[1.8] font-normal break-keep max-w-xl">
+                        이를 악물고 일해도 통장이 비어 있던 진짜 이유. 무의식의 가난 바이러스를 소각하고 황금의 비밀코드를 깨우는 황금의 비밀서(秘密書)
+                      </p>
+                    }
+                    priceNode={
+                      <div className="flex items-baseline gap-3 pt-1 flex-wrap">
+                        <span className="text-3xl md:text-4xl font-elegant font-bold text-[#C2A477] tracking-tight">
+                          {ebookOptions.activeOption.price.toLocaleString()}원
+                        </span>
+                        {ebookOptions.activeOption.isSaleApplied && ebookOptions.activeOption.basePrice && (
+                          <>
+                            <span className="text-sm md:text-base text-[#EDE6DA]/40 line-through">
+                              정가 {ebookOptions.activeOption.basePrice.toLocaleString()}원
+                            </span>
+                            <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#8CD3B6]/20 border border-[#CBEBDE]/40 text-[#FAF7F2] text-xs md:text-sm font-bold whitespace-nowrap">
+                              {ebookOptions.activeOption.discountPercent}% OFF
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    }
+                    optionNode={
+                      ebookOptions.showDropdown ? (
+                        <ProductOptionDropdown
+                          label="상품 구성 선택"
+                          loading={ebookOptions.loading}
+                          options={ebookOptions.dropdownOptions}
+                          selectedId={ebookOptions.selectedId}
+                          onSelect={(opt) => ebookOptions.setSelectedId(opt.id)}
+                          theme={{
+                            triggerBg: 'rgba(255, 255, 255, 0.05)',
+                            triggerBorder: 'rgba(148, 120, 82, 0.45)',
+                            menuBg: '#10241E',
+                            selectedBg: 'rgba(58, 95, 83, 0.45)',
+                            selectedBorder: 'rgba(229, 195, 120, 0.7)',
+                            accentText: '#C2A477',
+                            textPrimary: '#FAF7F2',
+                            textMuted: 'rgba(237, 230, 218, 0.65)',
+                            badgeBg: 'rgba(140, 211, 182, 0.22)',
+                            badgeText: '#FAF7F2',
+                            badgeBorder: 'rgba(203, 235, 222, 0.4)',
+                            radioSelectedBg: '#C2A477',
+                            radioBorder: 'rgba(203, 235, 222, 0.5)',
+                          }}
+                        />
+                      ) : null
+                    }
+                    bundleNoticeNode={
+                      ebookOptions.showDropdown ? (
+                        <p className="text-[12px] text-[#EDE6DA]/80 bg-white/[0.04] rounded-xl px-3.5 py-2.5 border border-[#947852]/30 break-keep min-h-[42px] flex items-center">
+                          {ebookOptions.activeOption.kind === 'digital_bundle'
+                            ? '안내: 이미 보유 중인 전자책이 포함된 번들을 선택하신 경우, 중복 지급되지 않고 미보유 전자책만 추가됩니다.'
+                            : '안내: 단품 또는 세트 구성을 선택해 바로 구매·장바구니에 담으실 수 있습니다.'}
                         </p>
-
-                        {/* 가격 안내 */}
-                        <div className="flex items-baseline gap-3 pt-1 flex-wrap">
-                          <span className="text-3xl md:text-4xl font-elegant font-bold text-[#C2A477] tracking-tight">
-                            {livePrice.effectivePrice.toLocaleString()}원
-                          </span>
-                          {livePrice.isSaleApplied && (
-                            <>
-                              <span className="text-sm md:text-base text-[#EDE6DA]/40 line-through">
-                                정가 {livePrice.basePrice.toLocaleString()}원
-                              </span>
-                              <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#8CD3B6]/20 border border-[#CBEBDE]/40 text-[#FAF7F2] text-xs md:text-sm font-bold whitespace-nowrap">
-                                {livePrice.discountPercent}% OFF
-                              </span>
-                            </>
-                          )}
-                        </div>
-
-                        {/* 구매/장바구니 버튼 */}
-                        <div className="flex flex-col sm:flex-row gap-3 pt-2 items-stretch">
-                          <button
-                            type="button"
-                            onClick={handleAddToCart}
-                            className="py-3.5 px-5 sm:px-6 rounded-xl font-elegant font-medium text-sm md:text-base border border-[#947852]/40 text-[#AA8A57] hover:bg-[#789E90]/20 hover:border-[#CBEBDE]/50 transition-all duration-300 shrink-0 whitespace-nowrap text-center order-2 sm:order-1 flex items-center justify-center"
-                          >
-                            장바구니
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handlePurchase}
-                            className="py-3.5 px-6 rounded-xl font-elegant font-bold text-sm md:text-base hover:scale-[1.01] active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 text-[#FAF7F2] hover:brightness-110 order-1 sm:order-2 flex-1 sm:flex-initial"
-                            style={{
-                              background: 'linear-gradient(135deg, #3A5F53 0%, #25443B 100%)',
-                              border: '1.2px solid #E5C378',
-                              boxShadow: '0 0 10px rgba(194, 164, 119, 0.35), 0 3px 10px rgba(0, 0, 0, 0.3)'
-                            }}
-                          >
-                            <span>풍요비책 구매하기</span>
-                            <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
-                          </button>
-                        </div>
-
-                        <EbookPurchaseSelector
-                          baseProductId={productData.productId}
-                          fallbackName={productData.title}
-                          fallbackPrice={productData.price}
-                          fallbackImage={productData.heroImage}
-                        />
+                      ) : null
+                    }
+                    buttonsNode={
+                      <div className="flex flex-col sm:flex-row gap-3 pt-1 items-stretch sm:items-center">
+                        <button
+                          type="button"
+                          onClick={handleAddToCart}
+                          disabled={!ebookOptions.activeRaw.available}
+                          className="py-3.5 px-5 sm:px-6 rounded-xl font-elegant font-medium text-sm md:text-base border border-[#947852]/40 text-[#AA8A57] hover:bg-[#789E90]/20 hover:border-[#CBEBDE]/50 transition-all duration-300 shrink-0 whitespace-nowrap text-center order-2 sm:order-1 flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          장바구니
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handlePurchase}
+                          disabled={!ebookOptions.activeRaw.available}
+                          className="py-3.5 px-6 rounded-xl font-elegant font-bold text-sm md:text-base hover:scale-[1.01] active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 text-[#FAF7F2] hover:brightness-110 order-1 sm:order-2 flex-1 sm:flex-initial disabled:opacity-50 disabled:cursor-not-allowed"
+                          style={{
+                            background: 'linear-gradient(135deg, #3A5F53 0%, #25443B 100%)',
+                            border: '1.2px solid #E5C378',
+                            boxShadow: '0 0 10px rgba(194, 164, 119, 0.35), 0 3px 10px rgba(0, 0, 0, 0.3)'
+                          }}
+                        >
+                          <span>풍요비책 구매하기</span>
+                          <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
+                        </button>
                       </div>
-
-                      {/* 우측 목업 */}
-                      <div className="lg:col-span-5">
-                        <HybridImageSlot
-                          assetKey="hero"
-                          className="w-full aspect-square max-w-md mx-auto"
-                        />
-                      </div>
-                    </div>
-                  </div>
+                    }
+                  />
                 </div>
               </Reveal>
             </section>
@@ -3432,7 +3474,7 @@ export default function AbundanceSecretPage() {
 
         {/* 📱 모바일 화면 하단 고정 구매 바 */}
         <MobileStickyBuyBar
-          price={productData.price}
+          price={ebookOptions.activeOption.price}
           onPurchase={handlePurchase}
           buttonText="풍요비책 구매하기 →"
         />
