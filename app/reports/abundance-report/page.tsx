@@ -721,7 +721,7 @@ export default function AbundanceReportPage() {
                         onClick={handlePurchase}
                         className="w-full sm:w-auto min-w-[280px] sm:min-w-[320px] lg:min-w-[340px] py-4 sm:py-4.5 px-7 sm:px-8 rounded-2xl font-bold text-base sm:text-[16.5px] hover:scale-[1.01] active:scale-95 transition-all duration-300 bg-gradient-to-br from-[#3A5F53] to-[#25443B] border border-[#E5C378]/90 text-[#FAF7F2] shadow-[0_4px_18px_rgba(20,43,36,0.35)] hover:shadow-[0_0_22px_rgba(96,143,130,0.45)] hover:brightness-110 text-center"
                       >
-                        나의 선천코드 풍요 리포트 신청하기 · {livePrice.effectivePrice.toLocaleString()}원
+                        나의 선천코드 풍요 리포트 신청하기
                       </button>
                       <p className="mt-2.5 text-[12px] sm:text-[13px] text-[#8FB4A4]/85 font-light tracking-wide text-center lg:text-right">
                         1:1 맞춤 PDF · 오행 아트카드 + 수호자 카드 2종 증정

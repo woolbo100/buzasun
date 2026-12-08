@@ -702,7 +702,7 @@ export default function PremiumCompatibilityReportPage() {
                         onClick={handlePurchase}
                         className="w-full sm:w-auto min-w-[280px] sm:min-w-[320px] lg:min-w-[340px] py-4 sm:py-4.5 px-7 sm:px-8 rounded-2xl font-bold text-base sm:text-[16.5px] hover:scale-[1.01] active:scale-95 transition-all duration-300 bg-gradient-to-br from-[#5A2638] to-[#4A1F2D] border border-[rgba(199,169,122,0.45)] text-[#FAF6EE] shadow-[0_4px_18px_rgba(90,38,56,0.35)] hover:shadow-[0_0_22px_rgba(183,140,134,0.45)] hover:brightness-110 text-center"
                       >
-                        나의 선천코드 궁합 리포트 신청하기 · {livePrice.effectivePrice.toLocaleString()}원
+                        나의 선천코드 궁합 리포트 신청하기
                       </button>
                       <p className="mt-2.5 text-[12px] sm:text-[13px] text-[#D8BB94]/85 font-light tracking-wide text-center lg:text-right">
                         1:1 맞춤 PDF · 오행 아트카드 + 수호자 카드 2종 증정
