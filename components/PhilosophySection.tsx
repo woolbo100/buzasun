@@ -188,24 +188,12 @@ export default function PhilosophySection() {
         </div>
       </div>
 
-      {/* 2~6. 철학 텍스트 및 백도화 낙관 영역 */}
-      <div className="container-premium relative z-10 mt-14 md:mt-24">
+      {/* 2~5. 철학 텍스트 및 백도화 낙관 영역 */}
+      <div className="container-premium relative z-10 mt-14 md:mt-20">
         <div className="max-w-[900px] mx-auto px-2 sm:px-6 text-center flex flex-col items-center">
-          {/* 2. 영문 철학 라벨 */}
-          <motion.span
-            {...revealProps(0, 12, 0.9)}
-            className="block text-xs md:text-[13px] tracking-[0.38em] uppercase text-[var(--accent-gold)] opacity-85 font-medium mb-8 md:mb-10"
-          >
-            BAEKDOHWA PHILOSOPHY
-          </motion.span>
-
-          {/* 3. 철학 본문 문구 (3개 문단 순차 등장) */}
+          {/* 2. 철학 본문 문구 (2개 문단 순차 등장) */}
           <div className="space-y-7 md:space-y-9 text-[16px] sm:text-[18px] md:text-[21px] leading-[1.95] text-[#EDE6DA]/90 font-light break-keep">
-            <motion.p {...revealProps(0.25, 14, 0.95)}>
-              타고난 결을 읽는 것은 시작일 뿐입니다.
-            </motion.p>
-
-            <motion.p {...revealProps(0.5, 14, 0.95)}>
+            <motion.p {...revealProps(0.15, 14, 0.95)}>
               나를 이해한다는 것은
               <br />
               정해진 운명에 나를 맞추는 것이 아니라,
@@ -213,16 +201,16 @@ export default function PhilosophySection() {
               내 안에 잠들어 있던 가능성을 발견하는 일입니다.
             </motion.p>
 
-            <motion.p {...revealProps(0.75, 14, 0.95)}>
+            <motion.p {...revealProps(0.4, 14, 0.95)}>
               누구나 저마다의 결을 지니고 태어나지만,
               <br />
               어떤 모습으로 피어날지는 스스로 선택할 수 있습니다.
             </motion.p>
           </div>
 
-          {/* 4. 섬세한 금빛 장식선 */}
+          {/* 3. 섬세한 금빛 장식선 */}
           <motion.div
-            {...revealProps(1.0, 12, 0.9)}
+            {...revealProps(0.65, 12, 0.9)}
             className="my-10 md:my-14 flex justify-center pointer-events-none select-none"
           >
             <img
@@ -233,9 +221,9 @@ export default function PhilosophySection() {
             />
           </motion.div>
 
-          {/* 5. 백도화 시그니처 선언 문구 */}
+          {/* 4. 백도화 시그니처 선언 문구 */}
           <motion.p
-            {...revealProps(1.25, 14, 1.05)}
+            {...revealProps(0.9, 14, 1.05)}
             className="font-elegant font-semibold text-[26px] sm:text-[31px] md:text-[40px] leading-[1.6] tracking-[0.02em] break-keep"
             style={{
               color: 'var(--accent-gold)',
@@ -247,7 +235,7 @@ export default function PhilosophySection() {
             운명은 선택하는 것이다.
           </motion.p>
 
-          {/* 6. 붉은 백도화 낙관 */}
+          {/* 5. 붉은 백도화 낙관 */}
           <motion.div
             {...(prefersReducedMotion
               ? {}
@@ -255,7 +243,7 @@ export default function PhilosophySection() {
                   initial: { opacity: 0, scale: 1.06 },
                   whileInView: { opacity: 1, scale: 1 },
                   viewport: { once: true, amount: 0.2 as const },
-                  transition: { duration: 0.85, delay: 1.55, ease: EASE_OUT_EXPO },
+                  transition: { duration: 0.85, delay: 1.2, ease: EASE_OUT_EXPO },
                 })}
             className="mt-10 md:mt-14 flex justify-center select-none pointer-events-none"
           >
