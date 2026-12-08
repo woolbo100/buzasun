@@ -1,101 +1,221 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import Image from 'next/image'
 import { motion, useReducedMotion } from 'framer-motion'
-import { Pause, Play } from 'lucide-react'
 import Reveal from './Reveal'
+import { baekdohwaPhilosophyBrush } from '@/lib/philosophy-brush-data'
+import './philosophy-motion.css'
 
-const VIDEO_SRC = '/video/baekdohwa-philosophy-web.mp4'
-const POSTER_SRC = '/image/baekdohwa-philosophy-poster.webp'
+const ASSET_BASE = '/images/philosophy'
 const SEAL_SRC = '/image/baekdohwa-philosophy-seal.png'
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1]
 
+let cachedRevealsAt: Uint8Array | null = null
+
+function getRevealsAt(): Uint8Array {
+  if (cachedRevealsAt) return cachedRevealsAt
+  const packed = atob(baekdohwaPhilosophyBrush.runs)
+  const reveal = new Uint8Array(baekdohwaPhilosophyBrush.width * baekdohwaPhilosophyBrush.height)
+  let pixel = 0
+  for (let i = 0; i < packed.length; i += 3) {
+    const length = packed.charCodeAt(i) + (packed.charCodeAt(i + 1) << 8)
+    reveal.fill(packed.charCodeAt(i + 2), pixel, pixel + length)
+    pixel += length
+  }
+  if (pixel !== reveal.length) {
+    throw new Error('Invalid Baekdohwa stroke mask.')
+  }
+  cachedRevealsAt = reveal
+  return reveal
+}
+
+function waitForImage(img: HTMLImageElement): Promise<void> {
+  if (img.complete && img.naturalWidth > 0) {
+    return typeof img.decode === 'function' ? img.decode().catch(() => undefined) : Promise.resolve()
+  }
+  return new Promise((resolve, reject) => {
+    const onLoad = () => {
+      cleanup()
+      if (typeof img.decode === 'function') {
+        img.decode().then(resolve, () => resolve())
+      } else {
+        resolve()
+      }
+    }
+    const onError = () => {
+      cleanup()
+      reject(new Error(`Failed to load ${img.src}`))
+    }
+    const cleanup = () => {
+      img.removeEventListener('load', onLoad)
+      img.removeEventListener('error', onError)
+    }
+    img.addEventListener('load', onLoad, { once: true })
+    img.addEventListener('error', onError, { once: true })
+  })
+}
+
 export default function PhilosophySection() {
   const prefersReducedMotion = useReducedMotion()
-  const videoContainerRef = useRef<HTMLDivElement | null>(null)
-  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const motionRef = useRef<HTMLDivElement | null>(null)
 
-  const [shouldLoadVideo, setShouldLoadVideo] = useState(false)
-  const [isVideoReady, setIsVideoReady] = useState(false)
-  const [isPlaying, setIsPlaying] = useState(false)
-  const [hasEnded, setHasEnded] = useState(false)
-  const [usePosterFallback, setUsePosterFallback] = useState(false)
-  const [userPaused, setUserPaused] = useState(false)
-
-  // prefers-reduced-motion 환경에서는 자동재생을 생략하고 완성된 정지 이미지를 즉시 표시
   useEffect(() => {
-    if (prefersReducedMotion) {
-      setUsePosterFallback(true)
+    const container = motionRef.current
+    if (!container) return
+
+    const canvas = container.querySelector<HTMLCanvasElement>('.pm-ink')
+    const ink = container.querySelector<HTMLImageElement>('.pm-ink-final')
+    if (!canvas || !ink) return
+
+    const context = canvas.getContext('2d')
+    if (!context) return
+
+    let revealsAt: Uint8Array
+    try {
+      revealsAt = getRevealsAt()
+    } catch {
+      return
     }
-  }, [prefersReducedMotion])
 
-  // IntersectionObserver 기반 지연 로딩 및 1회 자동재생 제어
-  useEffect(() => {
-    if (prefersReducedMotion || usePosterFallback) return
-    const target = videoContainerRef.current
-    if (!target) return
+    const mask = document.createElement('canvas')
+    mask.width = canvas.width
+    mask.height = canvas.height
+    const maskContext = mask.getContext('2d')
+    if (!maskContext) return
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0]
-        if (!entry) return
+    const maskPixels = maskContext.createImageData(mask.width, mask.height)
+    const alpha = maskPixels.data
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sceneImages = Array.from(container.querySelectorAll<HTMLImageElement>('.pm-scene img'))
 
-        if (entry.isIntersecting) {
-          if (!shouldLoadVideo) {
-            setShouldLoadVideo(true)
-          }
-          const video = videoRef.current
-          if (video && !hasEnded && !userPaused) {
-            const playPromise = video.play()
-            if (playPromise && typeof playPromise.catch === 'function') {
-              playPromise.catch(() => {
-                // 모바일 자동재생 제한 또는 저전력 모드 시 대표 WebP 이미지로 자연스럽게 대체
-                setUsePosterFallback(true)
-              })
-            }
-          }
-        } else {
-          const video = videoRef.current
-          if (video && !video.paused && !hasEnded) {
-            video.pause()
-          }
-        }
-      },
-      { threshold: 0.25 }
+    let cancelled = false
+    let started = false
+    let rafId: number | null = null
+    let observer: IntersectionObserver | null = null
+
+    const ready = Promise.all(sceneImages.map(waitForImage)).then(
+      () => true,
+      () => false
     )
 
-    observer.observe(target)
-    return () => observer.disconnect()
-  }, [prefersReducedMotion, usePosterFallback, shouldLoadVideo, hasEnded, userPaused])
+    function renderFrame(frame: number) {
+      if (!context || !maskContext || !canvas || !ink) return
+      for (let i = 0, j = 3; i < revealsAt.length; i++, j += 4) {
+        const target = revealsAt[i]
+        alpha[j] = target === 255 ? 0 : target < frame ? 255 : target === frame ? 168 : 0
+      }
+      maskContext.putImageData(maskPixels, 0, 0)
 
-  // 비디오 소스가 마운트된 직후 화면 안에 있으면 즉시 재생 시도
-  useEffect(() => {
-    if (!shouldLoadVideo || prefersReducedMotion || usePosterFallback || hasEnded || userPaused) return
-    const video = videoRef.current
-    if (!video) return
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      context.drawImage(ink, 0, 0)
+      context.globalCompositeOperation = 'destination-in'
+      context.drawImage(mask, 0, 0)
+      context.globalCompositeOperation = 'source-over'
 
-    const playPromise = video.play()
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
-        setUsePosterFallback(true)
-      })
+      const tip = baekdohwaPhilosophyBrush.tips[frame]
+      if (!tip || tip.length !== 3) return
+      const [x, y, strength] = tip
+      if (!strength) return
+      const glow = context.createRadialGradient(x, y, 0, x, y, 19)
+      glow.addColorStop(0, `rgba(255, 238, 204, ${strength * 0.91})`)
+      glow.addColorStop(0.25, `rgba(255, 225, 172, ${strength * 0.48})`)
+      glow.addColorStop(0.62, `rgba(249, 208, 143, ${strength * 0.16})`)
+      glow.addColorStop(1, 'rgba(249, 208, 143, 0)')
+      context.fillStyle = glow
+      context.fillRect(x - 19, y - 19, 38, 38)
     }
-  }, [shouldLoadVideo, prefersReducedMotion, usePosterFallback, hasEnded, userPaused])
 
-  const handleTogglePlay = () => {
-    const video = videoRef.current
-    if (!video || hasEnded || usePosterFallback) return
-
-    if (video.paused) {
-      setUserPaused(false)
-      video.play().catch(() => setUsePosterFallback(true))
-    } else {
-      setUserPaused(true)
-      video.pause()
+    function resetMotion() {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId)
+        rafId = null
+      }
+      if (observer) {
+        observer.disconnect()
+        observer = null
+      }
+      started = false
+      delete container!.dataset.state
+      container!.classList.remove('pm-has-run')
+      ink!.hidden = true
+      canvas!.hidden = false
+      context!.clearRect(0, 0, canvas!.width, canvas!.height)
     }
-  }
+
+    async function start() {
+      if (started || cancelled) return
+      started = true
+      if (motionPreference.matches || !(await ready) || motionPreference.matches || cancelled) {
+        return
+      }
+      container!.dataset.state = 'playing'
+      container!.classList.add('pm-has-run')
+      const startTime = performance.now()
+      let last = -1
+
+      const tick = (now: number) => {
+        if (cancelled) return
+        const frame = Math.floor(((now - startTime) * baekdohwaPhilosophyBrush.fps) / 1000)
+        if (frame >= baekdohwaPhilosophyBrush.last || motionPreference.matches) {
+          ink!.hidden = false
+          canvas!.hidden = true
+          container!.dataset.state = 'complete'
+          rafId = null
+          return
+        }
+        if (frame !== last) {
+          renderFrame(frame)
+          last = frame
+        }
+        rafId = requestAnimationFrame(tick)
+      }
+
+      rafId = requestAnimationFrame(tick)
+    }
+
+    function observeAndPlay() {
+      resetMotion()
+      if (motionPreference.matches) return
+
+      if (!('IntersectionObserver' in window)) {
+        start()
+        return
+      }
+
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting || entry.intersectionRatio < 0.18) continue
+            observer?.disconnect()
+            observer = null
+            start()
+            break
+          }
+        },
+        { threshold: 0.18 }
+      )
+      observer.observe(container!)
+    }
+
+    // 페이지 최초 진입·새로고침·다른 페이지에서 메인 복귀 시 상태 초기화 후 감시 시작
+    observeAndPlay()
+
+    // 브라우저 뒤로가기 캐시(bfcache)로 메인 복귀 시에도 재생 상태 초기화
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        observeAndPlay()
+      }
+    }
+    window.addEventListener('pageshow', handlePageShow)
+
+    return () => {
+      cancelled = true
+      window.removeEventListener('pageshow', handlePageShow)
+      resetMotion()
+    }
+  }, [])
 
   const revealProps = (delay: number, yOffset = 15, duration = 0.95) =>
     prefersReducedMotion
@@ -114,7 +234,7 @@ export default function PhilosophySection() {
       className="relative w-full overflow-hidden pt-[var(--main-gap-section-half)] pb-20 md:pb-32"
       style={{ background: 'transparent' }}
     >
-      {/* 1. 섹션 도입부 + 백도화 철학 모션그래픽 작품형 컨테이너 영상 영역 */}
+      {/* 1. 섹션 도입부 + 백도화 철학 이미지 웹 모션 영역 */}
       <div className="container-premium relative z-10">
         {/* 섹션 헤더 (메인 페이지 공통 배지·제목·설명 규격 통일) */}
         <div className="text-center mb-[var(--main-gap-title-gallery)]">
@@ -162,76 +282,64 @@ export default function PhilosophySection() {
           </Reveal>
         </div>
 
+        {/* 3:1 비율 웹 모션 배너 (로즈플럼 배경 + 햇살 + 금박 + 꽃가지·꽃잎 + 붓글씨 캘리그라피) */}
         <div
-          ref={videoContainerRef}
-          className="relative w-full aspect-video rounded-2xl md:rounded-[20px] bg-[#0d0814] border border-[rgba(212,178,167,0.22)] shadow-[0_24px_70px_rgba(0,0,0,0.6)] overflow-hidden"
+          ref={motionRef}
+          className="philosophy-motion rounded-2xl md:rounded-[20px] ring-1 ring-[rgba(212,178,167,0.22)] shadow-[0_24px_70px_rgba(0,0,0,0.6)]"
+          data-philosophy-motion
+          role="img"
+          aria-label="백도화 철학. 다시, 나의 길을 쓰다."
         >
-          {/* 재생 실패·모바일 자동재생 제한·prefers-reduced-motion 시 대표 WebP 이미지 표시 */}
-          {usePosterFallback ? (
-            <Image
-              src={POSTER_SRC}
-              alt="백도화 철학 금박 회화"
-              fill
-              priority={false}
-              sizes="(max-width: 1440px) 100vw, 1360px"
-              className="object-cover"
-            />
-          ) : (
-            <video
-              ref={videoRef}
-              src={shouldLoadVideo ? VIDEO_SRC : undefined}
-              muted
-              playsInline
-              preload="none"
-              onLoadedData={() => setIsVideoReady(true)}
-              onPlay={() => setIsPlaying(true)}
-              onPause={() => setIsPlaying(false)}
-              onEnded={() => {
-                setHasEnded(true)
-                setIsPlaying(false)
-              }}
-              onError={() => setUsePosterFallback(true)}
-              className={`w-full h-full object-cover transition-opacity duration-700 ${
-                isVideoReady ? 'opacity-100' : 'opacity-0'
-              }`}
-            />
-          )}
-
-          {/* 상·하단 가장자리만 은은하게 정돈하는 미세 그라데이션 */}
-          <div
-            className="pointer-events-none absolute inset-x-0 top-0 h-10 md:h-14"
-            style={{
-              background: 'linear-gradient(to bottom, rgba(10, 5, 20, 0.45) 0%, rgba(10, 5, 20, 0) 100%)',
-            }}
+          <img
+            className="pm-poster"
+            src={`${ASSET_BASE}/baekdohwa-philosophy-poster.webp`}
+            width={2172}
+            height={724}
+            alt="백도화 철학. 다시, 나의 길을 쓰다."
           />
-          <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-12 md:h-16"
-            style={{
-              background: 'linear-gradient(to top, rgba(10, 5, 20, 0.55) 0%, rgba(10, 5, 20, 0) 100%)',
-            }}
-          />
-
-          {/* 접근성을 위한 절제된 재생·정지 제어 (재생 중 또는 일시정지 상태에서만 표시) */}
-          {!usePosterFallback && !hasEnded && shouldLoadVideo && (
-            <button
-              type="button"
-              onClick={handleTogglePlay}
-              aria-label={isPlaying ? '철학 영상 일시정지' : '철학 영상 재생'}
-              className="absolute bottom-3 right-3 md:bottom-5 md:right-6 z-10 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[#D4B2A7]/30 bg-[#0d0814]/60 backdrop-blur-sm text-[11px] tracking-[0.12em] text-[#D4B2A7]/85 hover:border-[#D4B2A7]/70 hover:text-[#F5E6D3] transition-colors duration-300"
-            >
-              {isPlaying ? (
-                <>
-                  <Pause className="w-3 h-3" />
-                  <span>정지</span>
-                </>
-              ) : (
-                <>
-                  <Play className="w-3 h-3" />
-                  <span>재생</span>
-                </>
-              )}
-            </button>
-          )}
+          <div className="pm-scene" aria-hidden="true">
+            <img
+              className="pm-background"
+              src={`${ASSET_BASE}/baekdohwa-philosophy-background.png`}
+              alt=""
+            />
+            <div className="pm-sun" />
+            <img
+              className="pm-foil"
+              src={`${ASSET_BASE}/baekdohwa-philosophy-gold-flow.png`}
+              alt=""
+            />
+            <img
+              className="pm-foil pm-foil-shine"
+              src={`${ASSET_BASE}/baekdohwa-philosophy-gold-flow.png`}
+              alt=""
+            />
+            <div className="pm-branch">
+              <img src={`${ASSET_BASE}/baekdohwa-philosophy-flower.png`} alt="" />
+              <img
+                className="pm-flower-shine"
+                src={`${ASSET_BASE}/baekdohwa-philosophy-flower.png`}
+                alt=""
+              />
+            </div>
+            <img
+              className="pm-petal pm-petal-one"
+              src={`${ASSET_BASE}/baekdohwa-philosophy-petal-1.png`}
+              alt=""
+            />
+            <img
+              className="pm-petal pm-petal-two"
+              src={`${ASSET_BASE}/baekdohwa-philosophy-petal-2.png`}
+              alt=""
+            />
+            <canvas className="pm-ink" width={900} height={364} />
+            <img
+              className="pm-ink pm-ink-final"
+              src={`${ASSET_BASE}/baekdohwa-philosophy-calligraphy.png`}
+              alt=""
+              hidden
+            />
+          </div>
         </div>
       </div>
 

@@ -1,0 +1,139 @@
+.philosophy-motion {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  background: #2b1d24;
+  container-type: inline-size;
+}
+
+.philosophy-motion [hidden] { display: none; }
+.philosophy-motion .pm-scene { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+.philosophy-motion[data-state="playing"] .pm-scene,
+.philosophy-motion[data-state="complete"] .pm-scene { visibility: visible; }
+.philosophy-motion[data-state="playing"] .pm-poster,
+.philosophy-motion[data-state="complete"] .pm-poster { visibility: hidden; }
+
+.philosophy-motion .pm-scene img,
+.philosophy-motion .pm-ink,
+.philosophy-motion .pm-poster { position: absolute; display: block; max-width: none; border: 0; }
+.philosophy-motion .pm-scene [hidden] { display: none; }
+.philosophy-motion .pm-background,
+.philosophy-motion .pm-poster { inset: 0; width: 100%; height: 100%; object-fit: contain; }
+
+.philosophy-motion .pm-sun {
+  position: absolute;
+  inset: 0 0 0 53%;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at 91% 9%, #f7cca25c, #edb7831c 40%, transparent 72%),
+    radial-gradient(ellipse 62% 22% at 66% 39%, #fff1cb25, transparent 85%);
+}
+.philosophy-motion .pm-sun::after {
+  content: "";
+  position: absolute;
+  width: 78%;
+  height: 25%;
+  right: 1%;
+  top: 26%;
+  transform: rotate(-29deg);
+  background: radial-gradient(ellipse, #ffe4bd31, transparent 72%);
+}
+
+.philosophy-motion .pm-foil {
+  left: -1.3352%;
+  top: 29.558%;
+  width: 103.8674%;
+  height: auto;
+  opacity: .43;
+  filter: sepia(.27) saturate(1.24);
+}
+.philosophy-motion .pm-foil-shine {
+  opacity: 0;
+  filter: brightness(1.55) sepia(.32) saturate(1.3);
+  mask-image: linear-gradient(90deg, transparent, #000 50%, transparent);
+  mask-size: 23% 100%;
+  mask-repeat: no-repeat;
+  mask-position: -32% 0;
+}
+
+.philosophy-motion .pm-branch {
+  position: absolute;
+  left: 54.9263%;
+  top: -7.0442%;
+  width: 48.5267%;
+  aspect-ratio: 3 / 2;
+  transform-origin: 92% 18%;
+}
+.philosophy-motion .pm-branch img { inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.philosophy-motion .pm-branch img:first-child { filter: saturate(.91) drop-shadow(-.37cqw .46cqw .69cqw #22131896); }
+.philosophy-motion .pm-flower-shine {
+  opacity: 0;
+  filter: brightness(1.23) sepia(.18) saturate(.94);
+  mask-image: radial-gradient(ellipse 27% 39% at center, #000, #0009 48%, transparent 100%);
+  mask-size: 145% 110%;
+  mask-position: 0 50%;
+  mask-repeat: no-repeat;
+}
+
+.philosophy-motion .pm-petal { opacity: 0; transform-origin: center; }
+.philosophy-motion .pm-petal-one { left: 69.98%; top: 56.35%; width: 4.282%; }
+.philosophy-motion .pm-petal-two { left: 93.00%; top: 52.76%; width: 3.545%; }
+
+.philosophy-motion .pm-ink {
+  left: 12.2468%;
+  top: 17.4033%;
+  width: 41.4365%;
+  height: auto;
+}
+
+.philosophy-motion.pm-has-run .pm-sun { animation: pm-sun-in 8.85s both; }
+.philosophy-motion.pm-has-run .pm-branch { animation: pm-branch-sway 11s both; }
+.philosophy-motion.pm-has-run .pm-flower-shine { animation: pm-flower-light 7.7s both; }
+.philosophy-motion.pm-has-run .pm-foil-shine { animation: pm-gold-sweep 6.4s 2.05s both linear; }
+.philosophy-motion.pm-has-run .pm-petal-one { animation: pm-petal-one 6s 3.55s both linear; }
+.philosophy-motion.pm-has-run .pm-petal-two { animation: pm-petal-two 5.7s 5s both linear; }
+
+@keyframes pm-sun-in {
+  0%, 7%, 100% { opacity: 0; }
+  32% { opacity: .68; }
+  63% { opacity: .49; }
+}
+@keyframes pm-branch-sway {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  23% { transform: translateY(.17cqw) rotate(1.22deg); }
+  57% { transform: translateY(.24cqw) rotate(-.47deg); }
+  79% { transform: translateY(.13cqw) rotate(-1.05deg); }
+}
+@keyframes pm-flower-light {
+  0%, 17% { opacity: 0; mask-position: -23% 50%; }
+  49% { opacity: .64; }
+  73% { opacity: .44; }
+  100% { opacity: 0; mask-position: 100% 50%; }
+}
+@keyframes pm-gold-sweep {
+  0% { opacity: 0; mask-position: -32% 0; }
+  23%, 69% { opacity: .93; }
+  100% { opacity: 0; mask-position: 132% 0; }
+}
+@keyframes pm-petal-one {
+  0% { opacity: 0; transform: translate(0,0) rotate(20deg) scaleX(.82); }
+  18% { opacity: .86; transform: translate(-2.8cqw,2.3cqw) rotate(49deg); }
+  54% { opacity: .76; transform: translate(-10.6cqw,6.4cqw) rotate(93deg) scaleX(.7); }
+  82% { opacity: .58; }
+  100% { opacity: 0; transform: translate(-19.3cqw,11.75cqw) rotate(145deg) scaleX(.82); }
+}
+@keyframes pm-petal-two {
+  0% { opacity: 0; transform: translate(0,0) rotate(20deg); }
+  21% { opacity: .86; transform: translate(-2.6cqw,2.4cqw) rotate(-11deg) scaleX(.72); }
+  60% { opacity: .71; transform: translate(-10.85cqw,7.3cqw) rotate(-58deg); }
+  100% { opacity: 0; transform: translate(-17.25cqw,12.57cqw) rotate(-84deg) scaleX(.84); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .philosophy-motion .pm-scene { visibility: hidden !important; }
+  .philosophy-motion .pm-poster { visibility: visible !important; }
+  .philosophy-motion .pm-scene * { animation: none !important; }
+}
