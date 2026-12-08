@@ -74,7 +74,7 @@ export default function ProductCards() {
 
             <Reveal delayMs={300}>
               <p className="text-base md:text-lg max-w-3xl mx-auto text-[#EDE6DA] opacity-80 leading-relaxed">
-                사랑과 인연, 풍요의 흐름 속에 숨겨진 나의 선천코드.<br />
+                사랑과 인연, 풍요의 흐름 속에 숨겨진 나의 선천코드<br />
                 타고난 나를 이해하고 새로운 운명의 방향을 발견하세요.
               </p>
             </Reveal>

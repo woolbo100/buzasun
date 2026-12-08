@@ -8,7 +8,7 @@ const ebooks = [
   {
     title: "연애비급",
     editorialTitle: "연애비급 (戀愛秘笈)",
-    hookCopy: "쫓아가는 연애를 끝내고, 사랑의 주도권을 되찾다.",
+    hookCopy: "쫓아가는 연애를 끝내고, 사랑의 주도권을 되찾다",
     desc: "반복되는 연애 패턴을 이해하고, 나만의 매력과 관계의 균형을 설계하는\n실전 심리 비급. 상대의 마음에 휘둘리지 않는 단단한 나를 만들어갑니다.",
     href: "/reports/love-secret",
     subLabel: "매력 각성 · 관계 심리 비급",
@@ -18,7 +18,7 @@ const ebooks = [
   {
     title: "재회비방",
     editorialTitle: "재회비방 (再會秘方)",
-    hookCopy: "떠나간 인연 앞에서, 다시 나의 가치를 세우다.",
+    hookCopy: "떠나간 인연 앞에서, 다시 나의 가치를 세우다",
     desc: "매달림과 설득이 아닌 심리적 거리와 관계의 재정립. 이별의 원인을 해독하고,\n더욱 단단해진 나로 새로운 관계의 가능성을 준비합니다.",
     href: "/reports/reunion-secret",
     subLabel: "관계 회복 · 역전 비방",
@@ -28,7 +28,7 @@ const ebooks = [
   {
     title: "풍요비책",
     editorialTitle: "풍요비책 (豐饒秘策)",
-    hookCopy: "상태를 바꾸면, 현실을 바라보는 방식이 달라진다.",
+    hookCopy: "상태를 바꾸면, 현실을 바라보는 방식이 달라진다",
     desc: "무의식에 자리 잡은 결핍의 패턴을 발견하고, 내면의 정화와 상태 전환을 통해 풍요의 감각을 일상에 체화하는 마음공부 실전 가이드입니다.",
     href: "/reports/abundance-secret",
     subLabel: "상태 · 주파수 비책",
@@ -38,7 +38,7 @@ const ebooks = [
   {
     title: "선천코드 비기",
     editorialTitle: "선천코드 비기 (先天秘記)",
-    hookCopy: "나를 이해하는 순간, 삶을 바라보는 시선이 달라진다.",
+    hookCopy: "나를 이해하는 순간, 삶을 바라보는 시선이 달라진다",
     desc: "사주 오행에 담긴 나만의 선천코드를 읽고, 타고난 강점과 매력, 반복되는 삶의 패턴을 발견합니다. 주어진 숙명 위에서 나다운 선택을 설계하는 자기이해의 지침서입니다.",
     href: "/reports/seoncheon-code-bigi",
     subLabel: "선천코드 · 명리 비기",
@@ -114,7 +114,7 @@ export default function Ebooks() {
 
             <Reveal delayMs={300}>
               <p className="text-base md:text-lg max-w-3xl mx-auto text-[#EDE6DA] opacity-80 leading-relaxed">
-                연애·풍요·재회의 '기준'을 만드는 4권의 시크릿 비첩.<br />
+                연애·풍요·재회의 '기준'을 만드는 4권의 시크릿 비첩<br />
                 지금 당신에게 필요한 흐름부터 선택하세요.
               </p>
             </Reveal>
