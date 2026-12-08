@@ -20,6 +20,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
   const [trackingNumberInput, setTrackingNumberInput] = useState('');
   const [shippingNoteInput, setShippingNoteInput] = useState('');
   const [savingShipping, setSavingShipping] = useState(false);
+  const [shippingError, setShippingError] = useState<string | null>(null);
 
   // 입금 확인 모달 상태
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
@@ -477,7 +478,10 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                       <label className="text-[10px] text-white/40 block font-bold mb-1">배송 상태</label>
                       <select
                         value={shippingStatusInput}
-                        onChange={(e) => setShippingStatusInput(e.target.value as any)}
+                        onChange={(e) => {
+                          setShippingStatusInput(e.target.value as any);
+                          if (shippingError) setShippingError(null);
+                        }}
                         className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[var(--accent-gold)]"
                       >
                         <option value="pending">배송 대기 (pending)</option>
@@ -487,48 +491,87 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                       </select>
                     </div>
                     <div>
-                      <label className="text-[10px] text-white/40 block font-bold mb-1">택배사</label>
+                      <label className="text-[10px] text-white/40 block font-bold mb-1">
+                        택배사
+                        {(shippingStatusInput === 'shipped' || shippingStatusInput === 'delivered') && (
+                          <span className="text-amber-300 ml-1">*</span>
+                        )}
+                      </label>
                       <input
                         type="text"
                         value={courierInput}
-                        onChange={(e) => setCourierInput(e.target.value)}
+                        onChange={(e) => {
+                          setCourierInput(e.target.value);
+                          if (shippingError) setShippingError(null);
+                        }}
                         placeholder="예: CJ대한통운"
                         className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[var(--accent-gold)]"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-white/40 block font-bold mb-1">송장번호</label>
+                      <label className="text-[10px] text-white/40 block font-bold mb-1">
+                        송장번호
+                        {(shippingStatusInput === 'shipped' || shippingStatusInput === 'delivered') && (
+                          <span className="text-amber-300 ml-1">*</span>
+                        )}
+                      </label>
                       <input
                         type="text"
                         value={trackingNumberInput}
-                        onChange={(e) => setTrackingNumberInput(e.target.value)}
+                        onChange={(e) => {
+                          setTrackingNumberInput(e.target.value);
+                          if (shippingError) setShippingError(null);
+                        }}
                         placeholder="송장번호 입력"
                         className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[var(--accent-gold)]"
                       />
                     </div>
                   </div>
+                  {shippingError && (
+                    <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 font-semibold">
+                      {shippingError}
+                    </div>
+                  )}
                   <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
                     <input
                       type="text"
                       value={shippingNoteInput}
                       onChange={(e) => setShippingNoteInput(e.target.value)}
-                      placeholder="배송 처리 메모 (감사 로그 기록)"
+                      placeholder="배송 처리 메모 (선택, 감사 로그 기록)"
                       className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none focus:border-[var(--accent-gold)]"
                     />
                     <button
                       type="button"
                       disabled={savingShipping}
                       onClick={async () => {
+                        const requiresTrackingInfo =
+                          shippingStatusInput === 'shipped' || shippingStatusInput === 'delivered';
+                        if (requiresTrackingInfo) {
+                          if (!courierInput.trim()) {
+                            const msg = '택배사를 입력해 주세요.';
+                            setShippingError(msg);
+                            alert(msg);
+                            return;
+                          }
+                          if (!trackingNumberInput.trim()) {
+                            const msg = '송장번호를 입력해 주세요.';
+                            setShippingError(msg);
+                            alert(msg);
+                            return;
+                          }
+                        }
+
                         try {
                           setSavingShipping(true);
+                          setShippingError(null);
                           const headers = await getAuthHeaders();
                           const res = await fetch(`/api/admin/orders/${order.id}/shipping`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json', ...headers },
                             body: JSON.stringify({
                               shippingStatus: shippingStatusInput,
-                              courier: courierInput,
-                              trackingNumber: trackingNumberInput,
+                              courier: courierInput.trim(),
+                              trackingNumber: trackingNumberInput.trim(),
                               note: shippingNoteInput,
                             }),
                           });
@@ -539,7 +582,9 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                           await fetchOrder();
                           alert('배송 정보가 저장되었습니다.');
                         } catch (err: any) {
-                          alert(err?.message || '배송 상태 저장 중 오류가 발생했습니다.');
+                          const msg = err?.message || '배송 상태 저장 중 오류가 발생했습니다.';
+                          setShippingError(msg);
+                          alert(msg);
                         } finally {
                           setSavingShipping(false);
                         }

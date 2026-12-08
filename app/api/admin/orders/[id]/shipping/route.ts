@@ -29,6 +29,21 @@ export async function POST(request: Request, { params }: { params: { id: string 
       )
     }
 
+    if (shippingStatus === 'shipped' || shippingStatus === 'delivered') {
+      if (!courier) {
+        return NextResponse.json(
+          { ok: false, code: 'MISSING_COURIER', message: '택배사를 입력해 주세요.' },
+          { status: 400 }
+        )
+      }
+      if (!trackingNumber) {
+        return NextResponse.json(
+          { ok: false, code: 'MISSING_TRACKING_NUMBER', message: '송장번호를 입력해 주세요.' },
+          { status: 400 }
+        )
+      }
+    }
+
     const admin = createSupabaseAdminClient()
     const { data, error } = await admin.rpc('update_order_shipping_status', {
       p_order_id: params.id,
