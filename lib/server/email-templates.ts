@@ -37,6 +37,8 @@ function getSiteBaseUrl(): string {
   const raw = (process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '')
   if (
     !raw ||
+    raw.includes('vercel.app') ||
+    raw.includes('localhost') ||
     raw === 'https://baekdohwa.com' ||
     raw === 'http://baekdohwa.com' ||
     raw === 'http://www.baekdohwa.com'
