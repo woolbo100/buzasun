@@ -580,11 +580,18 @@ export async function triggerMemberWelcomeAndAdminEmailsSafe(user: {
   email?: string | null
   created_at?: string | null
   email_confirmed_at?: string | null
+  app_metadata?: { provider?: string | null } | null
 }): Promise<{ welcomeTriggered: boolean; adminTriggered: boolean; reason?: string }> {
   try {
     const email = (user.email || '').trim()
     if (!user.id || !email || !email.includes('@')) {
       return { welcomeTriggered: false, adminTriggered: false, reason: 'MISSING_USER_EMAIL' }
+    }
+    // 이메일 인증이 비활성화된 일반(email) 가입은 이메일 소유권이 보장되지 않으므로
+    // 타인 이메일 도용·반복 가입 발송 악용 방지를 위해 OAuth(Google/Kakao) 검증 가입만 허용한다.
+    const provider = String(user.app_metadata?.provider || '').toLowerCase()
+    if (provider !== 'google' && provider !== 'kakao') {
+      return { welcomeTriggered: false, adminTriggered: false, reason: 'UNVERIFIED_PROVIDER_EXCLUDED' }
     }
     if (!user.email_confirmed_at) {
       return { welcomeTriggered: false, adminTriggered: false, reason: 'EMAIL_NOT_CONFIRMED' }
