@@ -17,6 +17,7 @@ import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
 import RecommendedForCards from '@/components/RecommendedForCards'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
+import ProductPurchaseSection from '@/components/ProductPurchaseSection'
 
 // 새로 추가된 18개 설득 블록 독립 컴포넌트들
 import LoveCoreDifferentiation from '@/components/reports/baekdohwa-report/LoveCoreDifferentiation'
@@ -108,7 +109,7 @@ export default function BaekdohwaReportPage() {
       id: 'baekdohwa-report',
       slug: 'baekdohwa-report',
       name: '선천코드 연애 리포트',
-      price: 39000,
+      price: livePrice.effectivePrice,
       image: '/image/love-code-bg.png',
       type: 'digital_report',
       category: 'PREMIUM REPORT'
@@ -254,92 +255,94 @@ export default function BaekdohwaReportPage() {
                   <div className="h-[1px] flex-1 bg-gradient-to-l from-transparent via-[#D5AFAD]/35 to-transparent" />
                 </div>
 
-                {/* 4. 메인 프리미엄 상품 소개 & 구매 CTA 상자 (하단 공감 문구와의 여유로운 숨 공간 확보) */}
-                <div className="max-w-[1280px] mx-auto mb-36 md:mb-48 lg:mb-52 text-left">
-                  <div 
-                    className="relative rounded-[32px] md:rounded-[40px] p-7 sm:p-10 lg:p-12 border border-[#D5AFAD]/35 overflow-hidden shadow-2xl"
-                    style={{
+                {/* 4. 좌측 독립 상품 이미지 + 우측 기존 스타일 구매 카드 */}
+                <div className="mb-36 md:mb-48 lg:mb-52">
+                  <ProductPurchaseSection
+                    cardClassName="relative rounded-[32px] md:rounded-[40px] p-7 sm:p-10 lg:p-12 border border-[#D5AFAD]/35 overflow-hidden shadow-2xl text-left"
+                    cardStyle={{
                       background: 'radial-gradient(ellipse at 50% 0%, rgba(139, 38, 62, 0.35) 0%, rgba(74, 35, 43, 0.3) 50%, rgba(10, 5, 20, 0.95) 100%)',
                       boxShadow: '0 0 60px rgba(183, 120, 141, 0.22)'
                     }}
-                  >
-                    {/* 은은한 배경 오라 */}
-                    <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#B7788D]/15 rounded-full blur-[90px] pointer-events-none" />
-
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center relative z-10">
-                      {/* 좌측 (약 58%): 라벨 + 메인 카피 + 설명 + 가격 + 버튼 */}
-                      <div className="lg:col-span-7 space-y-5 md:space-y-6">
-                        {/* 1. 상단 라벨 */}
-                        <div>
-                          <span className="inline-flex items-center justify-center py-1.5 px-3.5 rounded-full bg-[#87465B]/60 border border-[#D5AFAD]/60 text-[#FFF1E9] text-xs font-bold tracking-wider whitespace-nowrap">
-                            선천코드 연애 리포트
+                    glowNode={
+                      <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#B7788D]/15 rounded-full blur-[90px] pointer-events-none" />
+                    }
+                    imageNode={
+                      <div className="relative w-full max-w-[420px] aspect-[4/3] rounded-2xl md:rounded-3xl overflow-hidden border border-white/10 shadow-2xl bg-black/30 group">
+                        <Image
+                          src="/image/lovereport/the%20secret%20love%20map.webp"
+                          alt="선천코드로 읽는 나의 사랑 설계도"
+                          fill
+                          className="object-cover object-center group-hover:scale-105 transition-transform duration-700"
+                          sizes="(max-width: 1024px) 100vw, 420px"
+                          priority
+                        />
+                      </div>
+                    }
+                    badgeNode={
+                      <span className="inline-flex items-center justify-center py-1.5 px-3.5 rounded-full bg-[#87465B]/60 border border-[#D5AFAD]/60 text-[#FFF1E9] text-xs font-bold tracking-wider whitespace-nowrap">
+                        선천코드 연애 리포트
+                      </span>
+                    }
+                    titleNode={
+                      <h3 className="text-2xl sm:text-3xl md:text-[34px] font-elegant font-bold text-white leading-[1.35] md:leading-[1.4] break-keep">
+                        선천코드로 읽는 <span className="gradient-text-love">나의 사랑 설계도</span>
+                      </h3>
+                    }
+                    descriptionNode={
+                      <p className="text-[16px] md:text-[18px] text-[#EDE6DA]/90 leading-[1.7] font-light break-keep max-w-xl">
+                        나를 아는 것에서부터, 당신의 진짜 연애는 시작됩니다.
+                      </p>
+                    }
+                    priceNode={
+                      <div className="pt-2">
+                        <div className="flex flex-wrap items-baseline gap-3">
+                          <span className="text-3xl sm:text-4xl md:text-[42px] font-elegant font-bold text-[#FAF7F2] tracking-tight">
+                            {livePrice.effectivePrice.toLocaleString()}원
+                          </span>
+                          {livePrice.isSaleApplied && (
+                            <>
+                              <span className="text-sm md:text-base text-[#EDE6DA]/40 line-through">
+                                정가 {livePrice.basePrice.toLocaleString()}원
+                              </span>
+                              <span className="inline-flex items-center justify-center py-1 px-2.5 rounded-md bg-[#87465B] border border-[#D5AFAD] text-[#FFF1E9] text-xs font-bold whitespace-nowrap">
+                                {livePrice.discountPercent}% OFF
+                              </span>
+                            </>
+                          )}
+                          <span className="text-xs sm:text-sm text-[#D9A8A7] font-medium tracking-wide">
+                            1:1 맞춤 PDF 리포트 · 오행 아트카드 + 오행 수호자 카드 증정
                           </span>
                         </div>
-
-                        {/* 2. 메인 카피 (기존 히어로 하단 문구 적용) */}
-                        <h3 className="text-2xl sm:text-3xl md:text-[34px] font-elegant font-bold text-white leading-[1.35] md:leading-[1.4] break-keep">
-                          선천코드로 읽는 <span className="gradient-text-love">나의 사랑 설계도</span>
-                        </h3>
-
-                        {/* 3. 설명 문구 */}
-                        <p className="text-[16px] md:text-[18px] text-[#EDE6DA]/90 leading-[1.7] font-light break-keep max-w-xl">
-                          나를 아는 것에서부터, 당신의 진짜 연애는 시작됩니다.
+                        <p className="text-[12px] sm:text-[13px] leading-[1.5] text-[#EDE6DA]/75 font-light mt-1.5 break-keep">
+                          ※ 주문 접수 후 고객님의 사주 정보를 바탕으로 순차 제작되는 디지털 맞춤 리포트입니다.
                         </p>
-
-                        {/* 4. 가격 영역 & 5. 상품 정보 */}
-                        <div className="pt-2">
-                          <div className="flex flex-wrap items-baseline gap-3">
-                            <span className="text-3xl sm:text-4xl md:text-[42px] font-elegant font-bold text-[#FAF7F2] tracking-tight">
-                              {livePrice.effectivePrice.toLocaleString()}원
-                            </span>
-                            <span className="text-xs sm:text-sm text-[#D9A8A7] font-medium tracking-wide">
-                              1:1 맞춤 PDF 리포트 · 오행 아트카드 + 오행 수호자 카드 증정
-                            </span>
-                          </div>
-                          <p className="text-[12px] sm:text-[13px] leading-[1.5] text-[#EDE6DA]/75 font-light mt-1.5 break-keep">
-                            ※ 주문 접수 후 고객님의 사주 정보를 바탕으로 순차 제작되는 디지털 맞춤 리포트입니다.
-                          </p>
-                        </div>
-
-                        {/* 6. 구매 버튼 2개 */}
-                        <div className="flex flex-col sm:flex-row gap-3.5 pt-2 items-stretch sm:items-center">
-                          <button
-                            type="button"
-                            onClick={handleAddToCart}
-                            className="py-3.5 px-6 rounded-2xl font-bold text-sm md:text-base border border-[#B7788D]/45 text-[#E6BFA9] hover:bg-[#B7788D]/15 hover:border-[#B7788D]/70 transition-all duration-300 text-center shrink-0 order-2 sm:order-1"
-                          >
-                            장바구니 담기
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handlePurchase}
-                            className="py-4 px-8 rounded-2xl font-bold text-base md:text-lg hover:scale-[1.01] active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 text-[#FAF6EE] shadow-[0_4px_20px_rgba(125,73,84,0.35)] hover:shadow-[0_0_30px_rgba(181,121,135,0.45)] hover:brightness-110 flex-1 order-1 sm:order-2"
-                            style={{
-                              background: 'linear-gradient(135deg, #B57987 0%, #7D4954 100%)',
-                              border: '1px solid rgba(229, 196, 187, 0.5)',
-                            }}
-                          >
-                            <span>바로 신청하기</span>
-                            <ChevronRight className="w-5 h-5 text-[#FAF7F2] shrink-0" />
-                          </button>
-                        </div>
                       </div>
-
-                      {/* 우측 (약 42%): 프리미엄 리포트 대표 목업 이미지 */}
-                      <div className="lg:col-span-5 w-full flex justify-center">
-                        <div className="relative w-full max-w-[420px] aspect-[4/3] rounded-2xl md:rounded-3xl overflow-hidden border border-white/10 shadow-2xl bg-black/30 group">
-                          <Image
-                            src="/image/lovereport/the%20secret%20love%20map.webp"
-                            alt="선천코드로 읽는 나의 사랑 설계도"
-                            fill
-                            className="object-cover object-center group-hover:scale-105 transition-transform duration-700"
-                            sizes="(max-width: 1024px) 100vw, 420px"
-                            priority
-                          />
-                        </div>
+                    }
+                    optionNode={null}
+                    buttonsNode={
+                      <div className="flex flex-col sm:flex-row gap-3.5 pt-2 items-stretch sm:items-center">
+                        <button
+                          type="button"
+                          onClick={handleAddToCart}
+                          className="py-3.5 px-6 rounded-2xl font-bold text-sm md:text-base border border-[#B7788D]/45 text-[#E6BFA9] hover:bg-[#B7788D]/15 hover:border-[#B7788D]/70 transition-all duration-300 text-center shrink-0 order-2 sm:order-1"
+                        >
+                          장바구니 담기
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handlePurchase}
+                          className="py-4 px-8 rounded-2xl font-bold text-base md:text-lg hover:scale-[1.01] active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 text-[#FAF6EE] shadow-[0_4px_20px_rgba(125,73,84,0.35)] hover:shadow-[0_0_30px_rgba(181,121,135,0.45)] hover:brightness-110 flex-1 order-1 sm:order-2"
+                          style={{
+                            background: 'linear-gradient(135deg, #B57987 0%, #7D4954 100%)',
+                            border: '1px solid rgba(229, 196, 187, 0.5)',
+                          }}
+                        >
+                          <span>바로 신청하기</span>
+                          <ChevronRight className="w-5 h-5 text-[#FAF7F2] shrink-0" />
+                        </button>
                       </div>
-                    </div>
-                  </div>
+                    }
+                  />
                 </div>
 
                 {/* 6. 공감 문구 (핵심 카피 1: 왜 이별의 타이밍도, 상처받는 방식도 놀라울 만큼 닮아 있을까요?) */}

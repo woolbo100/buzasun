@@ -32,7 +32,9 @@ import {
 } from 'lucide-react'
 import RecommendedForCards from '@/components/RecommendedForCards'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
-import EbookPurchaseSelector from '@/components/EbookPurchaseSelector'
+import ProductPurchaseSection from '@/components/ProductPurchaseSection'
+import ProductOptionDropdown from '@/components/ProductOptionDropdown'
+import { useEbookPurchaseOptions } from '@/hooks/useEbookPurchaseOptions'
 import { loveSecretAssets } from './assets'
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -175,6 +177,11 @@ export default function LoveSecretEbookPage() {
   ]
 
   const livePrice = useLiveProductPrice(productData.productId, productData.price)
+  const ebookOptions = useEbookPurchaseOptions(
+    productData.productId,
+    productData.title + ' 3종 올인원 세트',
+    livePrice.effectivePrice
+  )
 
   const nextReview = () => {
     setReviewIndex((prev) => (prev + 1) % reviewCards.length)
@@ -184,25 +191,35 @@ export default function LoveSecretEbookPage() {
     setReviewIndex((prev) => (prev - 1 + reviewCards.length) % reviewCards.length)
   }
 
-  // 구매 버튼 클릭 핸들러 (기존 연애비급 결제 흐름 100% 동일 유지)
+  // 구매 버튼 클릭 핸들러 (선택된 단품 또는 번들 SKU 전달)
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
-    router.push(productData.checkoutUrl)
+    if (!ebookOptions.activeRaw.available) {
+      alert(ebookOptions.activeRaw.reasonMessage || '현재 구매할 수 없는 상품입니다.')
+      return
+    }
+    const targetSlug = ebookOptions.activeRaw.slug || ebookOptions.activeRaw.id || productData.productId
+    router.push(`/checkout?productId=${encodeURIComponent(targetSlug)}`)
   }
 
-  // 장바구니 추가 핸들러 (기존 연애비급 장바구니 연동 동일 유지)
+  // 장바구니 추가 핸들러 (선택된 단품 또는 번들 SKU 전달)
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (!ebookOptions.activeRaw.available) {
+      alert(ebookOptions.activeRaw.reasonMessage || '현재 장바구니에 담을 수 없는 상품입니다.')
+      return
+    }
+    const opt = ebookOptions.activeRaw
     addToCart({
-      id: productData.productId,
-      slug: productData.slug,
-      name: productData.title + ' 3종 올인원 세트',
-      price: livePrice.effectivePrice,
-      image: productData.heroImage,
-      type: productData.type,
+      id: opt.id || productData.productId,
+      slug: opt.slug || productData.slug,
+      name: opt.name || productData.title + ' 3종 올인원 세트',
+      price: opt.price || livePrice.effectivePrice,
+      image: opt.mainImage || productData.heroImage,
+      type: opt.type || productData.type,
       category: 'SECRET METHOD'
     }, 1)
-    alert("장바구니에 담았습니다.")
+    alert(`[${opt.name}] 상품이 장바구니에 담겼습니다.`)
   }
 
   // 샴페인 골드 & 핑크 매듭 장식 구분선 (전통적 기품 강조)
@@ -352,91 +369,113 @@ export default function LoveSecretEbookPage() {
                   </div>
                 </div>
 
-                {/* 3. Section 1: Hero Banner 3종 패키지 소개 상자 (1280px 너비 매칭, 단일 구매 영역) */}
-                <div className="w-full max-w-[1280px] mx-auto mb-16 mt-8">
-                  <div
-                    className="w-full rounded-[32px] md:rounded-[40px] p-6 sm:p-8 md:p-12 border border-[#D4B2A7]/40 text-left relative overflow-hidden shadow-2xl"
-                    style={{
+                {/* 3. Section 1: 좌측 독립 상품 이미지 + 우측 기존 스타일 구매 카드 */}
+                <div className="mb-16 mt-8">
+                  <ProductPurchaseSection
+                    cardClassName="w-full rounded-[32px] md:rounded-[40px] p-6 sm:p-8 lg:p-10 border border-[#D4B2A7]/40 text-left relative shadow-2xl"
+                    cardStyle={{
                       background: 'radial-gradient(ellipse at 50% 0%, rgba(139, 38, 62, 0.35) 0%, rgba(74, 35, 43, 0.3) 50%, rgba(10, 5, 20, 0.95) 100%)',
                       boxShadow: '0 0 60px rgba(186, 141, 126, 0.25)'
                     }}
-                  >
-                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center relative z-10">
-                      {/* 좌측: 통합 배지, 큰 제목, 설명, 1줄 가격, 간결한 구매/장바구니 버튼 */}
-                      <div className="lg:col-span-7 space-y-5 md:space-y-6">
-                        {/* 상단 통합 배지 */}
-                        <div>
-                          <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#87465B] border border-[#D5AFAD] text-[#FFF1E9] text-xs font-bold tracking-wider whitespace-nowrap">
-                            연애비급 3종 올인원 패키지
-                          </span>
-                        </div>
-
-                        {/* 큰 제목 유지 & 두 줄 이내 설명 */}
-                        <h2 className="text-2xl md:text-[36px] font-elegant font-bold text-white leading-[1.4] break-keep">
-                          &ldquo;사랑은 노력으로 만들어지지 않는다.<br className="hidden sm:inline" />
-                          <span className="text-[#E5C4BB]">네가 서 있는 자리가 결과를 만든다.</span>&rdquo;
-                        </h2>
-
-                        <p className="text-[17px] md:text-[18px] text-[#D5C2C6] leading-[1.8] font-normal break-keep max-w-xl">
-                          착하게 맞출수록 가벼워지던 관계의 끝에서 남자의 무의식을 흔들고<br />
-                          관계의 주도권을 되찾는 22가지 비밀 법칙
+                    imageNode={
+                      <HybridImageSlot
+                        assetKey="hero"
+                        className="w-full aspect-square max-w-md mx-auto"
+                      />
+                    }
+                    badgeNode={
+                      <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#87465B] border border-[#D5AFAD] text-[#FFF1E9] text-xs font-bold tracking-wider whitespace-nowrap">
+                        연애비급 3종 올인원 패키지
+                      </span>
+                    }
+                    titleNode={
+                      <h2 className="text-2xl md:text-[34px] font-elegant font-bold text-white leading-[1.4] break-keep">
+                        &ldquo;사랑은 노력으로 만들어지지 않는다.<br className="hidden sm:inline" />
+                        <span className="text-[#E5C4BB]">네가 서 있는 자리가 결과를 만든다.</span>&rdquo;
+                      </h2>
+                    }
+                    descriptionNode={
+                      <p className="text-[16px] md:text-[17px] text-[#D5C2C6] leading-[1.8] font-normal break-keep max-w-xl">
+                        착하게 맞출수록 가벼워지던 관계의 끝에서 남자의 무의식을 흔들고<br />
+                        관계의 주도권을 되찾는 22가지 비밀 법칙
+                      </p>
+                    }
+                    priceNode={
+                      <div className="flex items-baseline gap-3 pt-1 flex-wrap">
+                        <span className="text-3xl md:text-4xl font-elegant font-bold text-[#E5C4BB] tracking-tight">
+                          {ebookOptions.activeOption.price.toLocaleString()}원
+                        </span>
+                        {ebookOptions.activeOption.isSaleApplied && ebookOptions.activeOption.basePrice && (
+                          <>
+                            <span className="text-sm md:text-base text-[#EDE6DA]/40 line-through">
+                              정가 {ebookOptions.activeOption.basePrice.toLocaleString()}원
+                            </span>
+                            <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#87465B] border border-[#D5AFAD] text-[#FFF1E9] text-xs md:text-sm font-bold whitespace-nowrap">
+                              {ebookOptions.activeOption.discountPercent}% OFF
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    }
+                    optionNode={
+                      ebookOptions.showDropdown ? (
+                        <ProductOptionDropdown
+                          label="상품 구성 선택"
+                          loading={ebookOptions.loading}
+                          options={ebookOptions.dropdownOptions}
+                          selectedId={ebookOptions.selectedId}
+                          onSelect={(opt) => ebookOptions.setSelectedId(opt.id)}
+                          theme={{
+                            triggerBg: 'rgba(255, 255, 255, 0.05)',
+                            triggerBorder: 'rgba(212, 178, 167, 0.4)',
+                            menuBg: '#1B0B1E',
+                            selectedBg: 'rgba(135, 70, 91, 0.28)',
+                            selectedBorder: 'rgba(229, 196, 187, 0.65)',
+                            accentText: '#E5C4BB',
+                            textPrimary: '#FAF7F2',
+                            textMuted: 'rgba(237, 230, 218, 0.65)',
+                            badgeBg: '#87465B',
+                            badgeText: '#FFF1E9',
+                            badgeBorder: '#D5AFAD',
+                            radioSelectedBg: '#B57987',
+                            radioBorder: 'rgba(229, 196, 187, 0.55)',
+                          }}
+                        />
+                      ) : null
+                    }
+                    bundleNoticeNode={
+                      ebookOptions.activeOption.kind === 'digital_bundle' ? (
+                        <p className="text-[12px] text-[#EDE6DA]/80 bg-white/[0.04] rounded-xl px-3.5 py-2.5 border border-[#D4B2A7]/25 break-keep">
+                          안내: 이미 보유 중인 전자책이 포함된 번들을 선택하신 경우, 중복 지급되지 않고 미보유 전자책만 추가됩니다.
                         </p>
-
-                        {/* 가격 내부 네모상자 제거: 19,000원 가장 크게, 정가와 할인율은 작게 한 줄 정리 */}
-                        <div className="flex items-baseline gap-3 pt-1 flex-wrap">
-                          <span className="text-3xl md:text-4xl font-elegant font-bold text-[#E5C4BB] tracking-tight">
-                            {livePrice.effectivePrice.toLocaleString()}원
-                          </span>
-                          {livePrice.isSaleApplied && (
-                            <>
-                              <span className="text-sm md:text-base text-[#EDE6DA]/40 line-through">
-                                정가 {livePrice.basePrice.toLocaleString()}원
-                              </span>
-                              <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#87465B] border border-[#D5AFAD] text-[#FFF1E9] text-xs md:text-sm font-bold whitespace-nowrap">{livePrice.discountPercent}% OFF</span>
-                            </>
-                          )}
-                        </div>
-
-                        {/* 구매 버튼 문구 간결화 & 장바구니 보조 버튼 */}
-                        <div className="flex flex-col sm:flex-row gap-3 pt-2 items-stretch sm:items-center">
-                          <button
-                            type="button"
-                            onClick={handleAddToCart}
-                            className="py-3 px-4 sm:px-5 rounded-xl font-elegant font-medium text-xs md:text-sm border border-[#D4B2A7]/40 text-[#D4B2A7] hover:bg-[#A66B73]/15 hover:border-[#D4B2A7]/70 transition-all duration-300 shrink-0 whitespace-nowrap text-center order-2 sm:order-1"
-                          >
-                            장바구니
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handlePurchase}
-                            className="py-3.5 px-6 rounded-xl font-elegant font-bold text-sm md:text-base hover:scale-[1.01] active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 text-[#FAF6EE] shadow-[0_4px_20px_rgba(125,73,84,0.35)] hover:shadow-[0_0_30px_rgba(181,121,135,0.45)] hover:brightness-110 order-1 sm:order-2 flex-1 sm:flex-initial"
-                            style={{
-                              background: 'linear-gradient(135deg, #B57987 0%, #7D4954 100%)',
-                              border: '1px solid rgba(229, 196, 187, 0.5)',
-                            }}
-                          >
-                            <span>연애비급 구매하기</span>
-                            <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
-                          </button>
-                        </div>
-
-                        <EbookPurchaseSelector
-                          baseProductId={productData.productId}
-                          fallbackName={productData.title}
-                          fallbackPrice={productData.price}
-                          fallbackImage={productData.heroImage}
-                        />
+                      ) : null
+                    }
+                    buttonsNode={
+                      <div className="flex flex-col sm:flex-row gap-3 pt-1 items-stretch sm:items-center">
+                        <button
+                          type="button"
+                          onClick={handleAddToCart}
+                          disabled={!ebookOptions.activeRaw.available}
+                          className="py-3 px-4 sm:px-5 rounded-xl font-elegant font-medium text-xs md:text-sm border border-[#D4B2A7]/40 text-[#D4B2A7] hover:bg-[#A66B73]/15 hover:border-[#D4B2A7]/70 transition-all duration-300 shrink-0 whitespace-nowrap text-center order-2 sm:order-1 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          장바구니
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handlePurchase}
+                          disabled={!ebookOptions.activeRaw.available}
+                          className="py-3.5 px-6 rounded-xl font-elegant font-bold text-sm md:text-base hover:scale-[1.01] active:scale-95 transition-all duration-300 flex items-center justify-center gap-2 text-[#FAF6EE] shadow-[0_4px_20px_rgba(125,73,84,0.35)] hover:shadow-[0_0_30px_rgba(181,121,135,0.45)] hover:brightness-110 order-1 sm:order-2 flex-1 sm:flex-initial disabled:opacity-50 disabled:cursor-not-allowed"
+                          style={{
+                            background: 'linear-gradient(135deg, #B57987 0%, #7D4954 100%)',
+                            border: '1px solid rgba(229, 196, 187, 0.5)',
+                          }}
+                        >
+                          <span>연애비급 구매하기</span>
+                          <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
+                        </button>
                       </div>
-
-                      {/* 우측: 목업 이미지 유지 (글과 이미지 사이 여백 충분히 확보) */}
-                      <div className="lg:col-span-5">
-                        <HybridImageSlot
-                          assetKey="hero"
-                          className="w-full aspect-square max-w-md mx-auto"
-                        />
-                      </div>
-                    </div>
-                  </div>
+                    }
+                  />
                 </div>
               </Reveal>
             </section>
