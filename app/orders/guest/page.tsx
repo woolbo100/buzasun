@@ -49,7 +49,7 @@ export default function GuestOrderLookupPage() {
       await downloadSignedPdf(json.signedUrl, json.fileName || 'baekdohwa-document.pdf')
       setDownloadFeedback({
         type: 'success',
-        text: `다운로드 링크가 발급되었습니다. (${json.expiresInSeconds}초간 유효) 링크가 만료되면 다시 다운로드 버튼을 눌러 주세요.`,
+        text: '다운로드가 시작되었습니다.',
       })
     } catch (err: any) {
       setDownloadFeedback({
@@ -398,9 +398,21 @@ export default function GuestOrderLookupPage() {
                         )
                       })}
                       {downloadFeedback && (
-                        <p className={`text-xs p-3 rounded-xl border ${downloadFeedback.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800'}`}>
-                          {downloadFeedback.text}
-                        </p>
+                        downloadFeedback.type === 'success' ? (
+                          <div className="text-xs p-3 rounded-xl border bg-emerald-50 border-emerald-200 text-emerald-800 space-y-1 leading-relaxed break-keep">
+                            <p className="font-bold flex items-center gap-1.5">
+                              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-700" />
+                              <span>다운로드가 시작되었습니다.</span>
+                            </p>
+                            <p className="font-normal text-emerald-700/90">
+                              구매하신 콘텐츠는 나의 비밀서재에서 다시 다운로드하실 수 있습니다.
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="text-xs p-3 rounded-xl border bg-rose-50 border-rose-200 text-rose-800">
+                            {downloadFeedback.text}
+                          </p>
+                        )
                       )}
                     </div>
                   ) : (

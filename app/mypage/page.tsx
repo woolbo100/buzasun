@@ -208,7 +208,7 @@ function MyPageContent() {
 
       setDownloadSuccesses((prev) => ({
         ...prev,
-        [params.key]: `다운로드 링크가 발급되었습니다. (${json.expiresInSeconds}초간 유효) 링크가 만료되면 다시 다운로드 버튼을 눌러 주세요.`,
+        [params.key]: '다운로드가 시작되었습니다.',
       }))
     } catch (err: any) {
       setDownloadErrors((prev) => ({
@@ -415,9 +415,15 @@ function MyPageContent() {
                             </button>
 
                             {okMsg && (
-                              <p className="text-xs text-[#22663D] bg-[#EBF5EE] border border-[#B7DEC4] rounded-xl p-3 leading-relaxed">
-                                {okMsg}
-                              </p>
+                              <div className="text-xs text-[#22663D] bg-[#EBF5EE] border border-[#B7DEC4] rounded-xl p-3 space-y-1 leading-relaxed break-keep">
+                                <p className="font-bold flex items-center gap-1.5">
+                                  <CheckCircle2 className="w-4 h-4 shrink-0 text-[#22663D]" />
+                                  <span>다운로드가 시작되었습니다.</span>
+                                </p>
+                                <p className="font-normal text-[#2D6E47] pl-5.5">
+                                  구매하신 콘텐츠는 나의 비밀서재에서 다시 다운로드하실 수 있습니다.
+                                </p>
+                              </div>
                             )}
 
                             {errMsg && (
@@ -558,9 +564,15 @@ function MyPageContent() {
                               </button>
 
                               {okMsg && (
-                                <p className="text-xs text-[#22663D] bg-[#EBF5EE] border border-[#B7DEC4] rounded-xl p-3 leading-relaxed">
-                                  {okMsg}
-                                </p>
+                                <div className="text-xs text-[#22663D] bg-[#EBF5EE] border border-[#B7DEC4] rounded-xl p-3 space-y-1 leading-relaxed break-keep">
+                                  <p className="font-bold flex items-center gap-1.5">
+                                    <CheckCircle2 className="w-4 h-4 shrink-0 text-[#22663D]" />
+                                    <span>다운로드가 시작되었습니다.</span>
+                                  </p>
+                                  <p className="font-normal text-[#2D6E47] pl-5.5">
+                                    구매하신 콘텐츠는 나의 비밀서재에서 다시 다운로드하실 수 있습니다.
+                                  </p>
+                                </div>
                               )}
 
                               {errMsg && (
