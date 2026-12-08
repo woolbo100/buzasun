@@ -3089,7 +3089,7 @@ export default function AbundanceSecretPage() {
                           비용
                         </span>
                         <div className="text-[28px] md:text-[32px] font-bold font-elegant text-[#FAF7F2] leading-none mb-2">
-                          19,000<span className="text-[18px] font-normal text-[#C2A477] ml-1">원</span>
+                          {livePrice.effectivePrice.toLocaleString()}<span className="text-[18px] font-normal text-[#C2A477] ml-1">원</span>
                           <span className="text-[13px] md:text-[14px] font-normal text-[#FAF6EE]/80 ml-2 font-sans">(영구 소장)</span>
                         </div>
                         <p className="text-[16px] md:text-[17px] text-[#EDE6DA] leading-[1.7] break-keep">
@@ -3345,7 +3345,7 @@ export default function AbundanceSecretPage() {
 
                       <p className="text-[#F0EBE2] text-[16px] sm:text-[17px] md:text-[18px] font-normal leading-[1.8] break-keep">
                         돈을 쫓아가는 삶을 멈추고, 돈이 나를 찾아오게 만드십시오.<br />
-                        평생을 관통하는 부의 회로를 지금 소장하십시오.
+                        단 {livePrice.effectivePrice.toLocaleString()}원으로 평생을 관통하는 부의 회로를 소장하십시오.
                       </p>
                     </div>
                   </div>

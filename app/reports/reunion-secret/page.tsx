@@ -3072,7 +3072,7 @@ export default function ReunionSecretPage() {
                           비용
                         </span>
                         <div className="text-[28px] md:text-[32px] font-bold font-elegant text-[#FAF7F2] leading-none mb-1">
-                          단 19,000<span className="text-[18px] font-normal text-[#C2A477] ml-1">원</span>
+                          단 {livePrice.effectivePrice.toLocaleString()}<span className="text-[18px] font-normal text-[#C2A477] ml-1">원</span>
                           <span className="text-[13px] md:text-[14px] font-normal text-[#FAF6EE]/80 ml-2 font-sans">(영구 소장)</span>
                         </div>
                       </div>

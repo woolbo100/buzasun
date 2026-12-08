@@ -3245,7 +3245,7 @@ export default function LoveSecretEbookPage() {
                           비용
                         </span>
                         <div className="text-[28px] md:text-[32px] font-bold font-elegant text-[#FAF7F2] leading-none mb-2">
-                          19,000<span className="text-[18px] font-normal text-[#E5C4BB] ml-1">원</span>
+                          {livePrice.effectivePrice.toLocaleString()}<span className="text-[18px] font-normal text-[#E5C4BB] ml-1">원</span>
                           <span className="text-[13px] md:text-[14px] font-normal text-[#FAF6EE]/80 ml-2 font-sans">(영구 소장)</span>
                         </div>
                         <p className="text-[16px] md:text-[17px] text-[#EDE6DA] leading-[1.7] break-keep">
