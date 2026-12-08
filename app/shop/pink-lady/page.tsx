@@ -19,6 +19,16 @@ import InactiveProductBanner from '@/components/InactiveProductBanner'
 import RecommendedForCards from '@/components/RecommendedForCards'
 import ProductPurchaseSection from '@/components/ProductPurchaseSection'
 import ProductOptionDropdown, { UnifiedProductOption } from '@/components/ProductOptionDropdown'
+import {
+  PHYSICAL_CARD_CLASS,
+  PHYSICAL_CARD_STYLE,
+  PHYSICAL_BADGE_CLASS,
+  PHYSICAL_CART_BTN_CLASS,
+  PHYSICAL_BUY_BTN_CLASS,
+  PHYSICAL_BUY_BTN_STYLE,
+  PHYSICAL_DROPDOWN_THEME,
+  PhysicalPriceDisplay,
+} from '@/components/PhysicalPurchaseTheme'
 import { supabase } from '@/lib/supabase'
 
 export default function PinkLadyDetailPage() {
@@ -201,13 +211,10 @@ export default function PinkLadyDetailPage() {
 
                 <div className="mt-10 text-left">
                   <ProductPurchaseSection
-                    cardClassName="rounded-3xl relative shadow-2xl p-6 sm:p-8 md:p-10 border border-[#E6BE8A]/25"
-                    cardStyle={{
-                      background: 'linear-gradient(135deg, rgba(45, 10, 30, 0.78) 0%, rgba(16, 6, 22, 0.95) 100%)',
-                      boxShadow: '0 12px 40px rgba(0, 0, 0, 0.45)',
-                    }}
+                    cardClassName={PHYSICAL_CARD_CLASS}
+                    cardStyle={PHYSICAL_CARD_STYLE}
                     imageNode={
-                      <div className="relative w-full max-w-[400px] mx-auto aspect-[3/4] rounded-2xl overflow-hidden border border-[#E6BE8A]/25 shadow-2xl bg-white">
+                      <div className="relative w-full max-w-[400px] mx-auto aspect-[3/4] rounded-2xl overflow-hidden border border-[#D4B2A7]/30 shadow-2xl bg-white">
                         <Image
                           src="/image/pinklady/p7.webp"
                           alt="Pink Lady Secret Ritual"
@@ -219,13 +226,13 @@ export default function PinkLadyDetailPage() {
                       </div>
                     }
                     badgeNode={
-                      <span className="inline-block px-4 py-1 rounded-full text-[10px] md:text-xs font-bold tracking-[0.2em] uppercase text-[#E6BE8A] bg-[#2D0A1E]/85 border border-[#E6BE8A]/25">
+                      <span className={PHYSICAL_BADGE_CLASS}>
                         PRIVATE FEMININE RITUAL
                       </span>
                     }
                     titleNode={
                       <h2 className="text-2xl sm:text-3xl font-elegant font-bold text-white leading-[1.4] break-keep">
-                        핑크레이디 <span className="text-[#E6BE8A]">시크릿 리추얼</span>
+                        핑크레이디 <span className="text-[#E5C4BB]">시크릿 리추얼</span>
                       </h2>
                     }
                     descriptionNode={
@@ -233,7 +240,7 @@ export default function PinkLadyDetailPage() {
                         보이지 않는 곳까지 우아하게 관리하는 여성의 섬세한 밸런스 케어 루틴
                       </p>
                     }
-                    priceNode={<PhysicalPriceShippingText livePrice={livePrice} />}
+                    priceNode={<PhysicalPriceDisplay livePrice={livePrice} />}
                     optionNode={
                       activeOptions && activeOptions.values && activeOptions.values.length > 0 ? (
                         <ProductOptionDropdown
@@ -254,43 +261,29 @@ export default function PinkLadyDetailPage() {
                             setSelectedOption(opt.optionValue || opt.id)
                             setShowError(false)
                           }}
-                          theme={{
-                            triggerBg: 'rgba(255, 255, 255, 0.04)',
-                            triggerBorder: 'rgba(230, 190, 138, 0.35)',
-                            menuBg: '#1B0714',
-                            selectedBg: 'rgba(230, 190, 138, 0.16)',
-                            selectedBorder: 'rgba(230, 190, 138, 0.65)',
-                            accentText: '#E6BE8A',
-                            textPrimary: '#FAF7F2',
-                            textMuted: 'rgba(237, 230, 218, 0.65)',
-                            badgeBg: 'rgba(45, 10, 30, 0.85)',
-                            badgeText: '#E6BE8A',
-                            badgeBorder: 'rgba(230, 190, 138, 0.35)',
-                            radioSelectedBg: '#E6BE8A',
-                            radioBorder: 'rgba(230, 190, 138, 0.5)',
-                          }}
+                          theme={PHYSICAL_DROPDOWN_THEME}
                         />
                       ) : null
                     }
                     buttonsNode={
                       <div className="flex flex-col sm:flex-row gap-3 pt-1 items-stretch sm:items-center">
                         <button
+                          type="button"
                           onClick={handleAddToCart}
-                          className="flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-transparent"
+                          disabled={!isActive}
+                          className={PHYSICAL_CART_BTN_CLASS}
                         >
                           장바구니 담기
                         </button>
                         <button
+                          type="button"
                           onClick={handlePurchase}
-                          className="flex-grow-[1.5] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 hover:shadow-[0_0_35px_rgba(230,190,138,0.3)] flex items-center justify-center gap-2"
-                          style={{
-                            background: 'linear-gradient(135deg, #2D0A1E 0%, #1A0514 100%)',
-                            border: '1px solid rgba(230, 190, 138, 0.4)',
-                            color: '#E6BE8A',
-                          }}
+                          disabled={!isActive}
+                          className={PHYSICAL_BUY_BTN_CLASS}
+                          style={isActive ? PHYSICAL_BUY_BTN_STYLE : { background: 'rgba(255,255,255,0.1)', color: 'rgba(255,255,255,0.4)' }}
                         >
-                          바로 구매하기
-                          <ArrowRight className="w-4 h-4 text-[#E6BE8A]" />
+                          {!isActive ? '현재 판매하지 않는 상품입니다' : '바로 구매하기'}
+                          {isActive && <ArrowRight className="w-4 h-4 text-[#FAF6EE]" />}
                         </button>
                       </div>
                     }
