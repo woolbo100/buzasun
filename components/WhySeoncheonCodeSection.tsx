@@ -6,7 +6,7 @@ import Reveal from './Reveal'
 export default function WhySeoncheonCodeSection() {
   return (
     <section
-      className="relative w-full overflow-hidden pt-[var(--main-gap-section-half)] pb-8 md:pb-12"
+      className="relative w-full overflow-hidden py-[var(--main-gap-section-half)]"
       style={{ background: 'transparent' }}
     >
       <div className="container-premium relative z-10 text-center">
@@ -49,16 +49,16 @@ export default function WhySeoncheonCodeSection() {
 
         {/* 3. 설명 문구 */}
         <Reveal delayMs={300}>
-          <p className="text-base md:text-lg max-w-3xl mx-auto text-[#EDE6DA]/90 leading-relaxed break-keep mb-10 md:mb-12">
-            다른 사람을 만나도, 마음이 깊어지면{' '}
-            <span className="text-[#FAF7F2] font-semibold">또 내 마음부터 접습니다.</span>
-            <br className="hidden sm:inline" />{' '}
-            이번 달엔 돈을 모아보려 했는데, 월말이면{' '}
-            <span className="text-[#FAF7F2] font-semibold">다시 같은 걱정을 합니다.</span>
-            <br />
-            장면은 달라져도, 익숙한 순간에{' '}
-            <span className="text-[#FAF7F2] font-semibold">되풀이하는 반응과 선택에는 패턴이 있습니다.</span>
-          </p>
+          <div className="mb-10 md:mb-12">
+            <p className="text-base md:text-lg max-w-3xl mx-auto text-[#EDE6DA]/90 leading-relaxed break-keep">
+              다른 사람을 만나도, 마음이 깊어지면 또 내 마음부터 접습니다.
+              <br className="hidden sm:inline" />{' '}
+              이번 달엔 돈을 모아보려 했는데, 월말이면 다시 같은 걱정을 합니다.
+            </p>
+            <p className="mt-4 md:mt-5 text-[19px] md:text-[21px] font-elegant font-medium max-w-4xl mx-auto text-[#E5C4BB] leading-relaxed break-keep lg:whitespace-nowrap">
+              장면은 달라져도, 익숙한 순간에 되풀이하는 반응과 선택에는 패턴이 있습니다.
+            </p>
+          </div>
         </Reveal>
 
         {/* 4. 16:9 가로 이미지 (오버레이/필터 없음, 원본 비율 전체 표시) */}

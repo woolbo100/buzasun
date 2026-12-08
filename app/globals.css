@@ -59,8 +59,8 @@ html.pc-door-pending .pc-door-overlay {
   --main-gap-title-gallery: 32px;
   --main-gap-gallery-detail: 48px;
   --main-gap-banner-stack: 24px;
-  --main-gap-section-y: 64px;
-  --main-gap-section-half: 32px;
+  --main-gap-section-y: 80px;
+  --main-gap-section-half: 40px;
 
   /* 글로벌 배경 시스템용 토큰 */
   --bg-purple-overlay: linear-gradient(
@@ -82,8 +82,8 @@ html.pc-door-pending .pc-door-overlay {
     --main-gap-title-gallery: 64px;
     --main-gap-gallery-detail: 96px;
     --main-gap-banner-stack: 48px;
-    --main-gap-section-y: 128px;
-    --main-gap-section-half: 64px;
+    --main-gap-section-y: 192px;
+    --main-gap-section-half: 96px;
   }
 }
 
