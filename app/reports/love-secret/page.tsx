@@ -408,7 +408,7 @@ export default function LoveSecretEbookPage() {
                               border: '1px solid rgba(229, 196, 187, 0.5)',
                             }}
                           >
-                            <span>연애비급 19,000원에 구매하기</span>
+                            <span>연애비급 구매하기</span>
                             <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
                           </button>
                         </div>
@@ -2719,7 +2719,7 @@ export default function LoveSecretEbookPage() {
                               border: '1px solid rgba(229, 196, 187, 0.5)',
                             }}
                           >
-                            <span>연애비급 19,000원에 구매하기</span>
+                            <span>연애비급 구매하기</span>
                             <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
                           </button>
                         </div>
@@ -3637,7 +3637,7 @@ export default function LoveSecretEbookPage() {
                         border: '1px solid rgba(229, 196, 187, 0.5)'
                       }}
                     >
-                      <span>연애비급 19,000원에 구매하기</span>
+                      <span>연애비급 구매하기</span>
                       <ChevronRight className="w-5 h-5 text-[#FAF7F2] shrink-0" />
                     </button>
 

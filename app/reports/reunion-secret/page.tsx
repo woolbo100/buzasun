@@ -682,7 +682,7 @@ export default function ReunionSecretPage() {
                             onClick={handlePurchase}
                             className="reunion-cta-btn flex-1 py-3.5 px-6 rounded-xl font-elegant font-bold text-sm md:text-base hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 text-[#FAF7F2] order-1 sm:order-2 cursor-pointer"
                           >
-                            <span>재회비방 19,000원에 구매하기</span>
+                            <span>재회비방 구매하기</span>
                             <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
                           </button>
                         </div>
@@ -2455,7 +2455,7 @@ export default function ReunionSecretPage() {
                       onClick={handlePurchase}
                       className="reunion-cta-btn flex-1 py-3.5 px-6 rounded-xl font-elegant font-bold text-sm md:text-base hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 text-[#FAF7F2] order-1 sm:order-2 cursor-pointer"
                     >
-                      <span>재회비방 19,000원에 구매하기</span>
+                      <span>재회비방 구매하기</span>
                       <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
                     </button>
                   </div>
@@ -3375,7 +3375,7 @@ export default function ReunionSecretPage() {
                         onClick={handlePurchase}
                         className="reunion-cta-btn flex-1 py-4 px-8 rounded-xl font-elegant font-bold text-base md:text-lg hover:scale-[1.01] active:scale-95 flex items-center justify-center gap-2 text-[#FAF7F2] order-1 sm:order-2 cursor-pointer"
                       >
-                        <span>재회비방 19,000원에 구매하기</span>
+                        <span>재회비방 구매하기</span>
                         <ChevronRight className="w-5 h-5 text-[#FAF7F2] shrink-0" />
                       </button>
                     </div>

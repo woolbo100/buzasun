@@ -374,7 +374,7 @@ export default function AbundanceSecretPage() {
                               boxShadow: '0 0 10px rgba(194, 164, 119, 0.35), 0 3px 10px rgba(0, 0, 0, 0.3)'
                             }}
                           >
-                            <span>풍요비책 19,000원에 구매하기</span>
+                            <span>풍요비책 구매하기</span>
                             <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
                           </button>
                         </div>
@@ -2265,7 +2265,7 @@ export default function AbundanceSecretPage() {
                         boxShadow: '0 0 10px rgba(194, 164, 119, 0.35), 0 3px 10px rgba(0, 0, 0, 0.3)'
                       }}
                     >
-                      <span>풍요비책 19,000원에 구매하기</span>
+                      <span>풍요비책 구매하기</span>
                       <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
                     </button>
                   </div>
@@ -3378,7 +3378,7 @@ export default function AbundanceSecretPage() {
                       }}
                     >
                       <Sparkles className="w-5 h-5 text-[#E5C378] shrink-0" />
-                      <span>풍요비책 19,000원에 구매하기</span>
+                      <span>풍요비책 구매하기</span>
                       <ChevronRight className="w-5 h-5 text-[#FAF7F2] shrink-0" />
                     </button>
 

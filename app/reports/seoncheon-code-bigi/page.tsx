@@ -821,7 +821,7 @@ export default function SeoncheonCodeBigiPage() {
                               boxShadow: '0 4px 15px rgba(0, 0, 0, 0.4)'
                             }}
                           >
-                            <span>선천코드 비기 29,000원에 구매하기</span>
+                            <span>선천코드 비기 구매하기</span>
                             <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
                           </button>
                         </div>
@@ -3159,7 +3159,7 @@ export default function SeoncheonCodeBigiPage() {
                         border: '1px solid #B7A18A'
                       }}
                     >
-                      <span>선천코드 비기 29,000원에 구매하기</span>
+                      <span>선천코드 비기 구매하기</span>
                       <ChevronRight className="w-4 h-4 text-[#FAF7F2] shrink-0" />
                     </button>
                   </div>
@@ -4164,7 +4164,7 @@ export default function SeoncheonCodeBigiPage() {
                           boxShadow: '0 4px 15px rgba(0, 0, 0, 0.4)'
                         }}
                       >
-                        <span>선천코드 비기 29,000원에 구매하기</span>
+                        <span>선천코드 비기 구매하기</span>
                         <ChevronRight className="w-5 h-5 text-[#FAF7F2] shrink-0" />
                       </button>
                     </div>
