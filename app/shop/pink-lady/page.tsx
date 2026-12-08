@@ -163,13 +163,13 @@ export default function PinkLadyDetailPage() {
                   <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md">
                     <button 
                       onClick={handleAddToCart}
-                      className="flex-1 py-4.5 rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-transparent"
+                      className="flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-transparent"
                     >
                       장바구니 담기
                     </button>
                     <button 
                       onClick={handlePurchase}
-                      className="flex-grow-[1.5] py-4.5 rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 hover:shadow-[0_0_35px_rgba(230,190,138,0.3)] flex items-center justify-center gap-2"
+                      className="flex-grow-[1.5] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 hover:shadow-[0_0_35px_rgba(230,190,138,0.3)] flex items-center justify-center gap-2"
                       style={{
                         background: 'linear-gradient(135deg, #2D0A1E 0%, #1A0514 100%)',
                         border: '1px solid rgba(230, 190, 138, 0.4)',
@@ -474,13 +474,13 @@ export default function PinkLadyDetailPage() {
                   <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md relative z-10">
                     <button 
                       onClick={handleAddToCart}
-                      className="flex-1 py-4.5 rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/40 text-[#E6BE8A] hover:bg-[#0a0514]/90 bg-[#0a0514]/75 backdrop-blur-sm"
+                      className="flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/40 text-[#E6BE8A] hover:bg-[#0a0514]/90 bg-[#0a0514]/75 backdrop-blur-sm"
                     >
                       장바구니 담기
                     </button>
                     <button 
                       onClick={handlePurchase}
-                      className="flex-grow-[1.5] py-4.5 rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 hover:shadow-[0_0_35px_rgba(230,190,138,0.35)] flex items-center justify-center gap-2" 
+                      className="flex-grow-[1.5] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-full font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 hover:shadow-[0_0_35px_rgba(230,190,138,0.35)] flex items-center justify-center gap-2" 
                       style={{ 
                         background: 'linear-gradient(135deg, #E6BE8A 0%, #BA8D7E 100%)', 
                         color: '#2D0A1E', 

@@ -210,13 +210,13 @@ export default function DynamicReportPage() {
                   <div className="flex flex-col sm:flex-row gap-4 w-full max-w-sm justify-center">
                     <button 
                       onClick={handleAddToCart}
-                      className="flex-1 py-4 rounded-lg font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[var(--accent-gold)]/30 text-[var(--accent-gold)] hover:bg-[var(--accent-gold)]/10 bg-transparent"
+                      className="flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-lg font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[var(--accent-gold)]/30 text-[var(--accent-gold)] hover:bg-[var(--accent-gold)]/10 bg-transparent"
                     >
                       장바구니 담기
                     </button>
                     <button 
                       onClick={handlePurchase}
-                      className="flex-grow-[1.5] py-4 rounded-lg font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E]"
+                      className="flex-grow-[1.5] min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-lg font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E]"
                       style={{
                         background: 'linear-gradient(135deg, #E6BE8A 0%, #BA8D7E 100%)',
                         boxShadow: '0 0 30px rgba(212, 178, 167, 0.2)'
@@ -417,13 +417,13 @@ export default function DynamicReportPage() {
                 <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md mx-auto relative z-10 justify-center">
                   <button 
                     onClick={handleAddToCart}
-                    className="flex-1 py-4.5 rounded-lg font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-transparent"
+                    className="flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-lg font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-transparent"
                   >
                     장바구니 담기
                   </button>
                   <button 
                     onClick={handlePurchase}
-                    className="flex-grow-[1.5] py-4.5 rounded-lg font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E]"
+                    className="flex-grow-[1.5] min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-lg font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E]"
                     style={{
                       background: 'linear-gradient(135deg, #E6BE8A 0%, #BA8D7E 100%)',
                       boxShadow: '0 0 30px rgba(212, 178, 167, 0.2)'

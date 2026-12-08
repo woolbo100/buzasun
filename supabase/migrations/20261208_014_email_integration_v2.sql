@@ -3,6 +3,7 @@
 -- 주의: 기존 주문/결제/이메일 발송 이력/회원 데이터를 삭제하거나 초기화하지 않습니다.
 --       운영 DB 실행 전 백업(scratch/backup_pre_step7.json) 완료 후 적용합니다.
 -- ============================================================================
+BEGIN;
 
 -- 1. public.email_outbox: order_id NULL 허용 + user_id 추가 (탈퇴 시 이력 보존 위해 ON DELETE SET NULL)
 ALTER TABLE public.email_outbox
@@ -85,6 +86,8 @@ SET admin_notification_email = COALESCE(
   'buzasun@naver.com'
 )
 WHERE admin_notification_email IS NULL OR btrim(admin_notification_email) = '';
+
+COMMIT;
 
 -- ============================================================================
 -- 롤백 참고 (필요 시에만 수동 실행):

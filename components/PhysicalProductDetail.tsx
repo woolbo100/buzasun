@@ -310,7 +310,7 @@ export default function PhysicalProductDetail({
                     <button 
                       onClick={handleAddToCart}
                       disabled={!isActive}
-                      className={`flex-1 py-4.5 rounded-2xl font-bold text-base transition-all duration-300 border ${
+                      className={`flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-2xl font-bold text-base transition-all duration-300 border ${
                         !isActive
                           ? 'border-white/10 text-white/30 bg-white/[0.02] cursor-not-allowed'
                           : 'hover:scale-[1.02] active:scale-95 border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-white/[0.02]'
@@ -321,7 +321,7 @@ export default function PhysicalProductDetail({
                     <button 
                       onClick={handlePurchase}
                       disabled={!isActive}
-                      className={`flex-grow-[1.3] py-4.5 rounded-2xl font-bold text-base transition-all duration-500 flex items-center justify-center gap-2 ${
+                      className={`flex-grow-[1.3] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-2xl font-bold text-base transition-all duration-500 flex items-center justify-center gap-2 ${
                         !isActive
                           ? 'bg-white/10 text-white/40 cursor-not-allowed'
                           : 'hover:scale-[1.02] active:scale-95 text-[#2D0A1E]'
@@ -685,7 +685,7 @@ export default function PhysicalProductDetail({
                     <button 
                       onClick={handleAddToCart}
                       disabled={!isActive}
-                      className={`flex-1 py-4.5 rounded-2xl font-bold text-base transition-all duration-300 border ${
+                      className={`flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-2xl font-bold text-base transition-all duration-300 border ${
                         !isActive
                           ? 'border-white/10 text-white/30 bg-[#0a0514]/75 cursor-not-allowed'
                           : 'hover:scale-[1.02] active:scale-95 border-[#E6BE8A]/40 text-[#E6BE8A] hover:bg-[#0a0514]/90 bg-[#0a0514]/75'
@@ -697,7 +697,7 @@ export default function PhysicalProductDetail({
                     <button 
                       onClick={handlePurchase}
                       disabled={!isActive}
-                      className={`flex-grow-[1.3] py-4.5 rounded-2xl font-bold text-base transition-all duration-500 flex items-center justify-center gap-2 ${
+                      className={`flex-grow-[1.3] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-2xl font-bold text-base transition-all duration-500 flex items-center justify-center gap-2 ${
                         !isActive
                           ? 'bg-white/10 text-white/40 cursor-not-allowed'
                           : 'hover:scale-[1.02] active:scale-95 text-[#2D0A1E]'

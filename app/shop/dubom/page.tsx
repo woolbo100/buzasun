@@ -350,13 +350,13 @@ Golden Age가 아닌,
                   <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md">
                     <button
                       onClick={handleAddToCart}
-                      className="flex-1 py-4.5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-white/[0.02]"
+                      className="flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/30 text-[#E6BE8A] hover:bg-[#E6BE8A]/10 bg-white/[0.02]"
                     >
                       장바구니 담기
                     </button>
                     <button
                       onClick={handlePurchase}
-                      className="flex-grow-[1.3] py-4.5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E] flex items-center justify-center gap-2"
+                      className="flex-grow-[1.3] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E] flex items-center justify-center gap-2"
                       style={{
                         background: 'linear-gradient(135deg, #E6BE8A 0%, #D8A48F 100%)',
                         boxShadow: `0 0 30px ${accentColor}33`,
@@ -700,14 +700,14 @@ Golden Age가 아닌,
                   <div className="flex flex-col sm:flex-row gap-4 w-full max-w-md relative z-10 mx-auto">
                     <button
                       onClick={handleAddToCart}
-                      className="flex-1 py-4.5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/40 text-[#E6BE8A] hover:bg-[#0a0514]/90 bg-[#0a0514]/75"
+                      className="flex-1 min-h-[48px] md:min-h-[52px] py-3 px-5 flex items-center justify-center rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-300 border border-[#E6BE8A]/40 text-[#E6BE8A] hover:bg-[#0a0514]/90 bg-[#0a0514]/75"
                       style={{ backdropFilter: 'blur(5px)' }}
                     >
                       장바구니 담기
                     </button>
                     <button
                       onClick={handlePurchase}
-                      className="flex-grow-[1.3] py-4.5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E] flex items-center justify-center gap-2"
+                      className="flex-grow-[1.3] min-h-[48px] md:min-h-[52px] py-3 px-5 rounded-2xl font-bold text-base hover:scale-[1.02] active:scale-95 transition-all duration-500 text-[#2D0A1E] flex items-center justify-center gap-2"
                       style={{
                         background: 'linear-gradient(135deg, #E6BE8A 0%, #D8A48F 100%)',
                         boxShadow: `0 0 40px ${accentColor}33`,
