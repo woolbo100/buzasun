@@ -7,6 +7,7 @@ import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/auth-fetch'
 import { downloadSignedPdf } from '@/lib/client/download-file'
 import { copyTextToClipboard } from '@/lib/client/copy-text'
+import ShippingTrackingBox from '@/components/shipping/ShippingTrackingBox'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import {
@@ -729,36 +730,18 @@ function MyPageContent() {
                               </div>
                             ))}
                             {o.hasPhysical && (
-                              <div className="mt-3 pt-3 border-t border-[#EADFD0] space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <span className="font-bold text-[#3B151E]">실물 배송 정보</span>
-                                  <span className="px-2 py-0.5 rounded-full bg-[#F7F1E5] border border-[#D8C7AE] text-[#6B1D2F] font-semibold">
-                                    {o.shipping?.status === 'delivered'
-                                      ? '배송완료'
-                                      : o.shipping?.status === 'shipped'
-                                      ? '배송중'
-                                      : o.shipping?.status === 'preparing'
-                                      ? '배송 준비중'
-                                      : o.paymentStatus === '결제완료'
-                                      ? '배송 대기'
-                                      : '입금/결제 확인 후 발송'}
-                                  </span>
-                                </div>
-                                <p>
-                                  배송비: {Number(o.shippingFee || 0) === 0 ? '무료 배송' : `₩${Number(o.shippingFee || 0).toLocaleString()}`}
-                                </p>
-                                {o.shipping?.courier && o.shipping?.trackingNumber && (
-                                  <p>
-                                    택배사/송장: <strong>{o.shipping.courier}</strong> · <strong>{o.shipping.trackingNumber}</strong>
-                                  </p>
-                                )}
-                                {o.shipping?.address && (
-                                  <p>
-                                    배송지: {o.shipping.receiverName ? `${o.shipping.receiverName} / ` : ''}
-                                    {o.shipping.zipcode ? `(${o.shipping.zipcode}) ` : ''}
-                                    {o.shipping.address} {o.shipping.detailAddress || ''}
-                                  </p>
-                                )}
+                              <div className="mt-3 pt-3 border-t border-[#EADFD0]">
+                                <ShippingTrackingBox
+                                  shippingStatus={o.shipping?.status}
+                                  paymentStatus={o.paymentStatus}
+                                  shippingFee={o.shippingFee}
+                                  courier={o.shipping?.courier}
+                                  trackingNumber={o.shipping?.trackingNumber}
+                                  receiverName={o.shipping?.receiverName}
+                                  zipcode={o.shipping?.zipcode}
+                                  address={o.shipping?.address}
+                                  detailAddress={o.shipping?.detailAddress}
+                                />
                               </div>
                             )}
                           </div>

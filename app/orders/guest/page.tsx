@@ -9,6 +9,7 @@ import { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import { supabase } from '@/lib/supabase'
 import { downloadSignedPdf } from '@/lib/client/download-file'
 import { copyTextToClipboard } from '@/lib/client/copy-text'
+import ShippingTrackingBox from '@/components/shipping/ShippingTrackingBox'
 import {
   KeyRound,
   Mail,
@@ -642,40 +643,17 @@ function GuestOrderLookupContent() {
                 </div>
 
                 {order.items?.some((i: any) => i.product_type === 'physical') && (
-                  <div className="p-4 rounded-xl bg-[#F7F3EB] border border-[#C7A97A]/50 space-y-1.5 text-sm text-[#2B211E]">
-                    <div className="flex items-center justify-between">
-                      <p className="font-bold text-[#6E2334]">실물 배송 안내</p>
-                      <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#C7A97A]/50 text-xs font-bold text-[#6E2334]">
-                        {order.shipping_status === 'delivered'
-                          ? '배송완료'
-                          : order.shipping_status === 'shipped'
-                          ? '배송중'
-                          : order.shipping_status === 'preparing'
-                          ? '배송 준비중'
-                          : order.payment_status === '결제완료'
-                          ? '배송 대기'
-                          : '입금/결제 확인 후 발송'}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#6F6259]">
-                      배송비:{' '}
-                      {Number(order.shipping_fee || 0) === 0
-                        ? '무료 배송'
-                        : `₩${Number(order.shipping_fee || 0).toLocaleString()}`}
-                    </p>
-                    {order.courier && order.tracking_number && (
-                      <p className="text-xs">
-                        택배사/송장번호: <strong>{order.courier}</strong> · <strong>{order.tracking_number}</strong>
-                      </p>
-                    )}
-                    {order.address && (
-                      <p className="text-xs text-[#6F6259]">
-                        배송지: {order.receiver_name ? `${order.receiver_name} / ` : ''}
-                        {order.zipcode ? `(${order.zipcode}) ` : ''}
-                        {order.address} {order.detail_address || ''}
-                      </p>
-                    )}
-                  </div>
+                  <ShippingTrackingBox
+                    shippingStatus={order.shipping_status}
+                    paymentStatus={order.payment_status}
+                    shippingFee={order.shipping_fee}
+                    courier={order.courier}
+                    trackingNumber={order.tracking_number}
+                    receiverName={order.receiver_name}
+                    zipcode={order.zipcode}
+                    address={order.address}
+                    detailAddress={order.detail_address}
+                  />
                 )}
 
                 {order.payment_status === '결제완료' && order.refund_status !== 'partial_review_required' && (
