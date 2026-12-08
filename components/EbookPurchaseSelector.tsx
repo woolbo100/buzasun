@@ -27,6 +27,7 @@ export interface ClientPurchaseOption {
   }>
   sumOfIndividualPrices: number
   savingsAmount: number
+  savingsPercent?: number
 }
 
 interface EbookPurchaseSelectorProps {
@@ -168,6 +169,7 @@ export default function EbookPurchaseSelector({
                       {isBundle && opt.savingsAmount > 0 && (
                         <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#6E2334]/10 text-[#6E2334] border border-[#6E2334]/25">
                           {opt.savingsAmount.toLocaleString()}원 절약
+                          {opt.savingsPercent ? ` (${opt.savingsPercent}%↓)` : ''}
                         </span>
                       )}
                       {!opt.available && (

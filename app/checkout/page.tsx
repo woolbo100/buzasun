@@ -642,7 +642,30 @@ const PAYMENT_MAINTENANCE_MODE = false;
         const json = await res.json().catch(() => null);
         if (!res.ok || !json?.ok || !json?.order?.merchantUid) {
           if (res.status === 409 || json?.code === 'PRICE_CHANGED' || String(json?.message || '').includes('price or total mismatch')) {
-            if (productId) {
+            if (isCart && cartItems.length > 0) {
+              const refreshRes = await fetch('/api/products/availability', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ productIds: cartItems.map((i: any) => i.id || i.slug || '') }),
+                cache: 'no-store',
+              });
+              const refreshJson = await refreshRes.json().catch(() => null);
+              if (refreshRes.ok && refreshJson?.ok && Array.isArray(refreshJson.items)) {
+                const updatedCart = cartItems.map((item: any, idx: number) => ({
+                  ...item,
+                  price: Number(refreshJson.items[idx]?.product?.price ?? item.price ?? 0),
+                  type: refreshJson.items[idx]?.product?.type || item.type || 'digital_report',
+                }));
+                setCartItems(updatedCart);
+                const newSub = updatedCart.reduce((s: number, it: any) => s + Number(it.price || 0) * Number(it.quantity || 1), 0);
+                const physSub = updatedCart.filter((it: any) => it.type === 'physical').reduce((s: number, it: any) => s + Number(it.price || 0) * Number(it.quantity || 1), 0);
+                const activePol: ShippingPolicy = refreshJson.shippingPolicy || shippingPolicy;
+                const fee = updatedCart.some((it: any) => it.type === 'physical') ? calculateShippingFee(physSub, activePol) : 0;
+                setShippingPolicy(activePol);
+                setShippingFee(fee);
+                setProduct((prev: any) => ({ ...prev, price: newSub + fee }));
+              }
+            } else if (productId) {
               const refreshRes = await fetch(`/api/products/availability?productId=${encodeURIComponent(productId)}`, { cache: 'no-store' });
               const refreshJson = await refreshRes.json().catch(() => null);
               if (refreshJson?.product) {
@@ -708,7 +731,30 @@ const PAYMENT_MAINTENANCE_MODE = false;
       const prepareJson = await prepareRes.json().catch(() => null);
       if (!prepareRes.ok || !prepareJson?.ok || !prepareJson?.order?.merchantUid) {
         if (prepareRes.status === 409 || prepareJson?.code === 'PRICE_CHANGED' || String(prepareJson?.message || '').includes('price or total mismatch')) {
-          if (productId) {
+          if (isCart && cartItems.length > 0) {
+            const refreshRes = await fetch('/api/products/availability', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ productIds: cartItems.map((i: any) => i.id || i.slug || '') }),
+              cache: 'no-store',
+            });
+            const refreshJson = await refreshRes.json().catch(() => null);
+            if (refreshRes.ok && refreshJson?.ok && Array.isArray(refreshJson.items)) {
+              const updatedCart = cartItems.map((item: any, idx: number) => ({
+                ...item,
+                price: Number(refreshJson.items[idx]?.product?.price ?? item.price ?? 0),
+                type: refreshJson.items[idx]?.product?.type || item.type || 'digital_report',
+              }));
+              setCartItems(updatedCart);
+              const newSub = updatedCart.reduce((s: number, it: any) => s + Number(it.price || 0) * Number(it.quantity || 1), 0);
+              const physSub = updatedCart.filter((it: any) => it.type === 'physical').reduce((s: number, it: any) => s + Number(it.price || 0) * Number(it.quantity || 1), 0);
+              const activePol: ShippingPolicy = refreshJson.shippingPolicy || shippingPolicy;
+              const fee = updatedCart.some((it: any) => it.type === 'physical') ? calculateShippingFee(physSub, activePol) : 0;
+              setShippingPolicy(activePol);
+              setShippingFee(fee);
+              setProduct((prev: any) => ({ ...prev, price: newSub + fee }));
+            }
+          } else if (productId) {
             const refreshRes = await fetch(`/api/products/availability?productId=${encodeURIComponent(productId)}`, { cache: 'no-store' });
             const refreshJson = await refreshRes.json().catch(() => null);
             if (refreshJson?.product) {

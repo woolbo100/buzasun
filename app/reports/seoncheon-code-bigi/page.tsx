@@ -11,6 +11,7 @@ import Image from 'next/image'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import { useRouter } from 'next/navigation'
 import { addToCart } from '@/hooks/useCart'
+import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
 import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
 import {
@@ -483,6 +484,7 @@ const messageBookToc = [
 export default function SeoncheonCodeBigiPage() {
   useScrollAnimation()
   const router = useRouter()
+  const livePrice = useLiveProductPrice(productData.productId, productData.price)
   const [isAdminPreview, setIsAdminPreview] = useState(false)
 
   useEffect(() => {
@@ -591,7 +593,7 @@ export default function SeoncheonCodeBigiPage() {
       id: productData.productId,
       slug: productData.slug,
       name: productData.title + ' 3종 올인원 세트',
-      price: productData.price,
+      price: livePrice.effectivePrice,
       image: productData.heroImage,
       type: productData.type,
       category: 'SECRET METHOD'
@@ -796,9 +798,14 @@ export default function SeoncheonCodeBigiPage() {
                       <div className="pt-2 border-t border-white/10 space-y-4">
                         {/* 가격 안내 */}
                         <div className="space-y-1">
-                          <span className="text-xs text-[#EDE6DA]/60">정가 79,000원</span>
+                          {livePrice.isSaleApplied && (
+                            <span className="text-xs text-[#EDE6DA]/60 line-through">정가 {livePrice.basePrice.toLocaleString()}원</span>
+                          )}
                           <div className="text-2xl sm:text-3xl font-elegant font-bold text-[#B7A18A] leading-none">
-                            런칭 특가 29,000원 <span className="text-sm text-white/70 font-sans font-normal ml-1.5">(63% OFF)</span>
+                            {livePrice.isSaleApplied ? `할인가 ${livePrice.effectivePrice.toLocaleString()}원` : `${livePrice.effectivePrice.toLocaleString()}원`}
+                            {livePrice.isSaleApplied && (
+                              <span className="text-sm text-white/70 font-sans font-normal ml-1.5">({livePrice.discountPercent}% OFF)</span>
+                            )}
                           </div>
                         </div>
 
@@ -3136,9 +3143,14 @@ export default function SeoncheonCodeBigiPage() {
                   <div className="border-b border-white/10" />
 
                   <div className="space-y-1">
-                    <span className="text-xs text-[#EDE6DA]/60">정가 79,000원</span>
+                    {livePrice.isSaleApplied && (
+                      <span className="text-xs text-[#EDE6DA]/60 line-through">정가 {livePrice.basePrice.toLocaleString()}원</span>
+                    )}
                     <div className="text-2xl sm:text-3xl font-elegant font-bold text-[#B7A18A] leading-none">
-                      런칭 특가 29,000원 <span className="text-sm text-white/70 font-sans font-normal ml-1.5">(63% OFF)</span>
+                      {livePrice.isSaleApplied ? `할인가 ${livePrice.effectivePrice.toLocaleString()}원` : `${livePrice.effectivePrice.toLocaleString()}원`}
+                      {livePrice.isSaleApplied && (
+                        <span className="text-sm text-white/70 font-sans font-normal ml-1.5">({livePrice.discountPercent}% OFF)</span>
+                      )}
                     </div>
                   </div>
 
@@ -4140,9 +4152,14 @@ export default function SeoncheonCodeBigiPage() {
                     </div>
 
                     <div className="py-4 border-y border-white/10 space-y-1 text-center">
-                      <span className="text-xs text-[#EDE6DA]/60">정가 79,000원</span>
+                      {livePrice.isSaleApplied && (
+                        <span className="text-xs text-[#EDE6DA]/60 line-through">정가 {livePrice.basePrice.toLocaleString()}원</span>
+                      )}
                       <div className="text-3xl sm:text-4xl font-elegant font-bold text-[#B7A18A]">
-                        런칭 특가 29,000원 <span className="text-sm text-white/70 font-sans font-normal ml-2">(63% OFF)</span>
+                        {livePrice.isSaleApplied ? `할인가 ${livePrice.effectivePrice.toLocaleString()}원` : `${livePrice.effectivePrice.toLocaleString()}원`}
+                        {livePrice.isSaleApplied && (
+                          <span className="text-sm text-white/70 font-sans font-normal ml-2">({livePrice.discountPercent}% OFF)</span>
+                        )}
                       </div>
                     </div>
 

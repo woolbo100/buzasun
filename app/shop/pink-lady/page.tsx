@@ -13,6 +13,8 @@ import { Check, ArrowRight, ShieldCheck, HelpCircle } from 'lucide-react'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import { addToCart } from '@/hooks/useCart'
 import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
+import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
+import PhysicalPriceShippingText from '@/components/PhysicalPriceShippingText'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
 import RecommendedForCards from '@/components/RecommendedForCards'
 
@@ -20,6 +22,7 @@ export default function PinkLadyDetailPage() {
   useScrollAnimation()
   const router = useRouter()
   const { isActive } = useProductActiveStatus('pink-lady')
+  const livePrice = useLiveProductPrice('pink-lady', 89000)
 
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -40,7 +43,7 @@ export default function PinkLadyDetailPage() {
       id: 'pink-lady',
       slug: 'pink-lady',
       name: '핑크레이디',
-      price: 89000,
+      price: livePrice.effectivePrice,
       image: '/image/pinklady/p7.webp',
       type: 'physical',
       category: 'women-balance-care'
@@ -177,7 +180,7 @@ export default function PinkLadyDetailPage() {
                       <ArrowRight className="w-4 h-4 text-[#E6BE8A]" />
                     </button>
                   </div>
-                  <span className="text-xs text-[#EDE6DA]/40">89,000원 | 무료 배송</span>
+                  <PhysicalPriceShippingText livePrice={livePrice} />
                 </div>
               </Reveal>
             </section>

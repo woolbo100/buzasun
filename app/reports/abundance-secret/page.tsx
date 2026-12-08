@@ -11,6 +11,7 @@ import Image from 'next/image'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import { useRouter } from 'next/navigation'
 import { addToCart } from '@/hooks/useCart'
+import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
 import {
   Check,
   BookOpen,
@@ -166,6 +167,8 @@ export default function AbundanceSecretPage() {
     }
   ]
 
+  const livePrice = useLiveProductPrice(productData.productId, productData.price)
+
   const nextReview = () => {
     setReviewIndex((prev) => (prev + 1) % reviewCards.length)
   }
@@ -187,7 +190,7 @@ export default function AbundanceSecretPage() {
       id: productData.productId,
       slug: productData.slug,
       name: productData.title + ' 3종 올인원 세트',
-      price: productData.price,
+      price: livePrice.effectivePrice,
       image: productData.heroImage,
       type: productData.type,
       category: 'SECRET METHOD'
@@ -343,16 +346,20 @@ export default function AbundanceSecretPage() {
                         </p>
 
                         {/* 가격 안내 */}
-                        <div className="flex items-baseline gap-3 pt-1">
+                        <div className="flex items-baseline gap-3 pt-1 flex-wrap">
                           <span className="text-3xl md:text-4xl font-elegant font-bold text-[#C2A477] tracking-tight">
-                            19,000원
+                            {livePrice.effectivePrice.toLocaleString()}원
                           </span>
-                          <span className="text-sm md:text-base text-[#EDE6DA]/40 line-through">
-                            정가 79,000원
-                          </span>
-                          <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#8CD3B6]/20 border border-[#CBEBDE]/40 text-[#FAF7F2] text-xs md:text-sm font-bold whitespace-nowrap">
-                            76% OFF
-                          </span>
+                          {livePrice.isSaleApplied && (
+                            <>
+                              <span className="text-sm md:text-base text-[#EDE6DA]/40 line-through">
+                                정가 {livePrice.basePrice.toLocaleString()}원
+                              </span>
+                              <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#8CD3B6]/20 border border-[#CBEBDE]/40 text-[#FAF7F2] text-xs md:text-sm font-bold whitespace-nowrap">
+                                {livePrice.discountPercent}% OFF
+                              </span>
+                            </>
+                          )}
                         </div>
 
                         {/* 구매/장바구니 버튼 */}
@@ -2241,9 +2248,16 @@ export default function AbundanceSecretPage() {
                   <div className="border-b border-white/10" />
 
                   <div className="space-y-1">
-                    <span className="text-xs text-[#EAE4D8]">정가 79,000원</span>
+                    {livePrice.isSaleApplied && (
+                      <span className="text-xs text-[#EAE4D8] line-through">
+                        정가 {livePrice.basePrice.toLocaleString()}원
+                      </span>
+                    )}
                     <div className="text-2xl sm:text-3xl font-elegant font-bold text-[#C2A477] leading-none">
-                      런칭 특가 19,000원 <span className="text-sm text-white/70 font-sans font-normal ml-1.5">(76% OFF)</span>
+                      {livePrice.isSaleApplied ? `할인가 ${livePrice.effectivePrice.toLocaleString()}원` : `${livePrice.effectivePrice.toLocaleString()}원`}
+                      {livePrice.isSaleApplied && (
+                        <span className="text-sm text-white/70 font-sans font-normal ml-1.5">({livePrice.discountPercent}% OFF)</span>
+                      )}
                     </div>
                   </div>
 
@@ -3331,7 +3345,7 @@ export default function AbundanceSecretPage() {
 
                       <p className="text-[#F0EBE2] text-[16px] sm:text-[17px] md:text-[18px] font-normal leading-[1.8] break-keep">
                         돈을 쫓아가는 삶을 멈추고, 돈이 나를 찾아오게 만드십시오.<br />
-                        단 19,000원으로 평생을 관통하는 부의 회로를 소장하십시오.
+                        평생을 관통하는 부의 회로를 지금 소장하십시오.
                       </p>
                     </div>
                   </div>
@@ -3357,14 +3371,18 @@ export default function AbundanceSecretPage() {
 
                     <div className="flex flex-wrap items-baseline justify-center gap-3 mb-6 md:mb-7">
                       <span className="text-4xl md:text-5xl font-elegant font-bold text-[#C2A477] tracking-tight">
-                        19,000원
+                        {livePrice.effectivePrice.toLocaleString()}원
                       </span>
-                      <span className="text-base md:text-lg text-[#EDE6DA]/40 line-through">
-                        정가 79,000원
-                      </span>
-                      <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#8CD3B6]/20 border border-[#CBEBDE]/40 text-[#FAF7F2] text-xs md:text-sm font-bold whitespace-nowrap">
-                        76% OFF
-                      </span>
+                      {livePrice.isSaleApplied && (
+                        <>
+                          <span className="text-base md:text-lg text-[#EDE6DA]/40 line-through">
+                            정가 {livePrice.basePrice.toLocaleString()}원
+                          </span>
+                          <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#8CD3B6]/20 border border-[#CBEBDE]/40 text-[#FAF7F2] text-xs md:text-sm font-bold whitespace-nowrap">
+                            {livePrice.discountPercent}% OFF
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     <button

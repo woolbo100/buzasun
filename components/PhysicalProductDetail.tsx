@@ -8,6 +8,8 @@ import BaekdohwaFlowerMark from '@/components/BaekdohwaFlowerMark'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
+import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
+import PhysicalPriceShippingText from '@/components/PhysicalPriceShippingText'
 import { supabase } from '@/lib/supabase'
 import { useState, useEffect } from 'react'
 import { ChevronDown, AlertCircle, Check, ArrowRight } from 'lucide-react'
@@ -111,6 +113,8 @@ export default function PhysicalProductDetail({
   const [dbOptions, setDbOptions] = useState<any[]>(initialOptions || [])
   const [selectedOption, setSelectedOption] = useState<string>("")
   const [showError, setShowError] = useState(false)
+  const fallbackPriceNum = Number(String(price).replace(/[^0-9]/g, '')) || 0
+  const livePrice = useLiveProductPrice(productId, fallbackPriceNum)
   const [dbPrice, setDbPrice] = useState<string | number>(price)
   const [isActive, setIsActive] = useState<boolean>(true)
   const [dbMainImage, setDbMainImage] = useState<string>("")
@@ -180,7 +184,7 @@ export default function PhysicalProductDetail({
       id: productId,
       slug: productId,
       name: title,
-      price: Number(dbPrice),
+      price: livePrice.effectivePrice,
       option: selectedOption || undefined,
       image: dbMainImage || heroImage,
       type: 'physical',
@@ -332,9 +336,7 @@ export default function PhysicalProductDetail({
                     </button>
                   </div>
 
-                  <span className="text-xs text-[#EDE6DA]/40">
-                    {typeof dbPrice === 'number' ? dbPrice.toLocaleString() : dbPrice}원 | 무료 배송
-                  </span>
+                  <PhysicalPriceShippingText livePrice={livePrice} />
                 </div>
               </Reveal>
             </section>

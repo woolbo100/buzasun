@@ -11,6 +11,7 @@ import { motion } from 'framer-motion'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import { useRouter } from 'next/navigation'
 import { addToCart } from '@/hooks/useCart'
+import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
 import {
   Check,
   BookOpen,
@@ -173,6 +174,8 @@ export default function LoveSecretEbookPage() {
     }
   ]
 
+  const livePrice = useLiveProductPrice(productData.productId, productData.price)
+
   const nextReview = () => {
     setReviewIndex((prev) => (prev + 1) % reviewCards.length)
   }
@@ -194,7 +197,7 @@ export default function LoveSecretEbookPage() {
       id: productData.productId,
       slug: productData.slug,
       name: productData.title + ' 3종 올인원 세트',
-      price: productData.price,
+      price: livePrice.effectivePrice,
       image: productData.heroImage,
       type: productData.type,
       category: 'SECRET METHOD'
@@ -380,14 +383,18 @@ export default function LoveSecretEbookPage() {
                         </p>
 
                         {/* 가격 내부 네모상자 제거: 19,000원 가장 크게, 정가와 할인율은 작게 한 줄 정리 */}
-                        <div className="flex items-baseline gap-3 pt-1">
+                        <div className="flex items-baseline gap-3 pt-1 flex-wrap">
                           <span className="text-3xl md:text-4xl font-elegant font-bold text-[#E5C4BB] tracking-tight">
-                            19,000원
+                            {livePrice.effectivePrice.toLocaleString()}원
                           </span>
-                          <span className="text-sm md:text-base text-[#EDE6DA]/40 line-through">
-                            정가 79,000원
-                          </span>
-                          <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#87465B] border border-[#D5AFAD] text-[#FFF1E9] text-xs md:text-sm font-bold whitespace-nowrap">76% OFF</span>
+                          {livePrice.isSaleApplied && (
+                            <>
+                              <span className="text-sm md:text-base text-[#EDE6DA]/40 line-through">
+                                정가 {livePrice.basePrice.toLocaleString()}원
+                              </span>
+                              <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#87465B] border border-[#D5AFAD] text-[#FFF1E9] text-xs md:text-sm font-bold whitespace-nowrap">{livePrice.discountPercent}% OFF</span>
+                            </>
+                          )}
                         </div>
 
                         {/* 구매 버튼 문구 간결화 & 장바구니 보조 버튼 */}
@@ -2695,9 +2702,14 @@ export default function LoveSecretEbookPage() {
 
                         {/* 3. 가격 안내 (피치 베이비 핑크 포인트 컬러 적용) */}
                         <div className="space-y-1">
-                          <span className="text-xs text-[#EDE6DA]/60">정가 79,000원</span>
+                          {livePrice.isSaleApplied && (
+                            <span className="text-xs text-[#EDE6DA]/60 line-through">정가 {livePrice.basePrice.toLocaleString()}원</span>
+                          )}
                           <div className="text-2xl sm:text-3xl font-elegant font-bold text-[#E5C4BB] leading-none">
-                            런칭 특가 19,000원 <span className="text-sm text-white/70 font-sans font-normal ml-1.5">(76% OFF)</span>
+                            {livePrice.isSaleApplied ? `할인가 ${livePrice.effectivePrice.toLocaleString()}원` : `${livePrice.effectivePrice.toLocaleString()}원`}
+                            {livePrice.isSaleApplied && (
+                              <span className="text-sm text-white/70 font-sans font-normal ml-1.5">({livePrice.discountPercent}% OFF)</span>
+                            )}
                           </div>
                         </div>
 
@@ -3617,14 +3629,18 @@ export default function LoveSecretEbookPage() {
                     {/* 3) 판매가 · 정가 · 할인율 (한 단계 확대: text-4xl md:text-5xl, 다음 요소까지 24~28px) */}
                     <div className="flex flex-wrap items-baseline justify-center gap-3 mb-6 md:mb-7">
                       <span className="text-4xl md:text-5xl font-elegant font-bold text-[#E5C4BB] tracking-tight">
-                        19,000원
+                        {livePrice.effectivePrice.toLocaleString()}원
                       </span>
-                      <span className="text-base md:text-lg text-[#EDE6DA]/40 line-through">
-                        정가 79,000원
-                      </span>
-                      <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#87465B] border border-[#D5AFAD] text-[#FFF1E9] text-xs md:text-sm font-bold whitespace-nowrap">
-                        76% OFF
-                      </span>
+                      {livePrice.isSaleApplied && (
+                        <>
+                          <span className="text-base md:text-lg text-[#EDE6DA]/40 line-through">
+                            정가 {livePrice.basePrice.toLocaleString()}원
+                          </span>
+                          <span className="inline-flex items-center justify-center py-[5px] px-[12px] rounded-[6px] bg-[#87465B] border border-[#D5AFAD] text-[#FFF1E9] text-xs md:text-sm font-bold whitespace-nowrap">
+                            {livePrice.discountPercent}% OFF
+                          </span>
+                        </>
+                      )}
                     </div>
 
                     {/* 4) 구매 버튼 (한 단계 확대: text-base md:text-lg, 다음 요소까지 14~16px) */}

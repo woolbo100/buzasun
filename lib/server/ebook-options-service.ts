@@ -55,6 +55,7 @@ export interface CustomerPurchaseOption {
   }>
   sumOfIndividualPrices: number
   savingsAmount: number
+  savingsPercent: number
 }
 
 export interface EbookOptionsResult {
@@ -147,6 +148,7 @@ export async function getEbookPurchaseOptions(
       : [],
     sumOfIndividualPrices: baseSinglePrice,
     savingsAmount: 0,
+    savingsPercent: 0,
   }
 
   const options: CustomerPurchaseOption[] = [singleOption]
@@ -186,6 +188,10 @@ export async function getEbookPurchaseOptions(
       const bundlePrice = bundlePricing.effectivePrice
       const sumIndividual = includedEbooks.reduce((s, item) => s + item.singlePrice, 0)
       const savingsAmount = sumIndividual > bundlePrice ? sumIndividual - bundlePrice : 0
+      const savingsPercent =
+        savingsAmount > 0 && sumIndividual > 0
+          ? Math.max(1, Math.round((savingsAmount / sumIndividual) * 100))
+          : 0
 
       let bundleReason: string | null = null
       if (!prod.is_active) {
@@ -212,6 +218,7 @@ export async function getEbookPurchaseOptions(
         includedEbooks,
         sumOfIndividualPrices: sumIndividual,
         savingsAmount,
+        savingsPercent,
       })
     }
   }

@@ -169,3 +169,37 @@ export function calculateShippingFee(
 
   return baseFee
 }
+
+/**
+ * 실물 상품 상세페이지 등에서 현재 판매가와 배송 정책을 기준으로 배송비 안내 문구를 생성한다.
+ */
+export function formatPhysicalShippingLabel(
+  physicalAmount: number,
+  policy: Pick<ShippingPolicy, 'shippingBaseFee' | 'freeShippingThreshold' | 'freeShippingEnabled'>
+): string {
+  const fee = calculateShippingFee(physicalAmount, policy)
+  if (fee === 0) {
+    return '무료 배송'
+  }
+  const threshold = Math.max(0, Math.trunc(Number(policy.freeShippingThreshold ?? DEFAULT_SHIPPING_POLICY.freeShippingThreshold)))
+  if (policy.freeShippingEnabled !== false && threshold > 0) {
+    return `배송비 ${fee.toLocaleString()}원 (${threshold.toLocaleString()}원 이상 무료배송)`
+  }
+  return `배송비 ${fee.toLocaleString()}원`
+}
+
+/**
+ * 향후 관리자 쿠폰 기능(정액/정률, 기간, 최소금액, 상품/번들 적용, 행사 중복, 회원별 제한) 연동을 위한 확장 계약.
+ * 현재 단계에서는 계산 파이프라인 연결 자리만 정의하며 별도 쿠폰 로직을 실행하지 않는다.
+ */
+export interface CouponEligibilitySpec {
+  discountType: 'fixed' | 'percent'
+  discountValue: number
+  validFrom: string | null
+  validUntil: string | null
+  minOrderAmount: number
+  targetProductIds: string[] | null
+  allowBundleProducts: boolean
+  stackableWithSale: boolean
+  maxUsesPerUser: number | null
+}

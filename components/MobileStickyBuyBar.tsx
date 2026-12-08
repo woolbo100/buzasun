@@ -15,12 +15,17 @@ interface MobileStickyBuyBarProps {
  * - 아이폰 하단 홈 바(안전 여백)를 자동으로 고려합니다.
  */
 export default function MobileStickyBuyBar({
-  price = '19,000원',
+  price,
   onPurchase,
   buttonText = '구매하기 →',
   disabled = false,
 }: MobileStickyBuyBarProps) {
-  const displayPrice = typeof price === 'number' ? `${price.toLocaleString()}원` : price
+  const displayPrice =
+    typeof price === 'number'
+      ? `${price.toLocaleString()}원`
+      : typeof price === 'string' && price.trim()
+      ? price
+      : ''
 
   return (
     <>

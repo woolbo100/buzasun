@@ -13,6 +13,8 @@ import RecommendedForCards from '@/components/RecommendedForCards'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import { addToCart } from '@/hooks/useCart'
 import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
+import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
+import PhysicalPriceShippingText from '@/components/PhysicalPriceShippingText'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
 import { supabase } from '@/lib/supabase'
 import { Check, ArrowRight } from 'lucide-react'
@@ -50,6 +52,7 @@ export default function DubomProductPage() {
 
   // DB 연동 상태
   const { isActive } = useProductActiveStatus(productId)
+  const livePrice = useLiveProductPrice(productId, 89000)
   const [dbPrice, setDbPrice] = useState<number | string>('89,000')
   const [dbOptions, setDbOptions] = useState<any[]>([])
   const [selectedOption, setSelectedOption] = useState<string>('')
@@ -115,7 +118,7 @@ export default function DubomProductPage() {
         id: productId,
         slug: productId,
         name: title,
-        price: typeof dbPrice === 'number' ? dbPrice : Number(String(dbPrice).replace(/[^0-9]/g, '')),
+        price: livePrice.effectivePrice,
         option: selectedOption || undefined,
         image: heroImage,
         type: 'physical',
@@ -364,9 +367,12 @@ Golden Age가 아닌,
                     </button>
                   </div>
 
-                  <span className="text-xs text-[#EDE6DA]/40">
-                    {typeof dbPrice === 'number' ? dbPrice.toLocaleString() : dbPrice}원 | 무료 배송
-                  </span>
+                  <PhysicalPriceShippingText
+                    livePrice={livePrice}
+                    extraPriceDiff={
+                      Number(dbOptions.find((o: any) => o.name === selectedOption)?.priceDiff || 0)
+                    }
+                  />
                 </div>
               </Reveal>
             </section>
