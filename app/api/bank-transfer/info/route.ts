@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getActiveBankTransferSettings } from '@/lib/server/bank-settings'
 
+export const dynamic = 'force-dynamic'
+
 export async function GET() {
   try {
     const info = await getActiveBankTransferSettings()
