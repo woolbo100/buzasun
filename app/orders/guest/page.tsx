@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
-import GlobalBackground from '@/components/GlobalBackground'
+import { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import { supabase } from '@/lib/supabase'
 import { downloadSignedPdf } from '@/lib/client/download-file'
 import { copyTextToClipboard } from '@/lib/client/copy-text'
@@ -310,11 +310,17 @@ function GuestOrderLookupContent() {
   const ttlMinutes = Math.max(1, Math.round(otpTtlSeconds / 60))
 
   return (
-    <GlobalBackground src="/image/main4.png">
-      <div className="min-h-screen bg-[#F9F7F2]/92 text-[#2B211E] flex flex-col">
+    <main className="relative min-h-screen bg-[#F7F3EB] text-[#2B211E] overflow-x-clip">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 opacity-[0.14]"
+        style={{ backgroundImage: hanjiFiberSvg }}
+      />
+      <div className="relative z-10 flex flex-col min-h-screen">
         <Navigation />
+        <div className="h-[68px] md:h-[72px] w-full bg-[#24131E] border-b border-[#C7A97A]/35" />
 
-        <main className="flex-1 pt-28 pb-20 px-4 relative z-10">
+        <div className="flex-1 py-12 md:py-16 px-4">
           <div className="max-w-xl mx-auto space-y-6">
             <div className="text-center space-y-2">
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#6E2334]/10 text-[#6E2334] text-xs font-bold border border-[#C7A97A]/40">
@@ -756,11 +762,11 @@ function GuestOrderLookupContent() {
               </div>
             )}
           </div>
-        </main>
+        </div>
 
         <Footer />
       </div>
-    </GlobalBackground>
+    </main>
   )
 }
 
@@ -768,7 +774,7 @@ export default function GuestOrderLookupPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#F9F7F2] flex items-center justify-center">
+        <div className="min-h-screen bg-[#F7F3EB] flex items-center justify-center">
           <Loader2 className="w-8 h-8 animate-spin text-[#6E2334]" />
         </div>
       }
