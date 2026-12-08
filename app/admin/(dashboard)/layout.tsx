@@ -42,7 +42,7 @@ export default function DashboardLayout({
   };
 
   return (
-    <div className="min-h-screen bg-[#0B0612] flex flex-col md:flex-row">
+    <div className="admin-dashboard-shell min-h-screen bg-[#0B0612] flex flex-col md:flex-row">
       {/* Mobile Header */}
       <div className="md:hidden flex items-center justify-between p-4 bg-white/5 border-b border-white/10 backdrop-blur-md sticky top-0 z-50">
         <span className="text-accent-gold font-semibold tracking-wider">BAEKDOHWA ADMIN</span>

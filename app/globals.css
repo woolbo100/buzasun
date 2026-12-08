@@ -1231,3 +1231,36 @@ html.pc-door-pending .pc-door-overlay {
   -webkit-text-fill-color: #2B211E !important;
   caret-color: #2B211E;
 }
+
+/* 관리자 영역 전체 select / option 드롭다운 가독성 보장 (고객용 페이지 미영향) */
+.admin-dashboard-shell select {
+  color-scheme: light;
+}
+
+.admin-dashboard-shell select:focus-visible {
+  outline: 2px solid #D4B2A7;
+  outline-offset: 1px;
+}
+
+.admin-dashboard-shell select option,
+.admin-dashboard-shell select optgroup {
+  background-color: #FCFBF8 !important;
+  color: #2B211E !important;
+}
+
+.admin-dashboard-shell select option:hover,
+.admin-dashboard-shell select option:focus {
+  background-color: #F7F3EB !important;
+  color: #6E2334 !important;
+}
+
+.admin-dashboard-shell select option:checked {
+  background-color: #F3E8E2 !important;
+  color: #6E2334 !important;
+  font-weight: 700;
+}
+
+.admin-dashboard-shell select option:disabled {
+  background-color: #F5F2EC !important;
+  color: #9A8D82 !important;
+}

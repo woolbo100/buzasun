@@ -579,7 +579,7 @@ export default function AdminProductsPage() {
                     <div className="space-y-2">
                       <label className="text-[11px] text-white/40 uppercase font-bold tracking-tighter">상품 유형 (Type) *</label>
                       <select value={formData.type} onChange={e => setFormData({...formData, type: e.target.value})}
-                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 focus:border-accent-gold/50 outline-none appearance-none">
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-accent-gold/50 focus:outline-none">
                         <option value="digital_ebook">Digital E-book (전자책)</option>
                         <option value="digital_bundle">Digital Bundle (전자책 번들)</option>
                         <option value="digital_report">Digital Report (리포트)</option>
@@ -589,7 +589,7 @@ export default function AdminProductsPage() {
                     <div className="space-y-2">
                       <label className="text-[11px] text-white/40 uppercase font-bold tracking-tighter">카테고리 (Category) *</label>
                       <select value={formData.category} onChange={e => setFormData({...formData, category: e.target.value})}
-                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 focus:border-accent-gold/50 outline-none appearance-none">
+                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-accent-gold/50 focus:outline-none">
                         <option value="PREMIUM REPORT">PREMIUM REPORT</option>
                         <option value="SECRET METHOD">SECRET METHOD</option>
                         <option value="ENERGY CARE">ENERGY CARE</option>
