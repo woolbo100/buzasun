@@ -39,7 +39,7 @@ export default function WhySeoncheonCodeSection() {
         {/* 2. 제목 */}
         <Reveal delayMs={200}>
           <div className="flex flex-col items-center justify-center gap-4 mb-8">
-            <h2 className="text-3xl md:text-5xl lg:text-6xl font-elegant font-bold text-[#F5F5F5] leading-[1.3] md:leading-[1.3] lg:leading-[1.3] break-keep">
+            <h2 className="text-[27px] md:text-[43px] lg:text-[54px] font-elegant font-bold text-[#F5F5F5] leading-[1.3] md:leading-[1.3] lg:leading-[1.3] break-keep">
               연애도, 돈도.
               <br />
               왜 늘 비슷한 곳에서 막힐까요?

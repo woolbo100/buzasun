@@ -81,7 +81,7 @@ export default function Ebooks() {
 
             <Reveal delayMs={200}>
               <div className="flex flex-col items-center justify-center gap-4 mb-8">
-                <h2 className="text-3xl md:text-5xl lg:text-6xl font-elegant font-bold text-[#F5F5F5]">
+                <h2 className="text-[27px] md:text-[43px] lg:text-[54px] font-elegant font-bold text-[#F5F5F5] leading-[1.3]">
                   백도화 시크릿 비첩 아카이브
                 </h2>
                 <Link

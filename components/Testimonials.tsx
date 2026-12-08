@@ -73,7 +73,7 @@ export default function Testimonials() {
           </Reveal>
           
           <Reveal delayMs={200}>
-            <h2 className="text-3xl md:text-5xl lg:text-6xl font-elegant font-bold mt-4 text-[#F5F5F5]">
+            <h2 className="text-[27px] md:text-[43px] lg:text-[54px] font-elegant font-bold mt-4 text-[#F5F5F5] leading-[1.3]">
               후기로 증명된 '구조 해석' 리포트
             </h2>
           </Reveal>
