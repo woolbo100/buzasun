@@ -98,7 +98,7 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
       const { data: order, error } = await admin
         .from('orders')
         .select(
-          'id, merchant_uid, user_id, buyer_type, customer_name, customer_email, is_test, is_legacy, order_status, payment_status, refund_status, payment_method, subtotal_amount, shipping_fee, total_amount, updated_at, created_at, product_name, quantity, report_review_status, report_file_version, bank_name, bank_account, account_holder, depositor_name, receiver_name, receiver_phone, zipcode, address, detail_address, delivery_note, shipping_status, courier, tracking_number, shipped_at, refund_reason, refund_amount, refund_completed_at'
+          'id, merchant_uid, user_id, buyer_type, customer_name, customer_email, is_test, is_legacy, order_status, payment_status, refund_status, payment_method, subtotal_amount, shipping_fee, total_amount, updated_at, created_at, product_name, report_review_status, report_file_version, bank_name, bank_account, account_holder, depositor_name, receiver_name, receiver_phone, zipcode, address, detail_address, delivery_note, shipping_status, courier, tracking_number, shipped_at, refund_reason, refund_amount, refund_completed_at'
         )
         .eq('id', orderId)
         .maybeSingle()
@@ -163,7 +163,7 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
           (typeof order.updated_at === 'string' ? order.updated_at : null),
         createdAt: String(order.created_at ?? new Date().toISOString()),
         productName: typeof order.product_name === 'string' ? order.product_name : '백도화 상품',
-        quantity: typeof order.quantity === 'number' && order.quantity > 0 ? order.quantity : totalQuantity || 1,
+        quantity: totalQuantity || 1,
         bundleEbookTitles,
         hasEbook,
         hasReport,
