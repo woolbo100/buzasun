@@ -9,7 +9,7 @@ const ebooks = [
     title: "연애비급",
     editorialTitle: "연애비급 (戀愛秘笈)",
     hookCopy: "쫓아가는 연애를 끝내고, 사랑의 주도권을 되찾다.",
-    desc: "반복되는 연애 패턴을 이해하고, 나만의 매력과 관계의 균형을 설계하는 실전 심리 비급. 상대의 마음에 휘둘리지 않는 단단한 나를 만들어갑니다.",
+    desc: "반복되는 연애 패턴을 이해하고, 나만의 매력과 관계의 균형을 설계하는\n실전 심리 비급. 상대의 마음에 휘둘리지 않는 단단한 나를 만들어갑니다.",
     href: "/reports/love-secret",
     subLabel: "매력 각성 · 관계 심리 비급",
     galleryImage: "/image/archive-love-secret.webp",
@@ -19,7 +19,7 @@ const ebooks = [
     title: "재회비방",
     editorialTitle: "재회비방 (再會秘方)",
     hookCopy: "떠나간 인연 앞에서, 다시 나의 가치를 세우다.",
-    desc: "매달림과 설득이 아닌 심리적 거리와 관계의 재정립. 이별의 원인을 해독하고, 더욱 단단해진 나로 새로운 관계의 가능성을 준비합니다.",
+    desc: "매달림과 설득이 아닌 심리적 거리와 관계의 재정립. 이별의 원인을 해독하고,\n더욱 단단해진 나로 새로운 관계의 가능성을 준비합니다.",
     href: "/reports/reunion-secret",
     subLabel: "관계 회복 · 역전 비방",
     galleryImage: "/image/archive-reunion-secret.webp",
@@ -165,9 +165,8 @@ export default function Ebooks() {
                     <div className="flex flex-col lg:flex-row items-stretch">
                       {/* 이미지 영역 (16:9 비율 유지, PC 50:50 교차 배치) */}
                       <div
-                        className={`relative w-full lg:w-1/2 shrink-0 aspect-video overflow-hidden ${
-                          isImageRight ? 'lg:order-2' : 'lg:order-1'
-                        }`}
+                        className={`relative w-full lg:w-1/2 shrink-0 aspect-video overflow-hidden ${isImageRight ? 'lg:order-2' : 'lg:order-1'
+                          }`}
                       >
                         <Image
                           src={ebook.editorialImage}
@@ -188,9 +187,8 @@ export default function Ebooks() {
 
                       {/* 텍스트 영역 (PC 50%, 세로 중앙 정렬 유지) */}
                       <div
-                        className={`w-full lg:w-1/2 p-7 sm:p-8 lg:px-10 lg:py-8 xl:px-12 xl:py-9 flex flex-col justify-center text-left ${
-                          isImageRight ? 'lg:order-1' : 'lg:order-2'
-                        }`}
+                        className={`w-full lg:w-1/2 p-7 sm:p-8 lg:px-10 lg:py-8 xl:px-12 xl:py-9 flex flex-col justify-center text-left ${isImageRight ? 'lg:order-1' : 'lg:order-2'
+                          }`}
                       >
                         <div className="mb-4">
                           <span
@@ -213,7 +211,7 @@ export default function Ebooks() {
                           {ebook.hookCopy}
                         </p>
 
-                        <p className="text-[15px] sm:text-[16px] md:text-[17px] leading-[1.75] mb-7 md:mb-8 text-[#EDE6DA]/85 group-hover:text-[#EDE6DA] transition-colors font-light break-keep max-w-xl">
+                        <p className="text-[15px] sm:text-[16px] md:text-[17px] leading-[1.75] mb-7 md:mb-8 text-[#EDE6DA]/85 group-hover:text-[#EDE6DA] transition-colors font-light break-keep whitespace-pre-line max-w-xl">
                           {ebook.desc}
                         </p>
 
