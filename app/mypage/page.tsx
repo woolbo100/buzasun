@@ -515,7 +515,6 @@ function MyPageContent() {
                               <h3 className="text-lg font-bold text-[#2B1D1A] mt-0.5">{rep.title}</h3>
                               <p className="text-xs text-[#6B584E] mt-1">
                                 주문일 {new Date(rep.purchasedAt).toLocaleDateString('ko-KR')}
-                                {rep.version && ` · 최종 버전 ${rep.version}`}
                               </p>
                             </div>
                             <span

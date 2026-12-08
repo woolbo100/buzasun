@@ -98,6 +98,14 @@ export function sanitizePdfDownloadFileName(rawTitle: string, versionLabel?: str
   return `${base || 'baekdohwa-document'}${ver}.pdf`
 }
 
+export function resolveCustomerReportDownloadFileName(productName?: string | null): string {
+  const raw = (productName || '').trim()
+  if (raw.includes('궁합')) return '백도화_선천코드_궁합리포트.pdf'
+  if (raw.includes('풍요')) return '백도화_선천코드_풍요리포트.pdf'
+  if (raw.includes('연애')) return '백도화_선천코드_연애리포트.pdf'
+  return sanitizePdfDownloadFileName(raw || '백도화_선천코드_리포트')
+}
+
 function assertSafeStoragePath(path: string | null | undefined): string {
   const clean = (path || '').trim()
   if (!clean || clean.includes('..') || clean.startsWith('/') || !clean.toLowerCase().endsWith('.pdf')) {
@@ -391,10 +399,7 @@ export async function issueCustomerReportDownloadUrl(
   }
 
   const expiresInSeconds = Math.max(10, Math.min(300, params.ttlSeconds ?? DEFAULT_DOWNLOAD_URL_TTL_SECONDS))
-  const downloadFileName = sanitizePdfDownloadFileName(
-    order.product_name || '백도화_선천코드_리포트',
-    `v${order.report_file_version}`
-  )
+  const downloadFileName = resolveCustomerReportDownloadFileName(order.product_name)
 
   try {
     const signedUrl = await repo.createSignedDownloadUrl({
