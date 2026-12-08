@@ -2,12 +2,19 @@ if (typeof window !== 'undefined') {
   throw new Error('lib/server/email-templates must only be used on the server')
 }
 
+import { resolveCarrierTrackingInfo } from '@/lib/shipping-tracking'
+
 export type OrderEmailType =
   | 'purchase_complete'
   | 'bank_deposit_guide'
   | 'report_ready'
   | 'order_cancelled'
   | 'refund_complete'
+  | 'shipping_started'
+  | 'member_welcome'
+  | 'admin_new_member'
+  | 'admin_new_order'
+  | 'admin_order_cancelled_or_refunded'
 
 export interface RenderedEmailContent {
   subject: string
@@ -125,8 +132,11 @@ export function renderOrderEmail(params: {
   customerName: string
   merchantUid: string
   productName: string
+  quantity?: number | null
+  bundleEbookTitles?: string[]
   totalAmount: number
   paymentMethod: string | null
+  orderStatus?: string | null
   purchasedAt?: string | null
   hasEbook: boolean
   hasReport: boolean
@@ -141,6 +151,9 @@ export function renderOrderEmail(params: {
     detailAddress?: string | null
     deliveryNote?: string | null
   }
+  shippingCarrier?: string | null
+  shippingTrackingNumber?: string | null
+  shippedAt?: string | null
   bankSnapshot?: {
     bankName?: string | null
     bankAccount?: string | null
@@ -156,7 +169,9 @@ export function renderOrderEmail(params: {
   const action = buildActionUrl(params.buyerType)
   const safeName = escapeHtml(params.customerName || '고객')
   const safeUid = escapeHtml(params.merchantUid)
-  const safeProd = escapeHtml(params.productName)
+  const qtySuffix = params.quantity && params.quantity > 1 ? ` (${params.quantity}개)` : ''
+  const displayProductName = `${params.productName}${qtySuffix}`
+  const safeProd = escapeHtml(displayProductName)
   const amountText = `₩${Number(params.totalAmount || 0).toLocaleString('ko-KR')}`
   const methodLabel =
     params.paymentMethod === 'bank_transfer_manual'
@@ -218,11 +233,22 @@ export function renderOrderEmail(params: {
       `
         : ''
 
+    const bundleListHtml =
+      params.bundleEbookTitles && params.bundleEbookTitles.length > 0
+        ? `<tr><td><strong>구성 전자책:</strong> ${params.bundleEbookTitles.map((t) => escapeHtml(t)).join(', ')}</td></tr>`
+        : ''
+
+    const ctaLabel =
+      params.hasPhysical && !params.hasEbook && !params.hasReport && params.buyerType !== 'guest'
+        ? '주문 및 배송 확인하기'
+        : action.label
+
     const bodyHtml = `
       <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">안녕하세요, <strong>${safeName}</strong>님.<br />백도화 주문 결제가 정상적으로 확인되었습니다.</p>
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
         <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
         <tr><td><strong>구매 상품:</strong> ${safeProd}</td></tr>
+        ${bundleListHtml}
         ${amountRowsHtml}
         <tr><td><strong>구매 일시:</strong> ${escapeHtml(when)} (KST)</td></tr>
       </table>
@@ -235,14 +261,17 @@ export function renderOrderEmail(params: {
         title: '구매가 완료되었습니다',
         subtitle: '백도화 비밀서재에서 구매하신 콘텐츠와 주문 내역을 확인하실 수 있습니다.',
         bodyHtml,
-        ctaLabel: action.label,
+        ctaLabel,
         ctaUrl: action.url,
         includeBrandQuote: true,
       }),
       text: [
         `안녕하세요, ${params.customerName}님. 백도화 주문 결제가 확인되었습니다.`,
         `주문번호: ${params.merchantUid}`,
-        `구매 상품: ${params.productName}`,
+        `구매 상품: ${displayProductName}`,
+        ...(params.bundleEbookTitles && params.bundleEbookTitles.length > 0
+          ? [`구성 전자책: ${params.bundleEbookTitles.join(', ')}`]
+          : []),
         ...(params.hasPhysical
           ? [`상품 금액: ${subtotalText}`, `배송비: ${shippingFeeText}`, `총 결제금액: ${amountText} (${methodLabel})`]
           : [`결제 금액: ${amountText} (${methodLabel})`]),
@@ -301,12 +330,11 @@ export function renderOrderEmail(params: {
   }
 
   if (params.emailType === 'report_ready') {
-    const verLabel = params.reportVersionNo ? `v${params.reportVersionNo}` : ''
     const bodyHtml = `
       <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">안녕하세요, <strong>${safeName}</strong>님.<br />신청하신 개인 맞춤형 리포트 제작 및 최종 검수가 완료되었습니다.</p>
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
         <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
-        <tr><td><strong>리포트 상품:</strong> ${safeProd} ${verLabel ? `(${escapeHtml(verLabel)})` : ''}</td></tr>
+        <tr><td><strong>리포트 상품:</strong> ${safeProd}</td></tr>
         <tr><td><strong>이용 방법:</strong> 아래 버튼을 눌러 본인 확인 후 PDF 파일을 다운로드하실 수 있습니다.</td></tr>
       </table>
     `
@@ -323,9 +351,153 @@ export function renderOrderEmail(params: {
       text: [
         `안녕하세요, ${params.customerName}님. 맞춤형 리포트 제작 및 최종 검수가 완료되었습니다.`,
         `주문번호: ${params.merchantUid}`,
-        `리포트 상품: ${params.productName} ${verLabel}`.trim(),
+        `리포트 상품: ${displayProductName}`,
         `확인 및 다운로드: ${action.url}`,
       ].join('\n'),
+    }
+  }
+
+  if (params.emailType === 'shipping_started') {
+    const tracking = resolveCarrierTrackingInfo(params.shippingCarrier, params.shippingTrackingNumber)
+    const shippedWhen = formatKstDateTime(params.shippedAt)
+    const ctaLabel = params.buyerType === 'guest' ? action.label : '주문 및 배송 확인하기'
+    const trackingBtnHtml = tracking.trackingUrl
+      ? `<p style="margin:14px 0 0 0;"><a href="${escapeHtml(tracking.trackingUrl)}" style="display:inline-block;padding:10px 18px;background-color:#FAF5EC;border:1px solid #9B7847;color:#3B151E;text-decoration:none;border-radius:10px;font-size:13px;font-weight:700;">택배사 배송조회 바로가기</a></p>`
+      : ''
+    const bodyHtml = `
+      <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">안녕하세요, <strong>${safeName}</strong>님.<br />주문하신 실물 상품이 발송되었습니다.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+        <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
+        <tr><td><strong>발송 상품:</strong> ${safeProd}</td></tr>
+        <tr><td><strong>택배사:</strong> ${escapeHtml(tracking.carrierName || params.shippingCarrier || '-')}</td></tr>
+        <tr><td><strong>송장번호:</strong> ${escapeHtml(tracking.trackingNumber || params.shippingTrackingNumber || '-')}</td></tr>
+        <tr><td><strong>발송 일시:</strong> ${escapeHtml(shippedWhen)} (KST)</td></tr>
+      </table>
+      ${trackingBtnHtml}
+      <p style="margin:14px 0 0 0;font-size:12px;color:#5C473D;">※ 택배사 집하 상황에 따라 배송조회 반영까지 시간이 소요될 수 있습니다.</p>
+    `
+    return {
+      subject: '[백도화] 주문하신 상품이 발송되었습니다.',
+      html: wrapBaekdohwaLayout({
+        title: '상품이 발송되었습니다',
+        subtitle: '택배사 및 송장번호를 통해 배송 현황을 확인하실 수 있습니다.',
+        bodyHtml,
+        ctaLabel,
+        ctaUrl: action.url,
+        includeBrandQuote: true,
+      }),
+      text: [
+        `안녕하세요, ${params.customerName}님. 주문하신 상품이 발송되었습니다.`,
+        `주문번호: ${params.merchantUid}`,
+        `발송 상품: ${displayProductName}`,
+        `택배사: ${tracking.carrierName || params.shippingCarrier || '-'}`,
+        `송장번호: ${tracking.trackingNumber || params.shippingTrackingNumber || '-'}`,
+        `발송 일시: ${shippedWhen} (KST)`,
+        tracking.trackingUrl ? `배송조회: ${tracking.trackingUrl}` : '',
+        `주문 확인: ${action.url}`,
+      ].filter(Boolean).join('\n'),
+    }
+  }
+
+  if (params.emailType === 'admin_new_order') {
+    const baseUrl = getSiteBaseUrl()
+    const adminOrdersUrl = `${baseUrl}/admin/orders`
+    const buyerLabel = params.buyerType === 'guest' ? '비회원' : '회원'
+    const isBankAwaiting =
+      params.paymentMethod === 'bank_transfer_manual' &&
+      (params.orderStatus === 'awaiting_deposit' || params.orderStatus === 'pending')
+    const statusLabel = isBankAwaiting ? '입금 대기' : '결제 완료'
+    const actionGuides: string[] = []
+    if (isBankAwaiting) {
+      actionGuides.push('<li><strong>무통장 입금 확인 필요:</strong> 고객 입금 내역 확인 후 관리자 주문 관리에서 입금 확인 처리를 진행해 주세요.</li>')
+    } else {
+      if (params.hasReport) {
+        actionGuides.push('<li><strong>선천코드 리포트 주문:</strong> 출생 정보를 확인하고 리포트 제작 및 검수 승인을 진행해 주세요.</li>')
+      }
+      if (params.hasPhysical) {
+        actionGuides.push('<li><strong>실물 상품 주문:</strong> 배송 준비 후 택배사와 송장번호를 입력해 발송 처리를 진행해 주세요.</li>')
+      }
+      if (params.hasEbook) {
+        actionGuides.push('<li><strong>전자책/세트 주문:</strong> 결제 완료와 함께 고객 비밀서재 다운로드 권한이 자동 부여되었습니다.</li>')
+      }
+    }
+    const when = formatKstDateTime(params.purchasedAt)
+    const bodyHtml = `
+      <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">백도화에 새로운 주문이 접수되었습니다.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+        <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
+        <tr><td><strong>주문자:</strong> ${safeName} (${escapeHtml(buyerLabel)})</td></tr>
+        <tr><td><strong>주문 상품:</strong> ${safeProd}</td></tr>
+        <tr><td><strong>결제 수단:</strong> ${escapeHtml(methodLabel)}</td></tr>
+        <tr><td><strong>주문 상태:</strong> ${escapeHtml(statusLabel)}</td></tr>
+        <tr><td><strong>주문 금액:</strong> ${escapeHtml(amountText)}</td></tr>
+        <tr><td><strong>접수 일시:</strong> ${escapeHtml(when)} (KST)</td></tr>
+      </table>
+      ${actionGuides.length > 0 ? `<ul style="margin:18px 0 0 0;padding-left:18px;font-size:13px;line-height:1.8;color:#4A2E23;">${actionGuides.join('')}</ul>` : ''}
+    `
+    return {
+      subject: '[백도화] 신규 주문이 접수되었습니다.',
+      html: wrapBaekdohwaLayout({
+        title: '신규 주문 접수 알림',
+        subtitle: '관리자 주문 관리 화면에서 주문 상세를 확인해 주세요.',
+        bodyHtml,
+        ctaLabel: '관리자 주문 관리 바로가기',
+        ctaUrl: adminOrdersUrl,
+        includeBrandQuote: false,
+      }),
+      text: [
+        `[백도화] 신규 주문이 접수되었습니다.`,
+        `주문번호: ${params.merchantUid}`,
+        `주문자: ${params.customerName || '고객'} (${buyerLabel})`,
+        `주문 상품: ${displayProductName}`,
+        `결제 수단: ${methodLabel} / 상태: ${statusLabel}`,
+        `주문 금액: ${amountText}`,
+        `접수 일시: ${when} (KST)`,
+        `관리자 확인: ${adminOrdersUrl}`,
+      ].join('\n'),
+    }
+  }
+
+  if (params.emailType === 'admin_order_cancelled_or_refunded') {
+    const baseUrl = getSiteBaseUrl()
+    const adminOrdersUrl = `${baseUrl}/admin/orders`
+    const isRefunded = params.orderStatus === 'refunded' || Boolean(params.refundProcessedAt)
+    const kindLabel = isRefunded ? '환불 완료' : '결제 전 주문 취소'
+    const amtText = isRefunded
+      ? `₩${Number(params.refundAmount ?? params.totalAmount ?? 0).toLocaleString('ko-KR')}`
+      : amountText
+    const when = formatKstDateTime(params.refundProcessedAt ?? params.purchasedAt)
+    const bodyHtml = `
+      <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">주문 취소·환불 처리가 완료되어 안내드립니다.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+        <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
+        <tr><td><strong>처리 구분:</strong> ${escapeHtml(kindLabel)}</td></tr>
+        <tr><td><strong>주문 상품:</strong> ${safeProd}</td></tr>
+        <tr><td><strong>금액:</strong> ${escapeHtml(amtText)}</td></tr>
+        ${params.cancelOrRefundReason ? `<tr><td><strong>사유:</strong> ${escapeHtml(params.cancelOrRefundReason)}</td></tr>` : ''}
+        <tr><td><strong>처리 일시:</strong> ${escapeHtml(when)} (KST)</td></tr>
+      </table>
+    `
+    return {
+      subject: '[백도화] 주문 취소·환불이 처리되었습니다.',
+      html: wrapBaekdohwaLayout({
+        title: '주문 취소·환불 알림',
+        subtitle: '관리자 주문 관리 화면에서 처리 내역을 확인하실 수 있습니다.',
+        bodyHtml,
+        ctaLabel: '관리자 주문 관리 바로가기',
+        ctaUrl: adminOrdersUrl,
+        includeBrandQuote: false,
+      }),
+      text: [
+        `[백도화] 주문 취소·환불이 처리되었습니다.`,
+        `주문번호: ${params.merchantUid}`,
+        `처리 구분: ${kindLabel}`,
+        `주문 상품: ${displayProductName}`,
+        `금액: ${amtText}`,
+        params.cancelOrRefundReason ? `사유: ${params.cancelOrRefundReason}` : '',
+        `처리 일시: ${when} (KST)`,
+        `관리자 확인: ${adminOrdersUrl}`,
+      ].filter(Boolean).join('\n'),
     }
   }
 
@@ -444,6 +616,86 @@ export function renderGuestOtpEmail(params: {
       '보안을 위해 인증번호는 타인에게 절대 공유하지 마세요.',
       '본인이 요청하지 않은 인증번호라면 이 이메일을 무시해 주세요.',
       `주문 조회: ${action.url}`,
+    ].join('\n'),
+  }
+}
+
+export function renderMemberWelcomeEmail(params: {
+  memberEmail: string
+  memberName?: string | null
+}): RenderedEmailContent {
+  const baseUrl = getSiteBaseUrl()
+  const mypageUrl = `${baseUrl}/mypage`
+  const displayName = (params.memberName || '').trim() || params.memberEmail.split('@')[0] || '회원'
+  const safeName = escapeHtml(displayName)
+
+  const bodyHtml = `
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">안녕하세요, <strong>${safeName}</strong>님.<br />백도화의 회원이 되신 것을 진심으로 환영합니다.</p>
+    <p style="margin:0 0 16px 0;font-size:14px;line-height:1.8;color:#4A2E23;">앞으로 나의 비밀서재(마이페이지)에서 구매하신 전자책과 개인 맞춤 선천코드 리포트, 주문 및 배송 현황을 편리하게 확인하실 수 있습니다.</p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+      <tr><td><strong>가입 계정:</strong> ${escapeHtml(params.memberEmail)}</td></tr>
+      <tr><td><strong>이용 공간:</strong> 나의 비밀서재 (마이페이지)</td></tr>
+    </table>
+  `
+
+  return {
+    subject: '[백도화] 당신의 새로운 이야기를 환영합니다.',
+    html: wrapBaekdohwaLayout({
+      title: '백도화에 오신 것을 환영합니다',
+      subtitle: '당신의 새로운 이야기가 시작되는 공간, 백도화입니다.',
+      bodyHtml,
+      ctaLabel: '나의 비밀서재 바로가기',
+      ctaUrl: mypageUrl,
+      includeBrandQuote: true,
+    }),
+    text: [
+      `안녕하세요, ${displayName}님. 백도화의 회원이 되신 것을 진심으로 환영합니다.`,
+      `가입 계정: ${params.memberEmail}`,
+      `나의 비밀서재 바로가기: ${mypageUrl}`,
+    ].join('\n'),
+  }
+}
+
+export function renderAdminNewMemberEmail(params: {
+  memberEmail: string
+  provider?: string | null
+  joinedAt?: string | null
+}): RenderedEmailContent {
+  const baseUrl = getSiteBaseUrl()
+  const adminUrl = `${baseUrl}/admin`
+  const providerLabel =
+    params.provider === 'google'
+      ? 'Google 로그인'
+      : params.provider === 'kakao'
+      ? 'Kakao 로그인'
+      : '이메일 가입'
+  const joinedWhen = formatKstDateTime(params.joinedAt)
+
+  const bodyHtml = `
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">백도화에 새로운 회원이 가입했습니다.</p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+      <tr><td><strong>가입 이메일:</strong> ${escapeHtml(params.memberEmail)}</td></tr>
+      <tr><td><strong>가입 경로:</strong> ${escapeHtml(providerLabel)}</td></tr>
+      <tr><td><strong>가입 일시:</strong> ${escapeHtml(joinedWhen)} (KST)</td></tr>
+    </table>
+  `
+
+  return {
+    subject: '[백도화] 신규 회원이 가입했습니다.',
+    html: wrapBaekdohwaLayout({
+      title: '신규 회원 가입 알림',
+      subtitle: '관리자 페이지에서 운영 현황을 확인하실 수 있습니다.',
+      bodyHtml,
+      ctaLabel: '관리자 페이지 바로가기',
+      ctaUrl: adminUrl,
+      includeBrandQuote: false,
+    }),
+    text: [
+      '[백도화] 신규 회원이 가입했습니다.',
+      `가입 이메일: ${params.memberEmail}`,
+      `가입 경로: ${providerLabel}`,
+      `가입 일시: ${joinedWhen} (KST)`,
+      `관리자 페이지: ${adminUrl}`,
     ].join('\n'),
   }
 }

@@ -121,6 +121,10 @@ export async function POST(request: Request) {
         orderId: result.orderId,
         emailType: 'purchase_complete',
       })
+      await triggerOrderEmailSafe({
+        orderId: result.orderId,
+        emailType: 'admin_new_order',
+      })
     }
     return NextResponse.json(result, { status: 200 })
   } catch (err) {

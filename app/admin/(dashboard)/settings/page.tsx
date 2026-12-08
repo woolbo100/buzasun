@@ -15,7 +15,8 @@ import {
   Building2,
   Loader2,
   AlertCircle,
-  Truck
+  Truck,
+  Bell
 } from "lucide-react";
 
 export default function AdminSettingsPage() {
@@ -24,6 +25,7 @@ export default function AdminSettingsPage() {
   const [error, setError] = useState<string | null>(null);
   const [settings, setSettings] = useState<any>(null);
   const [hasShippingCols, setHasShippingCols] = useState(false);
+  const [hasEmailNotifCols, setHasEmailNotifCols] = useState(false);
 
   // 설정 불러오기
   const fetchSettings = async () => {
@@ -39,7 +41,9 @@ export default function AdminSettingsPage() {
 
       if (error) throw error;
       const supportsShipping = Boolean(data && 'physical_sales_enabled' in data);
+      const supportsEmailNotif = Boolean(data && 'admin_notification_email' in data);
       setHasShippingCols(supportsShipping);
+      setHasEmailNotifCols(supportsEmailNotif);
       setSettings({
         ...data,
         physical_sales_enabled: data?.physical_sales_enabled ?? false,
@@ -47,6 +51,10 @@ export default function AdminSettingsPage() {
         free_shipping_threshold: data?.free_shipping_threshold ?? 50000,
         free_shipping_enabled: data?.free_shipping_enabled ?? true,
         shipping_notice: data?.shipping_notice ?? '',
+        admin_notification_email: data?.admin_notification_email ?? data?.admin_email ?? 'buzasun@naver.com',
+        notify_new_member: data?.notify_new_member ?? true,
+        notify_new_order: data?.notify_new_order ?? true,
+        notify_order_cancel_refund: data?.notify_order_cancel_refund ?? true,
       });
     } catch (err: any) {
       console.error(err.message);
@@ -85,6 +93,22 @@ export default function AdminSettingsPage() {
         }
         payload.shipping_base_fee = baseFee
         payload.free_shipping_threshold = freeThreshold
+      }
+      if (!hasEmailNotifCols) {
+        delete payload.admin_notification_email;
+        delete payload.notify_new_member;
+        delete payload.notify_new_order;
+        delete payload.notify_order_cancel_refund;
+      } else {
+        const notifEmail = String(settings.admin_notification_email || '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifEmail)) {
+          alert("올바른 관리자 알림 수신 이메일 주소를 입력해 주세요.");
+          return;
+        }
+        payload.admin_notification_email = notifEmail;
+        payload.notify_new_member = Boolean(settings.notify_new_member);
+        payload.notify_new_order = Boolean(settings.notify_new_order);
+        payload.notify_order_cancel_refund = Boolean(settings.notify_order_cancel_refund);
       }
 
       const { error } = await supabase
@@ -394,6 +418,80 @@ export default function AdminSettingsPage() {
           </div>
           <p className="text-xs text-white/40">
             ※ 전자책·리포트 등 디지털 상품은 항상 배송비 0원이 적용되며 무료배송 기준 합계에 포함되지 않습니다. 설정 변경은 신규 주문부터 반영됩니다.
+          </p>
+        </section>
+
+        {/* 6. 관리자 이메일 알림 설정 */}
+        <section className="rounded-3xl border border-accent-gold/10 bg-white/5 backdrop-blur-xl p-8 space-y-6 md:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-semibold flex items-center gap-2 text-accent-gold-light">
+              <Bell className="w-5 h-5 text-accent-gold" /> 관리자 이메일 알림 설정
+            </h2>
+            {!hasEmailNotifCols && (
+              <span className="text-xs px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-200">
+                DB 마이그레이션(014) 적용 후 저장 가능
+              </span>
+            )}
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs text-white/40 uppercase flex items-center gap-1">
+              <Mail className="w-3 h-3" /> 관리자 알림 수신 이메일
+            </label>
+            <input
+              type="email"
+              placeholder="buzasun@naver.com"
+              className="w-full max-w-md bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-accent-gold/50"
+              value={settings.admin_notification_email || ''}
+              onChange={(e) => setSettings({ ...settings, admin_notification_email: e.target.value })}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="flex items-center justify-between gap-4 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
+              <div>
+                <span className="text-sm text-white/90 font-medium block">신규 회원가입 알림</span>
+                <span className="text-[11px] text-white/40">이메일·소셜 최초 가입 시 1회</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettings({ ...settings, notify_new_member: !settings.notify_new_member })}
+                className={`w-14 h-7 rounded-full transition-all relative shrink-0 ${settings.notify_new_member ? 'bg-emerald-500' : 'bg-white/10'}`}
+              >
+                <div className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${settings.notify_new_member ? 'left-8' : 'left-1'}`} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
+              <div>
+                <span className="text-sm text-white/90 font-medium block">신규 주문 접수 알림</span>
+                <span className="text-[11px] text-white/40">결제완료·무통장 접수 시</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettings({ ...settings, notify_new_order: !settings.notify_new_order })}
+                className={`w-14 h-7 rounded-full transition-all relative shrink-0 ${settings.notify_new_order ? 'bg-emerald-500' : 'bg-white/10'}`}
+              >
+                <div className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${settings.notify_new_order ? 'left-8' : 'left-1'}`} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
+              <div>
+                <span className="text-sm text-white/90 font-medium block">주문 취소·환불 알림</span>
+                <span className="text-[11px] text-white/40">취소 또는 환불 완료 시</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettings({ ...settings, notify_order_cancel_refund: !settings.notify_order_cancel_refund })}
+                className={`w-14 h-7 rounded-full transition-all relative shrink-0 ${settings.notify_order_cancel_refund ? 'bg-emerald-500' : 'bg-white/10'}`}
+              >
+                <div className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${settings.notify_order_cancel_refund ? 'left-8' : 'left-1'}`} />
+              </button>
+            </div>
+          </div>
+          <p className="text-xs text-white/40">
+            ※ 입금확인 완료, 리포트 제작·검수, 배송 상태 변경, 재로그인 등 일상 운영 작업에는 관리자 알림을 중복 발송하지 않습니다.
           </p>
         </section>
 

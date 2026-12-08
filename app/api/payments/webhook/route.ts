@@ -182,11 +182,19 @@ export async function POST(request: Request) {
         merchantUid: webhookMerchantUid,
         emailType: 'purchase_complete',
       })
+      await triggerOrderEmailByMerchantUidSafe({
+        merchantUid: webhookMerchantUid,
+        emailType: 'admin_new_order',
+      })
     }
     if (result.outcome === 'CANCELLED_RECORDED' || result.outcome === 'ALREADY_COMPLETED') {
       await triggerOrderEmailByMerchantUidSafe({
         merchantUid: webhookMerchantUid,
         emailType: 'refund_complete',
+      })
+      await triggerOrderEmailByMerchantUidSafe({
+        merchantUid: webhookMerchantUid,
+        emailType: 'admin_order_cancelled_or_refunded',
       })
     }
   }

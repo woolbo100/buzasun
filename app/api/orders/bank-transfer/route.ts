@@ -210,6 +210,10 @@ export async function POST(request: Request) {
         orderId: result.order.orderId,
         emailType: 'bank_deposit_guide',
       })
+      await triggerOrderEmailSafe({
+        orderId: result.order.orderId,
+        emailType: 'admin_new_order',
+      })
     }
 
     return NextResponse.json(

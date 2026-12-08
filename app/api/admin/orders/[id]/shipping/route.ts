@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { triggerOrderEmailSafe } from '@/lib/server/email-outbox-repo'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { requireAdminUser, AdminAuthError } from '@/lib/server/admin-auth'
 
@@ -106,6 +107,13 @@ export async function POST(request: Request, { params }: { params: { id: string 
         )
       }
       throw new Error(error.message)
+    }
+
+    if (shippingStatus === 'shipped') {
+      await triggerOrderEmailSafe({
+        orderId: params.id,
+        emailType: 'shipping_started',
+      })
     }
 
     return NextResponse.json({ ok: true, shipping: data })

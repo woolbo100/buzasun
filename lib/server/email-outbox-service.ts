@@ -3,7 +3,12 @@ if (typeof window !== 'undefined') {
 }
 
 import type { TransactionalEmailSender } from './email-sender'
-import { renderOrderEmail, type OrderEmailType } from './email-templates'
+import {
+  renderAdminNewMemberEmail,
+  renderMemberWelcomeEmail,
+  renderOrderEmail,
+  type OrderEmailType,
+} from './email-templates'
 
 export type EmailOutboxStatus =
   | 'pending'
@@ -17,7 +22,8 @@ export type EmailOutboxStatus =
 
 export interface EmailOutboxJob {
   id: string
-  order_id: string
+  order_id: string | null
+  user_id?: string | null
   email_type: OrderEmailType
   recipient_email: string
   is_test: boolean
@@ -55,11 +61,17 @@ export interface OrderEmailContext {
   paidAt: string | null
   createdAt: string
   productName: string
+  quantity?: number
+  bundleEbookTitles?: string[]
   hasEbook: boolean
   hasReport: boolean
   hasPhysical?: boolean
   subtotalAmount?: number
   shippingFee?: number
+  shippingStatus?: string | null
+  courier?: string | null
+  trackingNumber?: string | null
+  shippedAt?: string | null
   shippingAddress?: {
     receiverName?: string | null
     receiverPhone?: string | null
@@ -81,12 +93,28 @@ export interface OrderEmailContext {
   cancelOrRefundReason?: string | null
   refundAmount?: number | null
   refundProcessedAt?: string | null
+  adminNotificationEmail?: string | null
+  notifyNewOrder?: boolean
+  notifyOrderCancelRefund?: boolean
+}
+
+export interface MemberEmailContext {
+  userId: string
+  email: string
+  name?: string | null
+  provider?: string | null
+  joinedAt: string
+  emailConfirmedAt: string | null
+  adminNotificationEmail: string | null
+  notifyNewMember: boolean
 }
 
 export interface EmailOutboxRepository {
   loadOrderEmailContext(orderId: string): Promise<OrderEmailContext | null>
+  loadMemberEmailContext?(userId: string): Promise<MemberEmailContext | null>
   enqueueJob(input: {
-    orderId: string
+    orderId: string | null
+    userId?: string | null
     emailType: OrderEmailType
     recipientEmail: string
     isTest: boolean
@@ -139,7 +167,8 @@ export function computeRetryDelaySeconds(
 
 export function buildEmailIdempotencyKey(params: {
   emailType: OrderEmailType
-  orderId: string
+  orderId?: string | null
+  userId?: string | null
   paymentId?: string | null
   reportVersionNo?: number | null
 }): string {
@@ -154,7 +183,21 @@ export function buildEmailIdempotencyKey(params: {
       return `order_cancelled:${params.orderId}`
     case 'refund_complete':
       return `refund_complete:${params.orderId}`
+    case 'shipping_started':
+      return `shipping_started:${params.orderId}`
+    case 'admin_new_order':
+      return `admin_new_order:${params.orderId}`
+    case 'admin_order_cancelled_or_refunded':
+      return `admin_order_cancelled_or_refunded:${params.orderId}`
+    case 'member_welcome':
+      return `member_welcome:${params.userId}`
+    case 'admin_new_member':
+      return `admin_new_member:${params.userId}`
   }
+}
+
+export function isAdminOrderEmailType(emailType: OrderEmailType): boolean {
+  return emailType === 'admin_new_order' || emailType === 'admin_order_cancelled_or_refunded'
 }
 
 export function validateOrderEmailEligibility(
@@ -165,7 +208,12 @@ export function validateOrderEmailEligibility(
   if (ctx.isLegacy) {
     return { eligible: false, reason: 'LEGACY_ORDER_EXCLUDED' }
   }
-  if (!ctx.recipientEmail || !ctx.recipientEmail.includes('@')) {
+
+  if (isAdminOrderEmailType(emailType)) {
+    if (!ctx.adminNotificationEmail || !ctx.adminNotificationEmail.includes('@')) {
+      return { eligible: false, reason: 'ADMIN_NOTIFICATION_EMAIL_MISSING' }
+    }
+  } else if (!ctx.recipientEmail || !ctx.recipientEmail.includes('@')) {
     return { eligible: false, reason: 'RECIPIENT_EMAIL_MISSING' }
   }
 
@@ -181,6 +229,12 @@ export function validateOrderEmailEligibility(
   const isCancelledOrRefunded = isCancelled || isRefunded || hasPendingOrCompletedRefund
 
   const isPaid = ctx.orderStatus === 'paid' || ctx.paymentStatus === '결제완료'
+  const isBankAwaiting =
+    ctx.paymentMethod === 'bank_transfer_manual' &&
+    (ctx.orderStatus === 'awaiting_deposit' ||
+      ctx.orderStatus === 'pending' ||
+      ctx.paymentStatus === '입금대기' ||
+      ctx.paymentStatus === '결제대기')
 
   switch (emailType) {
     case 'purchase_complete':
@@ -216,6 +270,21 @@ export function validateOrderEmailEligibility(
       }
       return { eligible: true }
 
+    case 'shipping_started':
+      if (!isPaid || isCancelledOrRefunded) {
+        return { eligible: false, reason: 'ORDER_NOT_PAID_FOR_SHIPPING_EMAIL' }
+      }
+      if (!ctx.hasPhysical) {
+        return { eligible: false, reason: 'NO_PHYSICAL_ITEMS_FOR_SHIPPING_EMAIL' }
+      }
+      if (ctx.shippingStatus !== 'shipped') {
+        return { eligible: false, reason: 'SHIPPING_STATUS_NOT_SHIPPED' }
+      }
+      if (!ctx.courier?.trim() || !ctx.trackingNumber?.trim()) {
+        return { eligible: false, reason: 'SHIPPING_TRACKING_INCOMPLETE' }
+      }
+      return { eligible: true }
+
     case 'order_cancelled':
       if (!isCancelled || isRefunded) {
         return { eligible: false, reason: 'ORDER_NOT_CANCELLED' }
@@ -227,6 +296,30 @@ export function validateOrderEmailEligibility(
         return { eligible: false, reason: 'ORDER_NOT_REFUNDED' }
       }
       return { eligible: true }
+
+    case 'admin_new_order':
+      if (ctx.notifyNewOrder === false) {
+        return { eligible: false, reason: 'ADMIN_NEW_ORDER_NOTIFY_DISABLED' }
+      }
+      if (isCancelledOrRefunded) {
+        return { eligible: false, reason: 'ORDER_CANCELLED_OR_REFUNDED' }
+      }
+      if (!isPaid && !isBankAwaiting) {
+        return { eligible: false, reason: 'ORDER_NOT_CONFIRMED_FOR_ADMIN_ALERT' }
+      }
+      return { eligible: true }
+
+    case 'admin_order_cancelled_or_refunded':
+      if (ctx.notifyOrderCancelRefund === false) {
+        return { eligible: false, reason: 'ADMIN_CANCEL_REFUND_NOTIFY_DISABLED' }
+      }
+      if (!isCancelled && !(isRefunded && ctx.refundStatus === 'completed')) {
+        return { eligible: false, reason: 'ORDER_NOT_CANCELLED_OR_REFUNDED' }
+      }
+      return { eligible: true }
+
+    default:
+      return { eligible: false, reason: 'UNSUPPORTED_ORDER_EMAIL_TYPE' }
   }
 }
 
@@ -251,6 +344,10 @@ export async function enqueueOrderEmail(
     return { enqueued: false, reason: eligibility.reason }
   }
 
+  const recipientEmail = isAdminOrderEmailType(input.emailType)
+    ? ctx.adminNotificationEmail!
+    : ctx.recipientEmail!
+
   const idempotencyKey = buildEmailIdempotencyKey({
     emailType: input.emailType,
     orderId: input.orderId,
@@ -260,8 +357,9 @@ export async function enqueueOrderEmail(
 
   const { job, deduplicated } = await repo.enqueueJob({
     orderId: input.orderId,
+    userId: null,
     emailType: input.emailType,
-    recipientEmail: ctx.recipientEmail!,
+    recipientEmail,
     isTest: ctx.isTest,
     paymentId: effectivePaymentId,
     reportVersionNo: input.emailType === 'report_ready' ? effectiveVersion : null,
@@ -308,32 +406,137 @@ export async function processEmailOutboxBatch(
     const claimToken = job.processing_claim_token
     if (!claimToken) continue
 
-    const ctx = await repo.loadOrderEmailContext(job.order_id)
-    if (!ctx) {
-      await repo.finishJob({
-        jobId: job.id,
-        claimToken,
-        status: 'cancelled',
-        attemptCount: job.attempt_count,
-        errorCode: 'ORDER_NOT_FOUND',
-        errorMessage: '주문 정보를 찾을 수 없어 발송이 취소되었습니다.',
-      })
-      summary.cancelled += 1
-      continue
-    }
+    const isMemberJob = job.email_type === 'member_welcome' || job.email_type === 'admin_new_member'
+    let rendered: { subject: string; html: string; text: string }
+    let toEmail = job.recipient_email
+    let isTestJob = job.is_test
 
-    const eligibility = validateOrderEmailEligibility(ctx, job.email_type, job.report_version_no)
-    if (!eligibility.eligible) {
-      await repo.finishJob({
-        jobId: job.id,
-        claimToken,
-        status: 'cancelled',
-        attemptCount: job.attempt_count,
-        errorCode: eligibility.reason || 'STATE_CHANGED_CANCELLED',
-        errorMessage: '발송 시점 주문 상태가 변경되어 자동 취소되었습니다.',
+    if (isMemberJob) {
+      if (!job.user_id || !repo.loadMemberEmailContext) {
+        await repo.finishJob({
+          jobId: job.id,
+          claimToken,
+          status: 'cancelled',
+          attemptCount: job.attempt_count,
+          errorCode: 'MEMBER_CONTEXT_UNAVAILABLE',
+          errorMessage: '회원 정보를 확인할 수 없어 발송이 취소되었습니다.',
+        })
+        summary.cancelled += 1
+        continue
+      }
+      const memberCtx = await repo.loadMemberEmailContext(job.user_id)
+      if (!memberCtx || !memberCtx.emailConfirmedAt) {
+        await repo.finishJob({
+          jobId: job.id,
+          claimToken,
+          status: 'cancelled',
+          attemptCount: job.attempt_count,
+          errorCode: 'MEMBER_NOT_ELIGIBLE',
+          errorMessage: '이메일 인증 완료된 신규 회원만 발송 가능합니다.',
+        })
+        summary.cancelled += 1
+        continue
+      }
+      if (job.email_type === 'admin_new_member') {
+        if (!memberCtx.notifyNewMember || !memberCtx.adminNotificationEmail?.includes('@')) {
+          await repo.finishJob({
+            jobId: job.id,
+            claimToken,
+            status: 'cancelled',
+            attemptCount: job.attempt_count,
+            errorCode: 'ADMIN_NEW_MEMBER_NOTIFY_DISABLED',
+            errorMessage: '관리자 신규 회원 알림이 비활성화되어 취소되었습니다.',
+          })
+          summary.cancelled += 1
+          continue
+        }
+        toEmail = job.recipient_email || memberCtx.adminNotificationEmail
+        rendered = renderAdminNewMemberEmail({
+          memberEmail: memberCtx.email,
+          provider: memberCtx.provider,
+          joinedAt: memberCtx.joinedAt,
+        })
+      } else {
+        toEmail = job.recipient_email || memberCtx.email
+        rendered = renderMemberWelcomeEmail({
+          memberEmail: memberCtx.email,
+          memberName: memberCtx.name,
+        })
+      }
+      isTestJob = false
+    } else {
+      if (!job.order_id) {
+        await repo.finishJob({
+          jobId: job.id,
+          claimToken,
+          status: 'cancelled',
+          attemptCount: job.attempt_count,
+          errorCode: 'ORDER_ID_MISSING',
+          errorMessage: '주문 식별자가 누락되어 발송이 취소되었습니다.',
+        })
+        summary.cancelled += 1
+        continue
+      }
+
+      const ctx = await repo.loadOrderEmailContext(job.order_id)
+      if (!ctx) {
+        await repo.finishJob({
+          jobId: job.id,
+          claimToken,
+          status: 'cancelled',
+          attemptCount: job.attempt_count,
+          errorCode: 'ORDER_NOT_FOUND',
+          errorMessage: '주문 정보를 찾을 수 없어 발송이 취소되었습니다.',
+        })
+        summary.cancelled += 1
+        continue
+      }
+
+      const eligibility = validateOrderEmailEligibility(ctx, job.email_type, job.report_version_no)
+      if (!eligibility.eligible) {
+        await repo.finishJob({
+          jobId: job.id,
+          claimToken,
+          status: 'cancelled',
+          attemptCount: job.attempt_count,
+          errorCode: eligibility.reason || 'STATE_CHANGED_CANCELLED',
+          errorMessage: '발송 시점 주문 상태가 변경되어 자동 취소되었습니다.',
+        })
+        summary.cancelled += 1
+        continue
+      }
+
+      toEmail =
+        job.recipient_email ||
+        (isAdminOrderEmailType(job.email_type) ? ctx.adminNotificationEmail! : ctx.recipientEmail!)
+      isTestJob = ctx.isTest
+      rendered = renderOrderEmail({
+        emailType: job.email_type,
+        buyerType: ctx.buyerType,
+        customerName: ctx.customerName,
+        merchantUid: ctx.merchantUid,
+        productName: ctx.productName,
+        quantity: ctx.quantity,
+        bundleEbookTitles: ctx.bundleEbookTitles,
+        totalAmount: ctx.totalAmount,
+        paymentMethod: ctx.paymentMethod,
+        orderStatus: ctx.orderStatus,
+        purchasedAt: ctx.paidAt ?? ctx.createdAt,
+        hasEbook: ctx.hasEbook,
+        hasReport: ctx.hasReport,
+        hasPhysical: ctx.hasPhysical,
+        subtotalAmount: ctx.subtotalAmount,
+        shippingFee: ctx.shippingFee,
+        shippingAddress: ctx.shippingAddress,
+        shippingCarrier: ctx.courier,
+        shippingTrackingNumber: ctx.trackingNumber,
+        shippedAt: ctx.shippedAt,
+        bankSnapshot: ctx.bankSnapshot,
+        reportVersionNo: job.report_version_no ?? ctx.currentReportVersionNo,
+        cancelOrRefundReason: ctx.cancelOrRefundReason,
+        refundAmount: ctx.refundAmount,
+        refundProcessedAt: ctx.refundProcessedAt,
       })
-      summary.cancelled += 1
-      continue
     }
 
     const RESEND_IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000
@@ -365,31 +568,9 @@ export async function processEmailOutboxBatch(
       continue
     }
 
-    const rendered = renderOrderEmail({
-      emailType: job.email_type,
-      buyerType: ctx.buyerType,
-      customerName: ctx.customerName,
-      merchantUid: ctx.merchantUid,
-      productName: ctx.productName,
-      totalAmount: ctx.totalAmount,
-      paymentMethod: ctx.paymentMethod,
-      purchasedAt: ctx.paidAt ?? ctx.createdAt,
-      hasEbook: ctx.hasEbook,
-      hasReport: ctx.hasReport,
-      hasPhysical: ctx.hasPhysical,
-      subtotalAmount: ctx.subtotalAmount,
-      shippingFee: ctx.shippingFee,
-      shippingAddress: ctx.shippingAddress,
-      bankSnapshot: ctx.bankSnapshot,
-      reportVersionNo: job.report_version_no ?? ctx.currentReportVersionNo,
-      cancelOrRefundReason: ctx.cancelOrRefundReason,
-      refundAmount: ctx.refundAmount,
-      refundProcessedAt: ctx.refundProcessedAt,
-    })
-
-    const sender = resolveSender(ctx.isTest)
+    const sender = resolveSender(isTestJob)
     const sendResult = await sender.sendTransactionalEmail({
-      toEmail: job.recipient_email || ctx.recipientEmail!,
+      toEmail,
       subject: rendered.subject,
       html: rendered.html,
       text: rendered.text,

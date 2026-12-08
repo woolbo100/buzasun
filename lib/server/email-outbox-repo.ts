@@ -9,6 +9,7 @@ import {
   type EmailOutboxJob,
   type EmailOutboxRepository,
   type EmailOutboxStatus,
+  type MemberEmailContext,
   type OrderEmailContext,
 } from './email-outbox-service'
 import type { OrderEmailType } from './email-templates'
@@ -27,6 +28,68 @@ function isBundleSnapshotContaining(snapshot: unknown, targetType: 'ebook' | 'di
   })
 }
 
+function extractBundleEbookTitles(snapshot: unknown): string[] {
+  if (!Array.isArray(snapshot)) return []
+  const titles: string[] = []
+  for (const entry of snapshot) {
+    if (!entry || typeof entry !== 'object') continue
+    const obj = entry as { title?: unknown; ebook_title?: unknown; name?: unknown }
+    const rawTitle =
+      typeof obj.title === 'string'
+        ? obj.title
+        : typeof obj.ebook_title === 'string'
+        ? obj.ebook_title
+        : typeof obj.name === 'string'
+        ? obj.name
+        : ''
+    const trimmed = rawTitle.trim()
+    if (trimmed && !titles.includes(trimmed)) {
+      titles.push(trimmed)
+    }
+  }
+  return titles
+}
+
+interface AdminNotificationConfig {
+  adminNotificationEmail: string
+  notifyNewMember: boolean
+  notifyNewOrder: boolean
+  notifyOrderCancelRefund: boolean
+}
+
+async function loadAdminNotificationSettings(
+  admin: ReturnType<typeof createSupabaseAdminClient>
+): Promise<AdminNotificationConfig> {
+  const { data, error } = await admin
+    .from('settings')
+    .select('admin_email, admin_notification_email, notify_new_member, notify_new_order, notify_order_cancel_refund')
+    .limit(1)
+    .maybeSingle()
+
+  if (!error && data) {
+    const email =
+      (typeof data.admin_notification_email === 'string' && data.admin_notification_email.trim()) ||
+      (typeof data.admin_email === 'string' && data.admin_email.trim()) ||
+      'buzasun@naver.com'
+    return {
+      adminNotificationEmail: email,
+      notifyNewMember: data.notify_new_member !== false,
+      notifyNewOrder: data.notify_new_order !== false,
+      notifyOrderCancelRefund: data.notify_order_cancel_refund !== false,
+    }
+  }
+
+  const { data: fallback } = await admin.from('settings').select('admin_email').limit(1).maybeSingle()
+  const fallbackEmail =
+    (typeof fallback?.admin_email === 'string' && fallback.admin_email.trim()) || 'buzasun@naver.com'
+  return {
+    adminNotificationEmail: fallbackEmail,
+    notifyNewMember: true,
+    notifyNewOrder: true,
+    notifyOrderCancelRefund: true,
+  }
+}
+
 export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
   const admin = createSupabaseAdminClient()
 
@@ -35,7 +98,7 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
       const { data: order, error } = await admin
         .from('orders')
         .select(
-          'id, merchant_uid, user_id, buyer_type, customer_name, customer_email, is_test, is_legacy, order_status, payment_status, refund_status, payment_method, subtotal_amount, shipping_fee, total_amount, updated_at, created_at, product_name, report_review_status, report_file_version, bank_name, bank_account, account_holder, depositor_name, receiver_name, receiver_phone, zipcode, address, detail_address, delivery_note, refund_reason, refund_amount, refund_completed_at'
+          'id, merchant_uid, user_id, buyer_type, customer_name, customer_email, is_test, is_legacy, order_status, payment_status, refund_status, payment_method, subtotal_amount, shipping_fee, total_amount, updated_at, created_at, product_name, quantity, report_review_status, report_file_version, bank_name, bank_account, account_holder, depositor_name, receiver_name, receiver_phone, zipcode, address, detail_address, delivery_note, shipping_status, courier, tracking_number, shipped_at, refund_reason, refund_amount, refund_completed_at'
         )
         .eq('id', orderId)
         .maybeSingle()
@@ -48,10 +111,10 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
         return null
       }
 
-      const [{ data: items }, { data: payment }] = await Promise.all([
+      const [{ data: items }, { data: payment }, adminNotif] = await Promise.all([
         admin
           .from('order_items')
-          .select('product_type, bundle_snapshot')
+          .select('product_type, quantity, bundle_snapshot')
           .eq('order_id', orderId),
         admin
           .from('payments')
@@ -60,18 +123,25 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
+        loadAdminNotificationSettings(admin),
       ])
 
       let hasEbook = false
       let hasReport = false
       let hasPhysical = false
+      let totalQuantity = 0
+      const bundleEbookTitles: string[] = []
       for (const item of items ?? []) {
+        totalQuantity += typeof item.quantity === 'number' && item.quantity > 0 ? item.quantity : 1
         if (item.product_type === 'ebook' || item.product_type === 'digital_ebook') hasEbook = true
         if (item.product_type === 'digital_report' || item.product_type === 'report') hasReport = true
         if (item.product_type === 'physical') hasPhysical = true
         if (item.product_type === 'bundle' || item.product_type === 'digital_bundle') {
           if (isBundleSnapshotContaining(item.bundle_snapshot, 'ebook')) hasEbook = true
           if (isBundleSnapshotContaining(item.bundle_snapshot, 'digital_report')) hasReport = true
+          for (const t of extractBundleEbookTitles(item.bundle_snapshot)) {
+            if (!bundleEbookTitles.includes(t)) bundleEbookTitles.push(t)
+          }
         }
       }
 
@@ -93,12 +163,18 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
           (typeof order.updated_at === 'string' ? order.updated_at : null),
         createdAt: String(order.created_at ?? new Date().toISOString()),
         productName: typeof order.product_name === 'string' ? order.product_name : '백도화 상품',
+        quantity: typeof order.quantity === 'number' && order.quantity > 0 ? order.quantity : totalQuantity || 1,
+        bundleEbookTitles,
         hasEbook,
         hasReport,
         hasPhysical,
         subtotalAmount:
           typeof order.subtotal_amount === 'number' ? order.subtotal_amount : Number(order.total_amount ?? 0),
         shippingFee: typeof order.shipping_fee === 'number' ? order.shipping_fee : 0,
+        shippingStatus: typeof order.shipping_status === 'string' ? order.shipping_status : null,
+        courier: typeof order.courier === 'string' ? order.courier : null,
+        trackingNumber: typeof order.tracking_number === 'string' ? order.tracking_number : null,
+        shippedAt: typeof order.shipped_at === 'string' ? order.shipped_at : null,
         shippingAddress: hasPhysical
           ? {
               receiverName: typeof order.receiver_name === 'string' ? order.receiver_name : null,
@@ -128,6 +204,37 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
             : Number(order.total_amount ?? 0),
         refundProcessedAt:
           typeof order.refund_completed_at === 'string' ? order.refund_completed_at : null,
+        adminNotificationEmail: adminNotif.adminNotificationEmail,
+        notifyNewOrder: adminNotif.notifyNewOrder,
+        notifyOrderCancelRefund: adminNotif.notifyOrderCancelRefund,
+      }
+    },
+
+    async loadMemberEmailContext(userId: string): Promise<MemberEmailContext | null> {
+      const [{ data, error }, adminNotif] = await Promise.all([
+        admin.auth.admin.getUserById(userId),
+        loadAdminNotificationSettings(admin),
+      ])
+      if (error || !data?.user?.email) {
+        return null
+      }
+      const u = data.user
+      const userEmail = data.user.email
+      const meta = (u.user_metadata ?? {}) as Record<string, unknown>
+      const appMeta = (u.app_metadata ?? {}) as Record<string, unknown>
+      const name =
+        (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
+        (typeof meta.name === 'string' && meta.name.trim()) ||
+        null
+      return {
+        userId: u.id,
+        email: userEmail,
+        name,
+        provider: typeof appMeta.provider === 'string' ? appMeta.provider : 'email',
+        joinedAt: u.created_at,
+        emailConfirmedAt: typeof u.email_confirmed_at === 'string' ? u.email_confirmed_at : null,
+        adminNotificationEmail: adminNotif.adminNotificationEmail,
+        notifyNewMember: adminNotif.notifyNewMember,
       }
     },
 
@@ -137,6 +244,7 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
         .upsert(
           {
             order_id: input.orderId,
+            user_id: input.userId ?? null,
             email_type: input.emailType,
             recipient_email: input.recipientEmail,
             is_test: input.isTest,
@@ -462,4 +570,88 @@ export async function listOrderEmailOutboxLogs(orderId: string): Promise<Sanitiz
     throw new Error(`Failed to load email_outbox logs: ${error.message}`)
   }
   return (data ?? []) as SanitizedAdminEmailLog[]
+}
+
+// 배포 시점(2026-12-08 18:00 KST) 이후 신규 가입·인증 완료 회원에게만 발송 (소급 발송 차단)
+const MEMBER_WELCOME_CUTOFF_MS = Date.parse('2026-12-08T09:00:00.000Z')
+
+export async function triggerMemberWelcomeAndAdminEmailsSafe(user: {
+  id: string
+  email?: string | null
+  created_at?: string | null
+  email_confirmed_at?: string | null
+}): Promise<{ welcomeTriggered: boolean; adminTriggered: boolean; reason?: string }> {
+  try {
+    const email = (user.email || '').trim()
+    if (!user.id || !email || !email.includes('@')) {
+      return { welcomeTriggered: false, adminTriggered: false, reason: 'MISSING_USER_EMAIL' }
+    }
+    if (!user.email_confirmed_at) {
+      return { welcomeTriggered: false, adminTriggered: false, reason: 'EMAIL_NOT_CONFIRMED' }
+    }
+
+    const createdMs = Date.parse(user.created_at || '')
+    const confirmedMs = Date.parse(user.email_confirmed_at)
+    if (
+      !Number.isFinite(createdMs) ||
+      !Number.isFinite(confirmedMs) ||
+      createdMs < MEMBER_WELCOME_CUTOFF_MS ||
+      confirmedMs < MEMBER_WELCOME_CUTOFF_MS
+    ) {
+      return { welcomeTriggered: false, adminTriggered: false, reason: 'RETROACTIVE_USER_EXCLUDED' }
+    }
+
+    const admin = createSupabaseAdminClient()
+    const repo = createSupabaseEmailOutboxRepo()
+    const adminNotif = await loadAdminNotificationSettings(admin)
+
+    let welcomeTriggered = false
+    let adminTriggered = false
+
+    const welcomeRes = await repo.enqueueJob({
+      orderId: null,
+      userId: user.id,
+      emailType: 'member_welcome',
+      recipientEmail: email,
+      isTest: false,
+      paymentId: null,
+      reportVersionNo: null,
+      idempotencyKey: `member_welcome:${user.id}`,
+    })
+    if (!welcomeRes.deduplicated && welcomeRes.job.status !== 'accepted_by_provider') {
+      await processEmailOutboxBatch(repo, resolveTransactionalEmailSender, {
+        limit: 1,
+        targetJobId: welcomeRes.job.id,
+      })
+      welcomeTriggered = true
+    }
+
+    if (adminNotif.notifyNewMember && adminNotif.adminNotificationEmail.includes('@')) {
+      const adminRes = await repo.enqueueJob({
+        orderId: null,
+        userId: user.id,
+        emailType: 'admin_new_member',
+        recipientEmail: adminNotif.adminNotificationEmail,
+        isTest: false,
+        paymentId: null,
+        reportVersionNo: null,
+        idempotencyKey: `admin_new_member:${user.id}`,
+      })
+      if (!adminRes.deduplicated && adminRes.job.status !== 'accepted_by_provider') {
+        await processEmailOutboxBatch(repo, resolveTransactionalEmailSender, {
+          limit: 1,
+          targetJobId: adminRes.job.id,
+        })
+        adminTriggered = true
+      }
+    }
+
+    return { welcomeTriggered, adminTriggered }
+  } catch (err) {
+    console.error('[email-outbox] non-blocking member welcome trigger error', {
+      userId: user.id,
+      message: err instanceof Error ? err.message.slice(0, 160) : 'unknown_error',
+    })
+    return { welcomeTriggered: false, adminTriggered: false, reason: 'MEMBER_EMAIL_ERROR' }
+  }
 }
