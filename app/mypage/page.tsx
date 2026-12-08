@@ -8,6 +8,7 @@ import { authFetch } from '@/lib/auth-fetch'
 import { downloadSignedPdf } from '@/lib/client/download-file'
 import { copyTextToClipboard } from '@/lib/client/copy-text'
 import ShippingTrackingBox from '@/components/shipping/ShippingTrackingBox'
+import type { ReportBirthSummary } from '@/lib/report-birth-info'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import {
@@ -72,6 +73,7 @@ interface LibraryOrder {
   totalAmount: number
   reportStatus: string | null
   reportReviewStatus: string | null
+  reportInput?: ReportBirthSummary | null
   hasPhysical?: boolean
   shipping?: {
     status: string
@@ -729,6 +731,59 @@ function MyPageContent() {
                                 <span className="font-semibold">₩{Number(item.lineTotal).toLocaleString()}</span>
                               </div>
                             ))}
+                            {o.reportInput && (
+                              <div className="mt-3 pt-3 border-t border-[#EADFD0]">
+                                <div className="p-4 rounded-xl bg-[#F7F1E5] border border-[#D8C7AE] space-y-3 text-xs text-[#4A2E23]">
+                                  <p className="font-bold text-[#6B1D2F]">제출한 리포트 출생 정보</p>
+                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                    <div>
+                                      <span className="text-[11px] text-[#6B584E] block">생년월일</span>
+                                      <strong className="text-[#2B1D1A]">{o.reportInput.self.birthDate}</strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-[11px] text-[#6B584E] block">양력·음력 / 윤달</span>
+                                      <strong className="text-[#2B1D1A]">{o.reportInput.self.calendarLabel}</strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-[11px] text-[#6B584E] block">출생 시간</span>
+                                      <strong className="text-[#2B1D1A]">{o.reportInput.self.birthTimeLabel}</strong>
+                                    </div>
+                                    <div>
+                                      <span className="text-[11px] text-[#6B584E] block">성별</span>
+                                      <strong className="text-[#2B1D1A]">{o.reportInput.self.genderLabel}</strong>
+                                    </div>
+                                  </div>
+
+                                  {o.reportInput.partner && (
+                                    <div className="pt-2.5 border-t border-[#D8C7AE] space-y-2">
+                                      <p className="font-bold text-[#6B1D2F]">상대방 출생 정보 (궁합 리포트)</p>
+                                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                                        <div>
+                                          <span className="text-[11px] text-[#6B584E] block">이름</span>
+                                          <strong className="text-[#2B1D1A]">{o.reportInput.partner.name || '-'}</strong>
+                                        </div>
+                                        <div>
+                                          <span className="text-[11px] text-[#6B584E] block">생년월일</span>
+                                          <strong className="text-[#2B1D1A]">{o.reportInput.partner.birthDate}</strong>
+                                        </div>
+                                        <div>
+                                          <span className="text-[11px] text-[#6B584E] block">양력·음력 / 윤달</span>
+                                          <strong className="text-[#2B1D1A]">{o.reportInput.partner.calendarLabel}</strong>
+                                        </div>
+                                        <div>
+                                          <span className="text-[11px] text-[#6B584E] block">출생 시간</span>
+                                          <strong className="text-[#2B1D1A]">{o.reportInput.partner.birthTimeLabel}</strong>
+                                        </div>
+                                        <div>
+                                          <span className="text-[11px] text-[#6B584E] block">성별</span>
+                                          <strong className="text-[#2B1D1A]">{o.reportInput.partner.genderLabel}</strong>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            )}
                             {o.hasPhysical && (
                               <div className="mt-3 pt-3 border-t border-[#EADFD0]">
                                 <ShippingTrackingBox

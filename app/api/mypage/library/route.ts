@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient, getAuthenticatedServerUser } from '@/lib/server/supabase-admin'
 import { getServerPaymentTestMode } from '@/lib/server/admin-report-repo'
 import { NO_CACHE_HEADERS } from '@/lib/server/customer-download-repo'
+import { extractReportBirthSummary } from '@/lib/report-birth-info'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,6 +41,7 @@ export async function GET(request: Request) {
         subtotal_amount, shipping_fee, discount_amount, total_amount,
         depositor_name, bank_name, bank_account, account_holder, bank_payment_notice, deposit_confirmed_at,
         report_status, report_review_status, report_file_version, report_delivered_at,
+        birth_date, birth_time, gender, partner_info,
         order_items ( id, product_id, product_slug, product_name, product_type, quantity, line_total, fulfillment_status ),
         payments ( id, status, verified_at, is_test, pay_method ),
         user_entitlements ( id, order_item_id, ebook_id, entitlement_type, status, granted_at )
@@ -50,6 +52,7 @@ export async function GET(request: Request) {
         subtotal_amount, shipping_fee, discount_amount, total_amount,
         depositor_name, bank_name, bank_account, account_holder, bank_payment_notice, deposit_confirmed_at,
         report_status, report_review_status, report_file_version, report_delivered_at,
+        birth_date, birth_time, gender, partner_info,
         shipping_status, courier, tracking_number, shipped_at, delivered_at,
         receiver_name, zipcode, address, detail_address,
         order_items ( id, product_id, product_slug, product_name, product_type, quantity, line_total, fulfillment_status ),
@@ -174,8 +177,11 @@ export async function GET(request: Request) {
       }
 
       const hasPhysical = (o.order_items || []).some((i: any) => i.product_type === 'physical')
+      const hasReport =
+        (o.order_items || []).some((i: any) => i.product_type === 'digital_report') ||
+        Boolean(o.report_status)
 
-      // 안전한 주문 요약만 반환 (storage_path, token, admin_memo, 출생 민감정보 제외)
+      // 안전한 주문 요약만 반환 (storage_path, token, admin_memo 제외; 본인 리포트 출생 정보는 본인 주문에만 포함)
       orderSummaries.push({
         id: o.id,
         merchantUid: o.merchant_uid,
@@ -189,6 +195,7 @@ export async function GET(request: Request) {
         totalAmount: o.total_amount,
         reportStatus: o.report_status,
         reportReviewStatus: o.report_review_status,
+        reportInput: hasReport ? extractReportBirthSummary(o) : null,
         hasPhysical,
         shipping: hasPhysical
           ? {

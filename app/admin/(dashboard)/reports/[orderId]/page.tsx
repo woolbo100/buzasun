@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/auth-fetch'
 import { calculateSaju } from '@fullstackfamily/manseryeok'
+import { extractReportBirthSummary, formatBirthDateDisplay, parsePartnerInfoJson } from '@/lib/report-birth-info'
 import {
   ChevronLeft,
   User,
@@ -83,7 +84,8 @@ export default function ReportDetailPage() {
   const calculateManseryeok = useCallback((data: any) => {
     try {
       if (!data?.birth_date) return
-      const parts = String(data.birth_date).split('-')
+      const formatted = formatBirthDateDisplay(data.birth_date)
+      const parts = formatted.split('-')
       if (parts.length < 3) return
       const year = Number(parts[0])
       const month = Number(parts[1])
@@ -155,7 +157,8 @@ export default function ReportDetailPage() {
   }
 
   const interpretation = getInterpretationSummary(manseryeok)
-  const partnerInfo = order?.partner_info && typeof order.partner_info === 'object' ? order.partner_info : null
+  const partnerInfo = parsePartnerInfoJson(order?.partner_info)
+  const birthSummary = extractReportBirthSummary(order)
   const reportItem = orderItems.find((i) => i.product_type === 'digital_report') || orderItems[0]
 
   const handleCopyCustomerInfo = async () => {
@@ -165,11 +168,11 @@ export default function ReportDetailPage() {
       `고객명: ${order.customer_name} (${order.buyer_type === 'guest' ? '비회원' : '회원'})`,
       `이메일: ${order.customer_email}`,
       `상품명: ${reportItem?.product_name || order.product_name}`,
-      `생년월일: ${order.birth_date || '-'} / 출생시간: ${order.birth_time || '-'} / 성별: ${order.gender || '-'}`,
+      `본인 생년월일: ${birthSummary?.self.birthDate || '-'} (${birthSummary?.self.calendarLabel || '-'}) / 출생시간: ${birthSummary?.self.birthTimeLabel || '-'} / 성별: ${birthSummary?.self.genderLabel || '-'}`,
     ]
-    if (partnerInfo || order.partner_name || order.partner_birth_date) {
+    if (birthSummary?.partner) {
       lines.push(
-        `상대방: ${partnerInfo?.name || order.partner_name || '-'} / ${partnerInfo?.birth_date || order.partner_birth_date || '-'} ${partnerInfo?.birth_time || order.partner_birth_time || ''}`
+        `상대방: ${birthSummary.partner.name || '-'} / ${birthSummary.partner.birthDate} (${birthSummary.partner.calendarLabel}) / 출생시간: ${birthSummary.partner.birthTimeLabel} / 성별: ${birthSummary.partner.genderLabel}`
       )
     }
     if (order.shipping_memo) lines.push(`요청사항: ${order.shipping_memo}`)
@@ -461,42 +464,28 @@ export default function ReportDetailPage() {
               <User className="w-5 h-5 text-accent-gold" /> 신청 분석 데이터
             </h2>
 
-            <div className="p-4 bg-white/5 rounded-2xl border border-white/5 space-y-1">
+            <div className="p-4 bg-white/5 rounded-2xl border border-white/5 space-y-1.5">
               <p className="text-[10px] text-white/40 font-bold uppercase">본인 정보</p>
               <div className="flex items-center gap-2 text-xs text-white font-bold">
-                <Calendar className="w-4 h-4 text-accent-gold/70" />
+                <Calendar className="w-4 h-4 text-accent-gold/70 shrink-0" />
                 <span>
-                  {order?.birth_date || '-'} {order?.birth_time || ''} · {order?.gender || '-'}
+                  {birthSummary?.self.birthDate || '-'} · {birthSummary?.self.genderLabel || '-'}
                 </span>
               </div>
-              {partnerInfo?.calendar_type && (
-                <p className="text-[11px] text-white/50">
-                  달력 구분: {partnerInfo.calendar_type === 'lunar' ? '음력' : partnerInfo.calendar_type === 'solar' ? '양력' : partnerInfo.calendar_type}
-                  {partnerInfo.calendar_type === 'lunar' && partnerInfo.is_leap_month ? ' (윤달)' : ''}
-                </p>
-              )}
+              <p className="text-[11px] text-white/60">
+                양력·음력: {birthSummary?.self.calendarLabel || '-'} · 출생시간: {birthSummary?.self.birthTimeLabel || '-'}
+              </p>
             </div>
 
-            {(partnerInfo?.name || partnerInfo?.birth_date || order?.partner_name || order?.partner_birth_date) && (
-              <div className="p-4 bg-blue-500/5 rounded-2xl border border-blue-500/20 space-y-1">
+            {birthSummary?.partner && (
+              <div className="p-4 bg-blue-500/5 rounded-2xl border border-blue-500/20 space-y-1.5">
                 <p className="text-[10px] text-blue-300 font-bold uppercase">궁합 상대방 정보</p>
                 <p className="text-xs text-white font-bold">
-                  {partnerInfo?.name || order?.partner_name || '상대방'} ·{' '}
-                  {partnerInfo?.birth_date || order?.partner_birth_date || '-'}{' '}
-                  {partnerInfo?.birth_time || order?.partner_birth_time || ''}
+                  {birthSummary.partner.name || '상대방'} · {birthSummary.partner.birthDate} · {birthSummary.partner.genderLabel}
                 </p>
-                {(partnerInfo?.gender || partnerInfo?.partner_calendar_type || partnerInfo?.calendar_type) && (
-                  <p className="text-[11px] text-white/50">
-                    {partnerInfo?.gender || ''}{' '}
-                    {(partnerInfo?.partner_calendar_type || partnerInfo?.calendar_type)
-                      ? `(${
-                          (partnerInfo.partner_calendar_type || partnerInfo.calendar_type) === 'lunar'
-                            ? `음력${partnerInfo.partner_is_leap_month ? ' · 윤달' : ''}`
-                            : '양력'
-                        })`
-                      : ''}
-                  </p>
-                )}
+                <p className="text-[11px] text-white/60">
+                  양력·음력: {birthSummary.partner.calendarLabel} · 출생시간: {birthSummary.partner.birthTimeLabel}
+                </p>
               </div>
             )}
 

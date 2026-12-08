@@ -3,7 +3,8 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { ChevronLeft, Save, User, Package, CreditCard, Landmark, ShieldCheck, Loader2, X, RotateCcw, AlertTriangle, History, Mail, Truck } from "lucide-react";
+import { ChevronLeft, Save, User, Package, CreditCard, Landmark, ShieldCheck, Loader2, X, RotateCcw, AlertTriangle, History, Mail, Truck, Sparkles } from "lucide-react";
+import { extractReportBirthSummary } from "@/lib/report-birth-info";
 
 export default function OrderDetailPage({ params }: { params: { id: string } }) {
   const [order, setOrder] = useState<any>(null);
@@ -291,6 +292,12 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
   };
 
   const displayAmount = order.total_amount ?? order.amount ?? 0;
+  const hasReportItem = Boolean(
+    order.order_items?.some((i: any) => i.product_type === 'digital_report') ||
+      order.report_status ||
+      order.birth_date
+  );
+  const reportBirthSummary = hasReportItem ? extractReportBirthSummary(order) : null;
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -437,6 +444,96 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
               <p className="text-white/50 text-sm">{order.product_name} (레거시 단건 주문)</p>
             )}
           </section>
+
+          {reportBirthSummary && (
+            <section className="gungjung-glass p-8 space-y-5">
+              <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+                <div className="flex items-center gap-3">
+                  <Sparkles className="w-5 h-5 text-[var(--accent-gold)]" />
+                  <h2 className="text-lg font-bold text-white">리포트 제작 정보</h2>
+                </div>
+                {order.payment_status === '결제완료' ? (
+                  <Link
+                    href={`/admin/reports/${order.id}`}
+                    className="px-3.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-[var(--accent-gold)] transition-colors"
+                  >
+                    리포트 제작소 이동
+                  </Link>
+                ) : (
+                  <span className="text-[11px] px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold">
+                    결제 완료 후 제작 가능
+                  </span>
+                )}
+              </div>
+
+              {order.payment_status !== '결제완료' && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 leading-relaxed">
+                  입금 확인 완료(결제완료) 전까지는 실제 리포트 제작 진행 및 PDF 제공이 제한됩니다. 접수된 출생 정보는 미리 확인하실 수 있습니다.
+                </div>
+              )}
+
+              <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-3">
+                <p className="text-[11px] font-bold text-[var(--accent-gold)] uppercase tracking-wider">
+                  본인 출생 정보
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div>
+                    <span className="text-[10px] text-white/40 block mb-0.5">생년월일</span>
+                    <span className="text-white font-bold">{reportBirthSummary.self.birthDate}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-white/40 block mb-0.5">양력·음력 / 윤달</span>
+                    <span className="text-white font-bold">{reportBirthSummary.self.calendarLabel}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-white/40 block mb-0.5">출생 시간</span>
+                    <span className="text-white font-bold">{reportBirthSummary.self.birthTimeLabel}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-white/40 block mb-0.5">성별</span>
+                    <span className="text-white font-bold">{reportBirthSummary.self.genderLabel}</span>
+                  </div>
+                </div>
+              </div>
+
+              {reportBirthSummary.partner && (
+                <div className="p-4 rounded-xl bg-blue-500/5 border border-blue-500/20 space-y-3">
+                  <p className="text-[11px] font-bold text-blue-300 uppercase tracking-wider">
+                    상대방 출생 정보 (궁합 리포트)
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                    <div>
+                      <span className="text-[10px] text-white/40 block mb-0.5">이름</span>
+                      <span className="text-white font-bold">{reportBirthSummary.partner.name || '-'}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-white/40 block mb-0.5">생년월일</span>
+                      <span className="text-white font-bold">{reportBirthSummary.partner.birthDate}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-white/40 block mb-0.5">양력·음력 / 윤달</span>
+                      <span className="text-white font-bold">{reportBirthSummary.partner.calendarLabel}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-white/40 block mb-0.5">출생 시간</span>
+                      <span className="text-white font-bold">{reportBirthSummary.partner.birthTimeLabel}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-white/40 block mb-0.5">성별</span>
+                      <span className="text-white font-bold">{reportBirthSummary.partner.genderLabel}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {order.shipping_memo && (
+                <div className="p-3.5 rounded-xl bg-white/5 border border-white/10 text-xs">
+                  <span className="text-[10px] text-white/40 block font-bold mb-1">고객 요청사항 / 메모</span>
+                  <p className="text-white/80 leading-relaxed">{order.shipping_memo}</p>
+                </div>
+              )}
+            </section>
+          )}
 
           {(order.order_items?.some((i: any) => i.product_type === 'physical') || order.address) && (
             <section className="gungjung-glass p-8 space-y-6">
