@@ -350,19 +350,23 @@ function SuccessContent() {
             href={
               order.buyer_type === 'guest'
                 ? `/orders/guest?merchant_uid=${encodeURIComponent(order.merchant_uid)}&from=order_success`
-                : '/mypage'
+                : order.has_ebook
+                ? '/mypage?tab=ebooks'
+                : order.has_report
+                ? '/mypage?tab=reports'
+                : '/mypage?tab=orders'
             }
             className="flex-1 min-h-[52px] px-6 py-3.5 rounded-xl bg-[#6E2334] text-[#FAF8F3] font-bold text-[15px] border border-[#C7A97A] hover:bg-[#5A1B29] transition flex items-center justify-center gap-2"
           >
-            <BookOpen className="w-4 h-4" />
-            {order.buyer_type === 'guest' ? '나의 주문 확인하기' : '나의 비밀서재(마이페이지)'}
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span>구매한 상품 확인하기</span>
           </Link>
           <Link
             href="/"
             className="min-h-[52px] px-6 py-3.5 rounded-xl bg-[#FAF5EC] text-[#2B211E] font-bold text-[15px] border border-[#DED5C5] hover:border-[#C7A97A] transition flex items-center justify-center gap-2"
           >
-            <Home className="w-4 h-4" />
-            홈으로
+            <Home className="w-4 h-4 shrink-0" />
+            <span>백도화 홈으로 돌아가기</span>
           </Link>
         </div>
 
