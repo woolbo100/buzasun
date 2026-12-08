@@ -36,15 +36,38 @@ export default function Navigation() {
       handleScroll()
     })
 
+    const triggerWelcomeCheckIfOAuth = (sessionUser: any, accessToken?: string | null) => {
+      if (!sessionUser?.id || !accessToken) return
+      const provider = String(sessionUser.app_metadata?.provider || '').toLowerCase()
+      if (provider !== 'google' && provider !== 'kakao') return
+      try {
+        const key = `bdh_welcome_checked_${sessionUser.id}`
+        if (window.sessionStorage.getItem(key)) return
+        window.sessionStorage.setItem(key, '1')
+      } catch {
+        // ignore storage errors
+      }
+      fetch('/api/auth/welcome', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }).catch(() => {})
+    }
+
     // Auth state check
     const checkUser = async () => {
-      const { data: { user } } = await supabase.auth.getUser()
-      setUser(user)
+      const { data: { session } } = await supabase.auth.getSession()
+      setUser(session?.user || null)
+      if (session?.user) {
+        triggerWelcomeCheckIfOAuth(session.user, session.access_token)
+      }
     }
     checkUser()
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user || null)
+      if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
+        triggerWelcomeCheckIfOAuth(session.user, session.access_token)
+      }
     })
 
     return () => {

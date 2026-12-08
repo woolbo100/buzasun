@@ -662,3 +662,57 @@ export async function triggerMemberWelcomeAndAdminEmailsSafe(user: {
     return { welcomeTriggered: false, adminTriggered: false, reason: 'MEMBER_EMAIL_ERROR' }
   }
 }
+
+export async function reconcileRecentVerifiedOAuthMembers(limit = 20): Promise<{
+  checked: number
+  recovered: number
+}> {
+  try {
+    const admin = createSupabaseAdminClient()
+    const safeLimit = Math.max(1, Math.min(limit, 50))
+    const cutoffMs = Math.max(MEMBER_WELCOME_CUTOFF_MS, Date.now() - 24 * 60 * 60 * 1000)
+    const sinceIso = new Date(cutoffMs).toISOString()
+
+    const { data: recentProfiles, error } = await admin
+      .from('profiles')
+      .select('id, created_at')
+      .gte('created_at', sinceIso)
+      .order('created_at', { ascending: false })
+      .limit(safeLimit)
+
+    if (error || !recentProfiles || recentProfiles.length === 0) {
+      return { checked: 0, recovered: 0 }
+    }
+
+    const userIds = recentProfiles.map((p) => String(p.id))
+    const { data: existingJobs } = await admin
+      .from('email_outbox')
+      .select('user_id, email_type')
+      .in('user_id', userIds)
+      .in('email_type', ['member_welcome', 'admin_new_member'])
+
+    const hasWelcomeSet = new Set<string>()
+    const hasAdminSet = new Set<string>()
+    for (const j of existingJobs ?? []) {
+      if (!j.user_id) continue
+      if (j.email_type === 'member_welcome') hasWelcomeSet.add(String(j.user_id))
+      if (j.email_type === 'admin_new_member') hasAdminSet.add(String(j.user_id))
+    }
+
+    let recovered = 0
+    for (const uid of userIds) {
+      if (hasWelcomeSet.has(uid) && hasAdminSet.has(uid)) continue
+      const { data: userData } = await admin.auth.admin.getUserById(uid)
+      if (!userData?.user) continue
+      const res = await triggerMemberWelcomeAndAdminEmailsSafe(userData.user)
+      if (res.welcomeTriggered || res.adminTriggered) {
+        recovered += 1
+      }
+    }
+
+    return { checked: userIds.length, recovered }
+  } catch (err) {
+    console.error('[email-outbox] reconcileRecentVerifiedOAuthMembers error:', err instanceof Error ? err.message : 'unknown')
+    return { checked: 0, recovered: 0 }
+  }
+}

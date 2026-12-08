@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
 import { AdminAuthError, requireAdminUser } from '@/lib/server/admin-auth'
-import { createSupabaseEmailOutboxRepo } from '@/lib/server/email-outbox-repo'
+import {
+  createSupabaseEmailOutboxRepo,
+  reconcileRecentVerifiedOAuthMembers,
+} from '@/lib/server/email-outbox-repo'
 import {
   processEmailOutboxBatch,
   reconcileMissingOrderEmails,
@@ -51,11 +54,13 @@ async function handleProcess(request: Request) {
 
     const repo = createSupabaseEmailOutboxRepo()
     const reconciled = await reconcileMissingOrderEmails(repo, limit)
+    const memberReconciled = await reconcileRecentVerifiedOAuthMembers(limit)
     const summary = await processEmailOutboxBatch(repo, resolveTransactionalEmailSender, { limit })
 
     return NextResponse.json({
       ok: true,
       reconciled,
+      memberReconciled,
       summary,
     })
   } catch (err) {
