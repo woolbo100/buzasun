@@ -473,19 +473,36 @@ const PAYMENT_MAINTENANCE_MODE = false;
   };
 
   // 모달에서 결제수단 선택 시 상태 동기화 후 handlePayment 실행 (중복 요청 방지)
-  const handleSelectPaymentMethod = (method: 'card' | 'bank_transfer_manual') => {
+  const handleSelectPaymentMethod = (
+    method: 'card' | 'bank_transfer_manual',
+    depositorName?: string
+  ) => {
     if (PAYMENT_MAINTENANCE_MODE) {
       setIsPaymentModalOpen(false);
       alert("현재 결제 시스템 보안 점검 중으로 신규 결제가 일시 중단되었습니다.");
       return;
     }
     if (loading || isSubmittingRef.current) return;
+    if (method === 'bank_transfer_manual') {
+      const cleanDepositor = (depositorName || '').trim();
+      if (!cleanDepositor) {
+        alert("무통장 입금자명을 입력해 주세요.");
+        return;
+      }
+      setPaymentMethod(method);
+      setIsPaymentModalOpen(false);
+      handlePayment(method, cleanDepositor);
+      return;
+    }
     setPaymentMethod(method);
     setIsPaymentModalOpen(false);
     handlePayment(method);
   };
 
-  const handlePayment = async (selectedMethod?: 'card' | 'bank_transfer_manual') => {
+  const handlePayment = async (
+    selectedMethod?: 'card' | 'bank_transfer_manual',
+    depositorNameInput?: string
+  ) => {
     if (PAYMENT_MAINTENANCE_MODE) {
       alert("현재 결제 시스템 보안 점검 중으로 신규 결제가 일시 중단되었습니다.");
       return;
@@ -605,6 +622,11 @@ const PAYMENT_MAINTENANCE_MODE = false;
 
     // 무통장입금 처리 분기 (POST /api/orders/bank-transfer)
     if (activeMethod === 'bank_transfer_manual') {
+      const cleanDepositorName = (depositorNameInput ?? '').trim();
+      if (!cleanDepositorName) {
+        alert('무통장 입금자명을 입력해 주세요.');
+        return;
+      }
       isSubmittingRef.current = true;
       setLoading(true);
       try {
@@ -613,7 +635,7 @@ const PAYMENT_MAINTENANCE_MODE = false;
           headers: authHeaders,
           body: JSON.stringify({
             ...baseOrderBody,
-            depositorName: formData.name.trim(),
+            depositorName: cleanDepositorName,
           }),
           cache: 'no-store',
         });
@@ -1766,6 +1788,27 @@ const PAYMENT_MAINTENANCE_MODE = false;
         onSelectMethod={handleSelectPaymentMethod}
         amount={finalTotalAmount}
         isProcessing={loading}
+        defaultDepositorName={(() => {
+          if (buyerType !== 'member') return '';
+          const candidate = String(
+            profile?.name ||
+            user?.user_metadata?.name ||
+            user?.user_metadata?.full_name ||
+            ''
+          ).trim();
+          if (!candidate) return '';
+          const normalized = candidate.toLowerCase();
+          const email = String(user?.email || '').trim().toLowerCase();
+          const emailLocalPart = email.split('@')[0]?.trim() || '';
+          if (
+            normalized.includes('@') ||
+            (email && normalized === email) ||
+            (emailLocalPart && normalized === emailLocalPart)
+          ) {
+            return '';
+          }
+          return candidate;
+        })()}
       />
     </div>
   )

@@ -317,7 +317,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {canConfirmManualDeposit && (
             <button
               type="button"
@@ -375,10 +375,37 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                 </span>
               </div>
               {order.payment_method === 'bank_transfer_manual' && (
-                <div>
-                  <span className="text-[10px] text-white/30 block font-bold tracking-widest mb-1">입금자명 / 안내 계좌 스냅샷</span>
-                  <span className="text-amber-300 font-bold block">{order.depositor_name || '-'}</span>
-                  <span className="text-white/60 text-xs">{order.bank_name} {order.bank_account} ({order.account_holder})</span>
+                <div className="md:col-span-2 p-4 rounded-xl bg-white/5 border border-amber-400/25 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-white/40 font-bold tracking-widest">입금자명 / 안내 계좌 스냅샷</span>
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full border font-bold ${
+                          order.payment_status === '결제완료'
+                            ? 'border-green-500/30 bg-green-500/10 text-green-400'
+                            : order.payment_status === '결제대기'
+                            ? 'border-amber-400/50 bg-amber-500/20 text-amber-300'
+                            : 'border-white/20 bg-white/5 text-white/60'
+                        }`}
+                      >
+                        {canConfirmManualDeposit ? '무통장 입금대기' : order.payment_status}
+                      </span>
+                    </div>
+                    <span className="text-amber-300 font-bold block">{order.depositor_name || '-'}</span>
+                    <span className="text-white/60 text-xs block">
+                      {order.bank_name} {order.bank_account} ({order.account_holder})
+                    </span>
+                  </div>
+                  {canConfirmManualDeposit && (
+                    <button
+                      type="button"
+                      onClick={() => setIsConfirmModalOpen(true)}
+                      className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-all inline-flex items-center justify-center gap-1.5 shadow shrink-0"
+                    >
+                      <Landmark className="w-4 h-4" />
+                      입금 확인 처리
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -413,7 +440,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
           {(order.order_items?.some((i: any) => i.product_type === 'physical') || order.address) && (
             <section className="gungjung-glass p-8 space-y-6">
               <div className="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <Truck className="w-5 h-5 text-[var(--accent-gold)]" />
                   <h2 className="text-lg font-bold text-white">실물 상품 배송지 및 배송 관리</h2>
                 </div>
@@ -782,21 +809,32 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
             </div>
 
             <div className="space-y-2 text-sm bg-white/5 p-4 rounded-xl border border-white/10">
-              <div className="flex justify-between">
-                <span className="text-white/50">주문번호</span>
-                <span className="text-white font-mono font-bold">{order.merchant_uid}</span>
+              <div className="flex justify-between gap-4">
+                <span className="text-white/50 shrink-0">주문번호</span>
+                <span className="text-white font-mono font-bold text-right">{order.merchant_uid}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">주문자명</span>
-                <span className="text-white font-bold">{order.customer_name}</span>
+              <div className="flex justify-between gap-4">
+                <span className="text-white/50 shrink-0">상품명</span>
+                <span className="text-white font-bold text-right">{order.product_title || order.product_name}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">입금자명</span>
-                <span className="text-amber-300 font-bold">{order.depositor_name || '-'}</span>
+              <div className="flex justify-between gap-4">
+                <span className="text-white/50 shrink-0">주문자명</span>
+                <span className="text-white font-bold text-right">{order.customer_name}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-white/50">주문 금액</span>
-                <span className="text-[var(--accent-gold)] font-bold">₩{displayAmount.toLocaleString()}</span>
+              <div className="flex justify-between gap-4">
+                <span className="text-white/50 shrink-0">입금자명</span>
+                <span className="text-amber-300 font-bold text-right">{order.depositor_name || '-'}</span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-white/50 shrink-0">입금 예정 금액</span>
+                <span className="text-[var(--accent-gold)] font-bold text-right">₩{displayAmount.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between gap-4 pt-1 border-t border-white/10">
+                <span className="text-white/50 shrink-0">입금 계좌</span>
+                <span className="text-white/80 text-xs text-right">
+                  {order.bank_name || '-'} {order.bank_account || ''}
+                  {order.account_holder ? ` (${order.account_holder})` : ''}
+                </span>
               </div>
             </div>
 

@@ -1,14 +1,15 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import { CreditCard, Landmark, X, ShieldCheck, ChevronRight } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { CreditCard, Landmark, X, ShieldCheck, ChevronRight, AlertCircle } from 'lucide-react'
 
 interface PaymentMethodModalProps {
   isOpen: boolean
   onClose: () => void
-  onSelectMethod: (method: 'card' | 'bank_transfer_manual') => void
+  onSelectMethod: (method: 'card' | 'bank_transfer_manual', depositorName?: string) => void
   amount: number
   isProcessing: boolean
+  defaultDepositorName?: string
 }
 
 export default function PaymentMethodModal({
@@ -17,9 +18,25 @@ export default function PaymentMethodModal({
   onSelectMethod,
   amount,
   isProcessing,
+  defaultDepositorName = '',
 }: PaymentMethodModalProps) {
   const modalRef = useRef<HTMLDivElement>(null)
   const firstButtonRef = useRef<HTMLButtonElement>(null)
+  const depositorInputRef = useRef<HTMLInputElement>(null)
+  const [selectedMethod, setSelectedMethod] = useState<'card' | 'bank_transfer_manual' | null>(null)
+  const [depositorName, setDepositorName] = useState('')
+  const [depositorError, setDepositorError] = useState('')
+
+  useEffect(() => {
+    if (!isOpen) {
+      setSelectedMethod(null)
+      setDepositorError('')
+      return
+    }
+    setSelectedMethod(null)
+    setDepositorName(defaultDepositorName.trim())
+    setDepositorError('')
+  }, [isOpen, defaultDepositorName])
 
   useEffect(() => {
     if (!isOpen) return
@@ -39,7 +56,7 @@ export default function PaymentMethodModal({
       }
       if (e.key === 'Tab' && modalRef.current) {
         const focusable = modalRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          'button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'
         )
         if (focusable.length === 0) return
         const first = focusable[0]
@@ -64,6 +81,26 @@ export default function PaymentMethodModal({
   }, [isOpen, isProcessing, onClose])
 
   if (!isOpen) return null
+
+  const handleChooseBankTransfer = () => {
+    if (isProcessing) return
+    setSelectedMethod('bank_transfer_manual')
+    setDepositorError('')
+    window.setTimeout(() => {
+      depositorInputRef.current?.focus()
+    }, 40)
+  }
+
+  const handleConfirmBankTransfer = () => {
+    if (isProcessing) return
+    const trimmed = depositorName.trim()
+    if (!trimmed) {
+      setDepositorError('무통장 입금자명을 입력해 주세요.')
+      depositorInputRef.current?.focus()
+      return
+    }
+    onSelectMethod('bank_transfer_manual', trimmed)
+  }
 
   return (
     <div
@@ -145,29 +182,122 @@ export default function PaymentMethodModal({
           </button>
 
           {/* 2. 무통장입금 */}
-          <button
-            type="button"
-            disabled={isProcessing}
-            onClick={() => onSelectMethod('bank_transfer_manual')}
-            className="w-full text-left p-5 sm:p-6 rounded-xl bg-[#FFFFFF] border-2 border-[#DED5C5] hover:border-[#6E2334] hover:bg-[#FAF8F3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E2334] transition-all group disabled:opacity-50 disabled:cursor-not-allowed min-h-[96px]"
+          <div
+            className={`rounded-xl border-2 transition-all ${
+              selectedMethod === 'bank_transfer_manual'
+                ? 'border-[#6E2334] bg-[#FAF8F3]'
+                : 'border-[#DED5C5] bg-[#FFFFFF]'
+            }`}
           >
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-xl bg-[#F7F3EB] border border-[#C7A97A]/70 text-[#6E2334] flex items-center justify-center shrink-0 group-hover:bg-[#6E2334] group-hover:text-[#FAF8F3] transition-colors">
-                <Landmark className="w-6 h-6" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[18px] font-bold text-[#2B211E] group-hover:text-[#6E2334] transition-colors">
-                    무통장입금
-                  </span>
-                  <ChevronRight className="w-5 h-5 text-[#C7A97A] group-hover:text-[#6E2334] group-hover:translate-x-0.5 transition-all shrink-0" />
+            <button
+              type="button"
+              disabled={isProcessing}
+              onClick={handleChooseBankTransfer}
+              className="w-full text-left p-5 sm:p-6 rounded-xl hover:bg-[#FAF8F3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E2334] transition-all group disabled:opacity-50 disabled:cursor-not-allowed min-h-[96px]"
+            >
+              <div className="flex items-start gap-4">
+                <div
+                  className={`w-12 h-12 rounded-xl border flex items-center justify-center shrink-0 transition-colors ${
+                    selectedMethod === 'bank_transfer_manual'
+                      ? 'bg-[#6E2334] border-[#6E2334] text-[#FAF8F3]'
+                      : 'bg-[#F7F3EB] border-[#C7A97A]/70 text-[#6E2334] group-hover:bg-[#6E2334] group-hover:text-[#FAF8F3]'
+                  }`}
+                >
+                  <Landmark className="w-6 h-6" />
                 </div>
-                <p className="text-[14px] text-[#6F6259] mt-1.5 leading-relaxed break-keep">
-                  주문 접수 후 안내되는 계좌로 입금해 주시면, 입금 확인 후 주문 처리가 진행됩니다.
-                </p>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-[18px] font-bold transition-colors ${
+                        selectedMethod === 'bank_transfer_manual'
+                          ? 'text-[#6E2334]'
+                          : 'text-[#2B211E] group-hover:text-[#6E2334]'
+                      }`}
+                    >
+                      무통장입금
+                    </span>
+                    <ChevronRight
+                      className={`w-5 h-5 transition-all shrink-0 ${
+                        selectedMethod === 'bank_transfer_manual'
+                          ? 'text-[#6E2334] rotate-90'
+                          : 'text-[#C7A97A] group-hover:text-[#6E2334] group-hover:translate-x-0.5'
+                      }`}
+                    />
+                  </div>
+                  <p className="text-[14px] text-[#6F6259] mt-1.5 leading-relaxed break-keep">
+                    주문 접수 후 안내되는 계좌로 입금해 주시면, 입금 확인 후 주문 처리가 진행됩니다.
+                  </p>
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
+
+            {selectedMethod === 'bank_transfer_manual' && (
+              <div className="px-5 sm:px-6 pb-5 sm:pb-6 pt-1">
+                <div className="rounded-xl bg-[#F7F3EB] border border-[#DED5C5] p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="modal-depositor-name"
+                      className="text-[14px] font-bold text-[#2B211E]"
+                    >
+                      입금자명 <span className="text-[#6E2334]">*</span>
+                    </label>
+                    <span className="text-[11px] font-bold text-[#6E2334] bg-[#6E2334]/10 px-2 py-0.5 rounded-md">
+                      필수 입력
+                    </span>
+                  </div>
+
+                  <input
+                    ref={depositorInputRef}
+                    id="modal-depositor-name"
+                    type="text"
+                    value={depositorName}
+                    maxLength={60}
+                    disabled={isProcessing}
+                    onChange={(e) => {
+                      setDepositorName(e.target.value)
+                      if (depositorError) setDepositorError('')
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        handleConfirmBankTransfer()
+                      }
+                    }}
+                    placeholder="실제 입금하실 분의 성함을 입력해 주세요"
+                    aria-invalid={Boolean(depositorError)}
+                    className={`w-full h-12 px-4 rounded-xl bg-[#FFFFFF] border-2 text-[15px] text-[#2B211E] placeholder:text-[#9A8D82] focus:outline-none transition-colors ${
+                      depositorError
+                        ? 'border-[#8A2432] focus:border-[#8A2432]'
+                        : 'border-[#DED5C5] focus:border-[#6E2334]'
+                    }`}
+                  />
+
+                  {depositorError && (
+                    <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[#8A2432]">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
+                      <span>{depositorError}</span>
+                    </p>
+                  )}
+
+                  <p className="text-[13px] text-[#6F6259] leading-relaxed break-keep">
+                    <strong className="text-[#6E2334]">
+                      ※ 실제 입금자명과 동일하게 입력해 주세요.
+                    </strong>{' '}
+                    입금자명이 다를 경우 입금 확인이 지연될 수 있습니다.
+                  </p>
+
+                  <button
+                    type="button"
+                    disabled={isProcessing}
+                    onClick={handleConfirmBankTransfer}
+                    className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#6E2334] text-[#FAF8F3] text-[15px] font-bold border border-[#C7A97A] hover:bg-[#5A1B29] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E2334] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isProcessing ? '무통장입금 주문 접수 중...' : '무통장입금 주문 접수하기'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 모달 푸터 안내 */}

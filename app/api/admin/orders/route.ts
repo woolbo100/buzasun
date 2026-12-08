@@ -24,7 +24,9 @@ export async function GET(request: Request) {
       .order('created_at', { ascending: false })
 
     if (filter === 'WAITING_DEPOSIT') {
-      query = query.eq('payment_status', '결제대기')
+      query = query
+        .eq('payment_method', 'bank_transfer_manual')
+        .eq('payment_status', '결제대기')
     } else if (filter === 'PAID') {
       query = query.eq('payment_status', '결제완료')
     } else if (filter === 'CANCELLED_REFUNDED') {

@@ -216,7 +216,7 @@ export async function POST(request: Request) {
       {
         ...result,
         bankTransfer: {
-          depositorName: typeof body.depositorName === 'string' ? body.depositorName.trim() : '',
+          depositorName: typeof body.depositorName === 'string' ? body.depositorName.trim().slice(0, 60) : '',
           bankName: bankSnapshot.bankName,
           bankAccount: bankSnapshot.bankAccount,
           accountHolder: bankSnapshot.accountHolder,
