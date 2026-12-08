@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/auth-fetch'
 import { downloadSignedPdf } from '@/lib/client/download-file'
+import { copyTextToClipboard } from '@/lib/client/copy-text'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import {
@@ -20,6 +21,7 @@ import {
   RefreshCw,
   AlertCircle,
   CheckCircle2,
+  Copy,
   Landmark,
   Smartphone,
   ExternalLink,
@@ -126,6 +128,17 @@ function MyPageContent() {
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null)
   const [downloadErrors, setDownloadErrors] = useState<Record<string, string>>({})
   const [downloadSuccesses, setDownloadSuccesses] = useState<Record<string, string>>({})
+  const [copiedOrderUid, setCopiedOrderUid] = useState<string | null>(null)
+
+  const handleCopyOrderUid = async (merchantUid: string) => {
+    const ok = await copyTextToClipboard(merchantUid)
+    if (ok) {
+      setCopiedOrderUid(merchantUid)
+      window.setTimeout(() => {
+        setCopiedOrderUid((prev) => (prev === merchantUid ? null : prev))
+      }, 2000)
+    }
+  }
 
   const fetchLibrary = useCallback(async () => {
     try {
@@ -636,6 +649,23 @@ function MyPageContent() {
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="text-xs font-mono text-[#8C7564]">{o.merchantUid}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyOrderUid(o.merchantUid)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FAF5EC] border border-[#D8C7AE] text-[#6B1D2F] text-[11px] font-bold hover:bg-[#F3EAD9] transition-colors"
+                              >
+                                {copiedOrderUid === o.merchantUid ? (
+                                  <CheckCircle2 className="w-3 h-3" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                                <span>{copiedOrderUid === o.merchantUid ? '복사됨' : '주문번호 복사'}</span>
+                              </button>
+                              {copiedOrderUid === o.merchantUid && (
+                                <span className="text-[11px] font-semibold text-[#6B1D2F]">
+                                  주문번호가 복사되었습니다.
+                                </span>
+                              )}
                               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#F3EAD9] text-[#6B1D2F] border border-[#D8C7AE]">
                                 {o.paymentStatus}
                               </span>

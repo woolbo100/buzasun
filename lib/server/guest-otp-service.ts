@@ -219,7 +219,7 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
     const baseSelect = `
         id, merchant_uid, payment_status, order_status, refund_status, refund_amount, refund_reason,
         payment_method, shipping_fee, total_amount, product_name, product_title, depositor_name,
-        bank_name, bank_account_number, bank_account_holder, bank_payment_notice,
+        bank_name, bank_account, account_holder, bank_payment_notice,
         report_status, report_review_status, report_file_version, created_at,
         order_items ( id, product_name, product_type, quantity, line_total, fulfillment_status ),
         user_entitlements ( id, entitlement_type, status, ebook_id )
@@ -227,7 +227,7 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
     const shippingSelect = `
         id, merchant_uid, payment_status, order_status, refund_status, refund_amount, refund_reason,
         payment_method, shipping_fee, total_amount, product_name, product_title, depositor_name,
-        bank_name, bank_account_number, bank_account_holder, bank_payment_notice,
+        bank_name, bank_account, account_holder, bank_payment_notice,
         report_status, report_review_status, report_file_version,
         shipping_status, courier, tracking_number, shipped_at, delivered_at,
         receiver_name, zipcode, address, detail_address, created_at,
@@ -272,6 +272,31 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
 
     const activeEntitlements = isPaidActive ? rawEntitlements.filter((e) => e.status === 'active') : []
 
+    const ebookIds = Array.from(
+      new Set(
+        activeEntitlements
+          .filter((e) => e.entitlement_type === 'ebook' && e.ebook_id)
+          .map((e) => e.ebook_id as string)
+      )
+    )
+    const ebookTitleMap = new Map<string, string>()
+    if (ebookIds.length > 0) {
+      const { data: ebookRows } = await this.admin
+        .from('ebooks')
+        .select('id, title')
+        .in('id', ebookIds)
+      for (const eb of ebookRows || []) {
+        if (eb?.id && eb?.title) {
+          ebookTitleMap.set(eb.id, eb.title)
+        }
+      }
+    }
+
+    const enrichedEntitlements: GuestOrderEntitlementView[] = activeEntitlements.map((e) => ({
+      ...e,
+      ebook_title: e.ebook_id ? ebookTitleMap.get(e.ebook_id) ?? null : null,
+    }))
+
     return {
       id: order.id,
       merchant_uid: order.merchant_uid,
@@ -287,8 +312,8 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
       product_title: order.product_title,
       depositor_name: order.depositor_name,
       bank_name: order.bank_name,
-      bank_account_number: order.bank_account_number,
-      bank_account_holder: order.bank_account_holder,
+      bank_account_number: (order as any).bank_account ?? null,
+      bank_account_holder: (order as any).account_holder ?? null,
       bank_payment_notice: order.bank_payment_notice,
       report_status: order.report_status,
       report_review_status: order.report_review_status,
@@ -304,7 +329,7 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
       detail_address: (order as any).detail_address ?? null,
       created_at: order.created_at,
       items: (Array.isArray(order.order_items) ? order.order_items : []) as GuestOrderView['items'],
-      entitlements: activeEntitlements,
+      entitlements: enrichedEntitlements,
     }
   }
 
@@ -325,7 +350,14 @@ export const MASKED_OTP_REQUEST_MESSAGE =
 export async function requestGuestOrderOtpService(
   params: { merchantUid: string; email: string; clientIp: string },
   deps: { repo?: GuestOtpRepo; emailSender: EmailSender; config?: GuestOtpConfig }
-): Promise<{ httpStatus: number; ok: boolean; code: string; message: string }> {
+): Promise<{
+  httpStatus: number
+  ok: boolean
+  code: string
+  message: string
+  cooldownSeconds?: number
+  ttlSeconds?: number
+}> {
   const merchantUid = params.merchantUid?.trim()
   const normalizedEmail = normalizeGuestEmail(params.email || '')
   if (!merchantUid || !normalizedEmail || !normalizedEmail.includes('@')) {
@@ -360,6 +392,8 @@ export async function requestGuestOrderOtpService(
       ok: false,
       code: issued.reason || 'RATE_LIMITED',
       message: '요청 횟수가 제한을 초과했거나 재발송 대기 시간입니다. 잠시 후 다시 시도해 주세요.',
+      cooldownSeconds: config.cooldownSeconds,
+      ttlSeconds: config.ttlSeconds,
     }
   }
 
@@ -390,6 +424,8 @@ export async function requestGuestOrderOtpService(
     ok: true,
     code: 'OTP_REQUEST_ACCEPTED',
     message: MASKED_OTP_REQUEST_MESSAGE,
+    cooldownSeconds: config.cooldownSeconds,
+    ttlSeconds: config.ttlSeconds,
   }
 }
 

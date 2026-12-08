@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase'
 import { Check, ShieldCheck, Landmark, Copy, CheckCircle, AlertCircle, BookOpen, Home } from 'lucide-react'
 import { clearCart } from '@/hooks/useCart'
 import { hanjiFiberSvg } from '@/components/RecommendedForCards'
+import { copyTextToClipboard } from '@/lib/client/copy-text'
 
 interface VerifiedOrderSummary {
   merchant_uid: string
@@ -46,6 +47,7 @@ function SuccessContent() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [order, setOrder] = useState<VerifiedOrderSummary | null>(null)
   const [copied, setCopied] = useState(false)
+  const [copiedOrderUid, setCopiedOrderUid] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -152,13 +154,33 @@ function SuccessContent() {
     }
   }, [merchantUid, fromCart, impUid, impSuccessParam, errorMsgParam, errorCodeParam, router])
 
-  const handleCopyAccount = () => {
-    if (order?.bank_snapshot?.bankAccount && typeof window !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(order.bank_snapshot.bankAccount)
+  const handleCopyAccount = async () => {
+    if (!order?.bank_snapshot?.bankAccount) return
+    const ok = await copyTextToClipboard(order.bank_snapshot.bankAccount)
+    if (ok) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
     }
   }
+
+  const handleCopyOrderUid = async () => {
+    if (!order?.merchant_uid) return
+    const ok = await copyTextToClipboard(order.merchant_uid)
+    if (ok) {
+      setCopiedOrderUid(true)
+      setTimeout(() => setCopiedOrderUid(false), 2000)
+    }
+  }
+
+  useEffect(() => {
+    if (order?.buyer_type === 'guest' && order?.merchant_uid && typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.setItem('bdh_last_order_success_uid', order.merchant_uid)
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [order])
 
   if (loading) {
     return (
@@ -230,9 +252,31 @@ function SuccessContent() {
         </div>
 
         <div className="rounded-xl bg-[#F7F3EB] border border-[#DED5C5] p-5 space-y-3 text-[14px]">
-          <div className="flex justify-between gap-3">
-            <span className="text-[#6F6259]">주문번호</span>
-            <span className="font-bold text-[#2B211E] break-all">{order.merchant_uid}</span>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <span className="text-[#6F6259]">주문번호</span>
+              <div className="flex items-center gap-2 flex-wrap justify-end">
+                <span className="font-mono font-bold text-[#2B211E] break-all">{order.merchant_uid}</span>
+                <button
+                  type="button"
+                  onClick={handleCopyOrderUid}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#C7A97A] text-[#6E2334] text-[12px] font-bold hover:bg-[#FAF5EC] transition"
+                >
+                  {copiedOrderUid ? <CheckCircle className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedOrderUid ? '복사됨' : '주문번호 복사'}</span>
+                </button>
+              </div>
+            </div>
+            {copiedOrderUid && (
+              <p className="text-[12px] font-semibold text-[#6E2334] text-right">
+                주문번호가 복사되었습니다.
+              </p>
+            )}
+            {order.buyer_type === 'guest' && (
+              <p className="text-[12px] text-[#6F6259] leading-relaxed break-keep">
+                비회원 주문 조회 시 필요한 번호입니다. 주문 안내 이메일에서도 확인하실 수 있습니다.
+              </p>
+            )}
           </div>
           <div className="flex justify-between gap-3">
             <span className="text-[#6F6259]">주문 상품</span>
@@ -303,11 +347,15 @@ function SuccessContent() {
 
         <div className="flex flex-col sm:flex-row gap-3 pt-2">
           <Link
-            href={order.buyer_type === 'guest' ? '/orders/guest' : '/mypage'}
+            href={
+              order.buyer_type === 'guest'
+                ? `/orders/guest?merchant_uid=${encodeURIComponent(order.merchant_uid)}&from=order_success`
+                : '/mypage'
+            }
             className="flex-1 min-h-[52px] px-6 py-3.5 rounded-xl bg-[#6E2334] text-[#FAF8F3] font-bold text-[15px] border border-[#C7A97A] hover:bg-[#5A1B29] transition flex items-center justify-center gap-2"
           >
             <BookOpen className="w-4 h-4" />
-            {order.buyer_type === 'guest' ? '비회원 주문 조회 · 다운로드' : '나의 비밀서재(마이페이지)'}
+            {order.buyer_type === 'guest' ? '나의 주문 확인하기' : '나의 비밀서재(마이페이지)'}
           </Link>
           <Link
             href="/"

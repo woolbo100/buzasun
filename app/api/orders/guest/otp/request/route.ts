@@ -29,7 +29,13 @@ export async function POST(request: Request) {
     )
 
     return NextResponse.json(
-      { ok: result.ok, code: result.code, message: result.message },
+      {
+        ok: result.ok,
+        code: result.code,
+        message: result.message,
+        ...(result.cooldownSeconds ? { cooldownSeconds: result.cooldownSeconds } : {}),
+        ...(result.ttlSeconds ? { ttlSeconds: result.ttlSeconds } : {}),
+      },
       { status: result.httpStatus, headers: NO_CACHE_HEADERS }
     )
   } catch (err) {
