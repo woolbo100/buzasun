@@ -36,6 +36,13 @@ export async function POST(request: Request) {
     }
 
     const user = await getAuthenticatedServerUser(request)
+    if (!user && !guestMerchantUid && !guestAccessToken) {
+      return NextResponse.json(
+        { ok: false, code: 'UNAUTHORIZED', message: '로그인이 필요합니다. 다시 로그인 후 이용해 주세요.' },
+        { status: 401, headers: NO_CACHE_HEADERS }
+      )
+    }
+
     const actorType: 'member' | 'guest' = user ? 'member' : 'guest'
     const actorKey = user ? `m:${user.id}` : `g:${guestMerchantUid || 'anon'}`
 

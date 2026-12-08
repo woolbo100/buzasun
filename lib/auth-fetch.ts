@@ -75,7 +75,7 @@ export async function authFetch(input: RequestInfo | URL, init?: RequestInit): P
     headers: buildHeaders(token),
   })
 
-  if (firstRes.status === 401 && token) {
+  if (firstRes.status === 401) {
     const refreshedToken = await getValidAccessToken(true)
     if (refreshedToken && refreshedToken !== token) {
       return fetch(input, {

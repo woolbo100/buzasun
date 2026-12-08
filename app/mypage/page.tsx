@@ -197,6 +197,9 @@ function MyPageContent() {
         body: JSON.stringify(params.payload),
       })
       const json = await res.json()
+      if (res.status === 401) {
+        throw new Error('로그인 세션이 만료되었습니다. 다시 로그인해 주세요.')
+      }
       if (!res.ok || !json.ok || !json.signedUrl) {
         throw new Error(json?.message || '보안 다운로드 링크 발급에 실패했습니다.')
       }
