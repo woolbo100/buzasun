@@ -39,7 +39,7 @@ export default function WhySeoncheonCodeSection() {
         {/* 2. 제목 */}
         <Reveal delayMs={200}>
           <div className="flex flex-col items-center justify-center gap-4 mb-8">
-            <h2 className="text-3xl md:text-5xl lg:text-6xl font-elegant font-bold text-[#F5F5F5] leading-tight break-keep">
+            <h2 className="text-3xl md:text-5xl lg:text-6xl font-elegant font-bold text-[#F5F5F5] leading-[1.3] md:leading-[1.3] lg:leading-[1.3] break-keep">
               연애도, 돈도.
               <br />
               왜 늘 비슷한 곳에서 막힐까요?
@@ -60,13 +60,13 @@ export default function WhySeoncheonCodeSection() {
 
         {/* 4. 16:9 가로 이미지 (오버레이/필터 없음, 원본 비율 전체 표시) */}
         <Reveal delayMs={350}>
-          <div className="w-full max-w-4xl mx-auto">
+          <div className="w-full">
             <div className="relative w-full aspect-video rounded-2xl md:rounded-[28px] overflow-hidden border border-[rgba(212,178,167,0.3)] shadow-[0_18px_46px_rgba(6,3,14,0.65)]">
               <Image
                 src="/image/baekdohwa-garden-crossroads.webp"
                 alt="분홍빛 노을이 비치는 한옥 창호 너머로 연못과 열린 문을 향해 갈라지는 두 돌길"
                 fill
-                sizes="(max-width: 1024px) 100vw, 896px"
+                sizes="(max-width: 1440px) 100vw, 1344px"
                 className="object-contain"
               />
             </div>

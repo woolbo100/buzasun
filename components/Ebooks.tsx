@@ -162,18 +162,18 @@ export default function Ebooks() {
               return (
                 <Reveal key={`editorial-${ebook.href}`} delayMs={100 + index * 80}>
                   <div className="main-card-glass rounded-3xl overflow-hidden group">
-                    <div className="flex flex-col md:flex-row items-stretch">
-                      {/* 이미지 영역 (PC 45%, 4종 동일 비율·높이 통일) */}
+                    <div className="flex flex-col lg:flex-row items-stretch">
+                      {/* 이미지 영역 (16:9 비율 유지, PC 50:50 교차 배치) */}
                       <div
-                        className={`relative w-full md:w-[45%] shrink-0 min-h-[290px] sm:min-h-[320px] md:min-h-[400px] overflow-hidden ${
-                          isImageRight ? 'md:order-2' : 'md:order-1'
+                        className={`relative w-full lg:w-1/2 shrink-0 aspect-video overflow-hidden ${
+                          isImageRight ? 'lg:order-2' : 'lg:order-1'
                         }`}
                       >
                         <Image
                           src={ebook.editorialImage}
                           alt={ebook.title}
                           fill
-                          sizes="(max-width: 768px) 100vw, 45vw"
+                          sizes="(max-width: 1024px) 100vw, 50vw"
                           className="object-cover object-center transition-all duration-700 ease-out group-hover:scale-[1.03] group-hover:brightness-105"
                         />
                         <div
@@ -186,10 +186,10 @@ export default function Ebooks() {
                         />
                       </div>
 
-                      {/* 텍스트 영역 (PC 55%, 세로 중앙 정렬 유지) */}
+                      {/* 텍스트 영역 (PC 50%, 세로 중앙 정렬 유지) */}
                       <div
-                        className={`w-full md:w-[55%] p-8 md:p-12 lg:p-14 flex flex-col justify-center text-left ${
-                          isImageRight ? 'md:order-1' : 'md:order-2'
+                        className={`w-full lg:w-1/2 p-7 sm:p-8 lg:px-10 lg:py-8 xl:px-12 xl:py-9 flex flex-col justify-center text-left ${
+                          isImageRight ? 'lg:order-1' : 'lg:order-2'
                         }`}
                       >
                         <div className="mb-4">
