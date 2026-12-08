@@ -31,7 +31,6 @@ export async function POST(request: Request, { params }: { params: { id: string 
         serverIsTest,
       })
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'order_cancelled' })
-      await triggerOrderEmailSafe({ orderId: params.id, emailType: 'admin_order_cancelled_or_refunded' })
       return NextResponse.json({ ok: true, result })
     }
 
@@ -43,7 +42,6 @@ export async function POST(request: Request, { params }: { params: { id: string 
         serverIsTest,
       })
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete' })
-      await triggerOrderEmailSafe({ orderId: params.id, emailType: 'admin_order_cancelled_or_refunded' })
       return NextResponse.json({ ok: true, result })
     }
 
@@ -55,7 +53,6 @@ export async function POST(request: Request, { params }: { params: { id: string 
         serverIsTest,
       })
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete' })
-      await triggerOrderEmailSafe({ orderId: params.id, emailType: 'admin_order_cancelled_or_refunded' })
       return NextResponse.json({ ok: true, result })
     }
 
@@ -71,7 +68,6 @@ export async function POST(request: Request, { params }: { params: { id: string 
         serverIsTest,
       })
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete' })
-      await triggerOrderEmailSafe({ orderId: params.id, emailType: 'admin_order_cancelled_or_refunded' })
       return NextResponse.json({ ok: true, result })
     }
 

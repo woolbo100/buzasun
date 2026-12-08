@@ -192,10 +192,6 @@ export async function POST(request: Request) {
         merchantUid: webhookMerchantUid,
         emailType: 'refund_complete',
       })
-      await triggerOrderEmailByMerchantUidSafe({
-        merchantUid: webhookMerchantUid,
-        emailType: 'admin_order_cancelled_or_refunded',
-      })
     }
   }
 

@@ -478,8 +478,8 @@ export default function AdminSettingsPage() {
 
             <div className="flex items-center justify-between gap-4 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
               <div>
-                <span className="text-sm text-white/90 font-medium block">주문 취소·환불 알림</span>
-                <span className="text-[11px] text-white/40">취소 또는 환불 완료 시</span>
+                <span className="text-sm text-white/90 font-medium block">고객 취소·환불 신청 알림</span>
+                <span className="text-[11px] text-white/40">추후 고객 신청 기능 연동 예정 (완료 시 발송 중단됨)</span>
               </div>
               <button
                 type="button"
