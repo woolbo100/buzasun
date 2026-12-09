@@ -11,6 +11,8 @@ const ASSET_BASE = '/images/philosophy'
 const SEAL_SRC = '/image/baekdohwa-philosophy-seal.png'
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.22, 1, 0.36, 1]
+const BRUSH_LEAD_IN_MS = 470
+const WRITING_TIME_SCALE = 1.4
 
 let cachedRevealsAt: Uint8Array | null = null
 
@@ -157,7 +159,12 @@ export default function PhilosophySection() {
 
       const tick = (now: number) => {
         if (cancelled) return
-        const frame = Math.floor(((now - startTime) * baekdohwaPhilosophyBrush.fps) / 1000)
+        const elapsed = now - startTime
+        const brushTime =
+          elapsed <= BRUSH_LEAD_IN_MS
+            ? elapsed
+            : BRUSH_LEAD_IN_MS + (elapsed - BRUSH_LEAD_IN_MS) / WRITING_TIME_SCALE
+        const frame = Math.floor((brushTime * baekdohwaPhilosophyBrush.fps) / 1000)
         if (frame >= baekdohwaPhilosophyBrush.last || motionPreference.matches) {
           ink!.hidden = false
           canvas!.hidden = true
