@@ -9,6 +9,7 @@ import {
   Clock,
   Users,
   FileText,
+  ClipboardCheck,
   Truck,
   Package,
   AlertTriangle,
@@ -106,6 +107,9 @@ export default function AdminDashboardPage() {
   }
 
   const d = data!
+  const modeQuery = mode === 'test' ? '&mode=test' : ''
+  const modeOnlyQuery = mode === 'test' ? '?mode=test' : ''
+  const shippingPendingTotal = d.shipping.pending + d.shipping.preparing
   const trendPoints = trendRange === '7d' ? d.trends.last7Days : d.trends.last30Days
   const maxTrendVal = Math.max(1, ...trendPoints.map((p) => Math.max(p.paidAmount, p.netSales)))
   const totalBuyerOrders = d.breakdown.byBuyerType.memberOrders + d.breakdown.byBuyerType.guestOrders
@@ -218,8 +222,9 @@ export default function AdminDashboardPage() {
           )}
         </div>
 
-        {/* 3. 핵심 경영 지표 (8 KPI) */}
+        {/* 3. 핵심 경영·운영 지표 (12 KPI · 4열 × 3행) */}
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {/* 1행 — 매출 현황 */}
           <div className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl">
             <p className="text-xs text-[#FAF8F3]/60">오늘 결제금액 (KST)</p>
             <h2 className="mt-2 text-2xl font-bold text-[#FAF8F3]">{formatWon(d.kpi.todayPaidAmount)}</h2>
@@ -250,30 +255,32 @@ export default function AdminDashboardPage() {
             </p>
           </div>
 
-          <Link
-            href="/admin/orders?filter=PAID"
-            className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl hover:bg-white/10 transition-all"
-          >
+          {/* 2행 — 주문 및 회원 현황 */}
+          <div className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl">
             <div className="flex items-center justify-between text-xs text-[#FAF8F3]/60">
-              <span>결제 완료 주문 수 ({PERIOD_OPTIONS.find((o) => o.id === period)?.label})</span>
+              <span>결제 승인 주문 수 ({PERIOD_OPTIONS.find((o) => o.id === period)?.label})</span>
               <CreditCard className="w-4 h-4 text-[var(--accent-gold)]" />
             </div>
             <h2 className="mt-2 text-2xl font-bold">{d.kpi.paidOrderCount.toLocaleString()}건</h2>
             <p className="mt-2 text-[11px] text-[#FAF8F3]/50">
-              기간 순매출 {formatWon(d.kpi.periodNetSales)}
+              기간 순매출 {formatWon(d.kpi.periodNetSales)} · 승인 이력 기준(환불 주문 포함)
             </p>
-          </Link>
+          </div>
 
           <Link
-            href="/admin/orders?filter=WAITING_DEPOSIT"
-            className="rounded-3xl border border-amber-400/25 bg-amber-500/10 p-6 backdrop-blur-xl hover:bg-amber-500/15 transition-all"
+            href={`/admin/orders?filter=CANCELLED_REFUNDED${modeQuery}`}
+            className="rounded-3xl border border-rose-400/25 bg-rose-500/10 p-6 backdrop-blur-xl hover:bg-rose-500/15 transition-all"
           >
-            <div className="flex items-center justify-between text-xs text-amber-200/80">
-              <span>무통장 입금 확인 대기</span>
-              <Clock className="w-4 h-4 text-amber-300" />
+            <div className="flex items-center justify-between text-xs text-rose-200/80">
+              <span>오늘 환불·취소 금액 (KST)</span>
+              <AlertTriangle className="w-4 h-4 text-rose-300" />
             </div>
-            <h2 className="mt-2 text-2xl font-bold text-amber-200">{d.kpi.awaitingDepositCount.toLocaleString()}건</h2>
-            <p className="mt-2 text-[11px] text-amber-200/70">클릭 시 입금 대기 주문으로 이동</p>
+            <h2 className="mt-2 text-2xl font-bold text-rose-200">
+              {formatWon(d.kpi.todayRefundedAmount)}
+            </h2>
+            <p className="mt-2 text-[11px] text-rose-200/70">
+              오늘 확정 환불 {d.kpi.todayRefundCount.toLocaleString()}건 · 미결제 취소 제외
+            </p>
           </Link>
 
           <div className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl">
@@ -294,18 +301,90 @@ export default function AdminDashboardPage() {
             <p className="mt-2 text-[11px] text-[#FAF8F3]/50">KST 가입일 기준</p>
           </div>
 
-          <div className="rounded-3xl border border-rose-400/25 bg-rose-500/10 p-6 backdrop-blur-xl">
-            <div className="flex items-center justify-between text-xs text-rose-200/80">
-              <span>오늘 환불·취소 금액 (KST)</span>
-              <AlertTriangle className="w-4 h-4 text-rose-300" />
+          {/* 3행 — 운영 업무 현황 (기간 무관 현재 미처리 전체 건수) */}
+          <Link
+            href={`/admin/orders?filter=WAITING_DEPOSIT${modeQuery}`}
+            className="rounded-3xl border border-amber-400/25 bg-amber-500/10 p-6 backdrop-blur-xl hover:bg-amber-500/15 transition-all"
+          >
+            <div className="flex items-center justify-between text-xs text-amber-200/80">
+              <span>무통장 입금 확인 대기</span>
+              <Clock className="w-4 h-4 text-amber-300" />
             </div>
-            <h2 className="mt-2 text-2xl font-bold text-rose-200">
-              {formatWon(d.kpi.todayRefundedAmount)}
+            <h2 className="mt-2 text-2xl font-bold text-amber-200">{d.kpi.awaitingDepositCount.toLocaleString()}건</h2>
+            <p className="mt-2 text-[11px] text-amber-200/70">클릭 시 입금 대기 주문으로 이동</p>
+          </Link>
+
+          <Link
+            href={`/admin/orders?filter=SHIPPING_PENDING${modeQuery}`}
+            className={`rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+              shippingPendingTotal > 0
+                ? 'border-amber-400/25 bg-amber-500/10 hover:bg-amber-500/15'
+                : 'border-[var(--accent-gold)]/20 bg-white/5 hover:bg-white/10'
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs text-[#FAF8F3]/75">
+              <span>배송 처리 대기</span>
+              <Truck className="w-4 h-4 text-[var(--accent-gold)]" />
+            </div>
+            <h2
+              className={`mt-2 text-2xl font-bold ${
+                shippingPendingTotal > 0 ? 'text-amber-200' : 'text-[#FAF8F3]'
+              }`}
+            >
+              {shippingPendingTotal.toLocaleString()}건
             </h2>
-            <p className="mt-2 text-[11px] text-rose-200/70">
-              오늘 확정 환불 {d.kpi.todayRefundCount.toLocaleString()}건 · 미결제 취소 제외
+            <p className="mt-2 text-[11px] text-[#FAF8F3]/55">
+              결제완료 실물 미발송 (대기 {d.shipping.pending} · 준비 {d.shipping.preparing})
             </p>
-          </div>
+          </Link>
+
+          <Link
+            href={`/admin/reports?status=received${modeQuery}`}
+            className={`rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+              d.reports.received > 0
+                ? 'border-amber-400/25 bg-amber-500/10 hover:bg-amber-500/15'
+                : 'border-[var(--accent-gold)]/20 bg-white/5 hover:bg-white/10'
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs text-[#FAF8F3]/75">
+              <span>리포트 제작 대기</span>
+              <FileText className="w-4 h-4 text-[var(--accent-gold)]" />
+            </div>
+            <h2
+              className={`mt-2 text-2xl font-bold ${
+                d.reports.received > 0 ? 'text-amber-200' : 'text-[#FAF8F3]'
+              }`}
+            >
+              {d.reports.received.toLocaleString()}건
+            </h2>
+            <p className="mt-2 text-[11px] text-[#FAF8F3]/55">
+              클릭 시 신규 접수·제작 대기 목록으로 이동
+            </p>
+          </Link>
+
+          <Link
+            href={`/admin/reports?status=pending_review${modeQuery}`}
+            className={`rounded-3xl border p-6 backdrop-blur-xl transition-all ${
+              d.reports.pending_review > 0
+                ? 'border-amber-400/25 bg-amber-500/10 hover:bg-amber-500/15'
+                : 'border-[var(--accent-gold)]/20 bg-white/5 hover:bg-white/10'
+            }`}
+          >
+            <div className="flex items-center justify-between text-xs text-[#FAF8F3]/75">
+              <span>리포트 검수 대기</span>
+              <ClipboardCheck className="w-4 h-4 text-[var(--accent-gold)]" />
+            </div>
+            <h2
+              className={`mt-2 text-2xl font-bold ${
+                d.reports.pending_review > 0 ? 'text-amber-200' : 'text-[#FAF8F3]'
+              }`}
+            >
+              {d.reports.pending_review.toLocaleString()}건
+            </h2>
+            <p className="mt-2 text-[11px] text-[#FAF8F3]/55">
+              클릭 시 검수·승인 대기 목록으로 이동
+            </p>
+          </Link>
         </section>
 
         {/* 4. 매출 추이 그래프 & 상품 유형/순위 */}
@@ -454,18 +533,18 @@ export default function AdminDashboardPage() {
                 <FileText className="w-5 h-5 text-[var(--accent-gold)]" />
                 리포트 제작 관리 현황
               </h2>
-              <Link href="/admin/reports" className="text-xs text-[var(--accent-gold)] hover:underline">
+              <Link href={`/admin/reports${modeOnlyQuery}`} className="text-xs text-[var(--accent-gold)] hover:underline">
                 리포트 제작소 →
               </Link>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
-                { label: '신규 접수', count: d.reports.received, href: '/admin/reports?status=접수완료' },
-                { label: '제작 중', count: d.reports.writing, href: '/admin/reports?status=작성중' },
-                { label: '검수 대기', count: d.reports.pending_review, href: '/admin/reports?status=작성중' },
-                { label: '수정 필요', count: d.reports.rejected, href: '/admin/reports?status=작성중' },
-                { label: '승인 완료', count: d.reports.approved, href: '/admin/reports?status=발송완료' },
-                { label: '고객 전달 완료', count: d.reports.delivered, href: '/admin/reports?status=발송완료' },
+                { label: '신규 접수', count: d.reports.received, href: `/admin/reports?status=received${modeQuery}` },
+                { label: '제작 중', count: d.reports.writing, href: `/admin/reports?status=writing${modeQuery}` },
+                { label: '검수 대기', count: d.reports.pending_review, href: `/admin/reports?status=pending_review${modeQuery}` },
+                { label: '수정 필요', count: d.reports.rejected, href: `/admin/reports?status=rejected${modeQuery}` },
+                { label: '승인 완료', count: d.reports.approved, href: `/admin/reports?status=completed${modeQuery}` },
+                { label: '고객 전달 완료', count: d.reports.delivered, href: `/admin/reports?status=completed${modeQuery}` },
               ].map((st) => (
                 <Link
                   key={st.label}
@@ -497,14 +576,14 @@ export default function AdminDashboardPage() {
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
-                { label: '배송 처리 대기', count: d.shipping.pending },
-                { label: '배송 준비 중', count: d.shipping.preparing },
-                { label: '배송 중', count: d.shipping.shipped },
-                { label: '배송 완료', count: d.shipping.delivered },
+                { label: '배송 처리 대기', count: d.shipping.pending, href: `/admin/orders?filter=SHIPPING_PENDING${modeQuery}` },
+                { label: '배송 준비 중', count: d.shipping.preparing, href: `/admin/orders?filter=SHIPPING_PENDING${modeQuery}` },
+                { label: '배송 중', count: d.shipping.shipped, href: `/admin/orders?filter=SHIPPING_IN_PROGRESS${modeQuery}` },
+                { label: '배송 완료', count: d.shipping.delivered, href: `/admin/orders?filter=SHIPPING_DELIVERED${modeQuery}` },
               ].map((st) => (
                 <Link
                   key={st.label}
-                  href="/admin/orders?filter=PAID"
+                  href={st.href}
                   className="rounded-2xl border border-white/10 bg-white/5 p-3.5 hover:border-[var(--accent-gold)]/40 transition-all"
                 >
                   <p className="text-xs text-[#FAF8F3]/60">{st.label}</p>
@@ -561,14 +640,14 @@ export default function AdminDashboardPage() {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               {[
-                { label: '무통장 입금 확인 대기', count: d.alerts.awaitingDeposit, href: '/admin/orders?filter=WAITING_DEPOSIT' },
-                { label: '신규 리포트 제작 대기', count: d.alerts.reportReceived, href: '/admin/reports?status=접수완료' },
-                { label: '리포트 검수 대기', count: d.alerts.reportPendingReview, href: '/admin/reports?status=작성중' },
-                { label: '실물 배송 처리 대기', count: d.alerts.shippingPending, href: '/admin/orders?filter=PAID' },
-                { label: '환불 요청·검토 필요', count: d.alerts.refundReviewNeeded, href: '/admin/orders?filter=CANCELLED_REFUNDED' },
-                { label: '이메일 발송 실패', count: d.alerts.emailFailed, href: '/admin/orders' },
-                { label: '이메일 재시도 대기', count: d.alerts.emailRetryWaiting, href: '/admin/orders' },
-                { label: '다운로드 링크 발급 오류', count: d.alerts.downloadLinkFailed, href: '/admin/orders' },
+                { label: '무통장 입금 확인 대기', count: d.alerts.awaitingDeposit, href: `/admin/orders?filter=WAITING_DEPOSIT${modeQuery}` },
+                { label: '신규 리포트 제작 대기', count: d.alerts.reportReceived, href: `/admin/reports?status=received${modeQuery}` },
+                { label: '리포트 검수 대기', count: d.alerts.reportPendingReview, href: `/admin/reports?status=pending_review${modeQuery}` },
+                { label: '실물 배송 처리 대기', count: shippingPendingTotal, href: `/admin/orders?filter=SHIPPING_PENDING${modeQuery}` },
+                { label: '환불 요청·검토 필요', count: d.alerts.refundReviewNeeded, href: `/admin/orders?filter=CANCELLED_REFUNDED${modeQuery}` },
+                { label: '이메일 발송 실패', count: d.alerts.emailFailed, href: `/admin/orders${modeOnlyQuery}` },
+                { label: '이메일 재시도 대기', count: d.alerts.emailRetryWaiting, href: `/admin/orders${modeOnlyQuery}` },
+                { label: '다운로드 링크 발급 오류', count: d.alerts.downloadLinkFailed, href: `/admin/orders${modeOnlyQuery}` },
                 { label: '판매 준비 미완료 상품', count: d.alerts.notReadyProducts, href: '/admin/products' },
               ].map((al) => (
                 <Link

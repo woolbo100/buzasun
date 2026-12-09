@@ -4,12 +4,15 @@ import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { Search, ChevronRight, Loader2, Landmark, X } from "lucide-react";
+import { Search, ChevronRight, Loader2, Landmark, X, FlaskConical } from "lucide-react";
 
 const VALID_FILTERS = [
   'ALL',
-  'WAITING_DEPOSIT',
   'PAID',
+  'WAITING_DEPOSIT',
+  'SHIPPING_PENDING',
+  'SHIPPING_IN_PROGRESS',
+  'SHIPPING_DELIVERED',
   'CANCELLED_REFUNDED',
   'EBOOK',
   'REPORT',
@@ -17,16 +20,51 @@ const VALID_FILTERS = [
   'LEGACY',
 ];
 
+function getReportBadgeInfo(order: any): { label: string; cls: string } {
+  const base = "text-[10px] px-2 py-0.5 rounded-full border font-bold tracking-tight ";
+  if (order.report_review_status === 'delivered' || order.report_status === '발송완료' || order.report_delivered_at) {
+    return { label: '리포트: 전달완료', cls: base + "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" };
+  }
+  if (order.report_review_status === 'approved') {
+    return { label: '리포트: 승인완료', cls: base + "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" };
+  }
+  if (order.report_review_status === 'rejected') {
+    return { label: '리포트: 반려·수정필요', cls: base + "border-red-500/30 bg-red-500/10 text-red-300" };
+  }
+  if (order.report_review_status === 'pending_review') {
+    return { label: '리포트: 검수대기', cls: base + "border-amber-400/40 bg-amber-500/15 text-amber-300" };
+  }
+  if (order.report_review_status === 'writing' || order.report_status === '작성중') {
+    return { label: '리포트: 제작중', cls: base + "border-purple-500/30 bg-purple-500/10 text-purple-300" };
+  }
+  return { label: '리포트: 제작대기', cls: base + "border-amber-500/30 bg-amber-500/10 text-amber-300" };
+}
+
+function getShippingBadgeInfo(order: any): { label: string; cls: string } {
+  const base = "text-[10px] px-2 py-0.5 rounded-full border font-bold tracking-tight ";
+  if (order.payment_status !== '결제완료' || (order.refund_status && order.refund_status !== 'none')) {
+    return { label: '배송: 발송불가', cls: base + "border-white/15 bg-white/5 text-white/40" };
+  }
+  const s = order.shipping_status || 'pending';
+  if (s === 'delivered') return { label: '배송: 배송완료', cls: base + "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" };
+  if (s === 'shipped') return { label: '배송: 배송중', cls: base + "border-sky-500/30 bg-sky-500/10 text-sky-300" };
+  if (s === 'preparing') return { label: '배송: 배송준비중', cls: base + "border-amber-400/40 bg-amber-500/15 text-amber-300" };
+  return { label: '배송: 배송대기', cls: base + "border-amber-500/30 bg-amber-500/10 text-amber-300" };
+}
+
 function AdminOrdersContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlFilter = searchParams.get('filter') || 'ALL';
   const normalizedUrlFilter = VALID_FILTERS.includes(urlFilter) ? urlFilter : 'ALL';
+  const urlMode = searchParams.get('mode') === 'test' ? 'test' : 'live';
 
   const [orders, setOrders] = useState<any[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState(normalizedUrlFilter);
+  const [mode, setMode] = useState<'live' | 'test'>(urlMode);
   const [searchTerm, setSearchTerm] = useState('');
 
   // 목록 내 입금 확인 모달 상태
@@ -41,10 +79,17 @@ function AdminOrdersContent() {
     setFilter(normalizedUrlFilter);
   }, [normalizedUrlFilter]);
 
+  useEffect(() => {
+    setMode(urlMode);
+  }, [urlMode]);
+
   const filters = [
     { id: 'ALL', label: '전체 주문' },
-    { id: 'WAITING_DEPOSIT', label: '무통장 입금 대기' },
     { id: 'PAID', label: '결제 완료' },
+    { id: 'WAITING_DEPOSIT', label: '무통장 입금 확인 대기' },
+    { id: 'SHIPPING_PENDING', label: '배송 처리 대기' },
+    { id: 'SHIPPING_IN_PROGRESS', label: '배송 중' },
+    { id: 'SHIPPING_DELIVERED', label: '배송 완료' },
     { id: 'CANCELLED_REFUNDED', label: '취소·환불' },
     { id: 'EBOOK', label: '전자책' },
     { id: 'REPORT', label: '리포트' },
@@ -58,33 +103,48 @@ function AdminOrdersContent() {
       setError(null);
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
-      const res = await fetch(`/api/admin/orders?filter=${encodeURIComponent(filter)}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        cache: 'no-store',
-      });
+      const res = await fetch(
+        `/api/admin/orders?filter=${encodeURIComponent(filter)}&mode=${encodeURIComponent(mode)}`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          cache: 'no-store',
+        }
+      );
       const json = await res.json();
       if (!res.ok || !json.ok) {
         throw new Error(json.message || '주문 목록을 불러오지 못했습니다.');
       }
       setOrders(json.orders || []);
+      if (json.counts) setCounts(json.counts);
     } catch (err: any) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [filter]);
+  }, [filter, mode]);
 
   useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
 
+  const updateUrl = (nextFilter: string, nextMode: 'live' | 'test') => {
+    const params = new URLSearchParams();
+    if (nextFilter !== 'ALL') params.set('filter', nextFilter);
+    if (nextMode === 'test') params.set('mode', 'test');
+    const qs = params.toString();
+    router.replace(qs ? `/admin/orders?${qs}` : '/admin/orders');
+  };
+
   const handleSelectFilter = (nextFilter: string) => {
     setFilter(nextFilter);
-    if (nextFilter === 'ALL') {
-      router.replace('/admin/orders');
-    } else {
-      router.replace(`/admin/orders?filter=${encodeURIComponent(nextFilter)}`);
-    }
+    updateUrl(nextFilter, mode);
+  };
+
+  const handleSelectMode = (nextMode: 'live' | 'test') => {
+    setMode(nextMode);
+    const nextFilter = filter === 'TEST' && nextMode === 'live' ? 'ALL' : filter;
+    setFilter(nextFilter);
+    updateUrl(nextFilter, nextMode);
   };
 
   const canConfirmOrderDeposit = (order: any) =>
@@ -216,7 +276,34 @@ function AdminOrdersContent() {
           <p className="text-white/40 text-sm">결제·무통장 입금 확인·테스트·레거시 주문을 구분해 관리합니다.</p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {/* 실제 운영 / 테스트 모드 구분 */}
+          <div className="inline-flex rounded-xl border border-white/10 bg-white/5 p-1">
+            <button
+              type="button"
+              onClick={() => handleSelectMode('live')}
+              className={`px-3 py-2 rounded-lg text-xs font-bold transition-all ${
+                mode === 'live'
+                  ? 'bg-[#6E2334] text-[#FAF8F3] shadow'
+                  : 'text-white/50 hover:text-white'
+              }`}
+            >
+              실제 운영
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectMode('test')}
+              className={`px-3 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
+                mode === 'test'
+                  ? 'bg-amber-500/30 text-amber-200 border border-amber-400/40'
+                  : 'text-white/50 hover:text-white'
+              }`}
+            >
+              <FlaskConical className="w-3.5 h-3.5" />
+              테스트 ({counts.TEST ?? 0})
+            </button>
+          </div>
+
           <div className="relative w-full md:w-72">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
             <input
@@ -230,22 +317,34 @@ function AdminOrdersContent() {
         </div>
       </div>
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap gap-2 p-1 bg-white/5 rounded-xl w-fit">
-        {filters.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => handleSelectFilter(f.id)}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${
-              filter === f.id
-                ? 'bg-[var(--accent-gold)] text-[#1a0f2e] shadow-lg'
-                : 'text-white/40 hover:text-white/70'
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
+      {/* Filter Tabs (실제 전체 건수 표시) */}
+      <div className="flex flex-wrap gap-2 p-1.5 bg-white/5 rounded-xl w-fit border border-white/10">
+        {filters.map((f) => {
+          const count = counts[f.id];
+          return (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => handleSelectFilter(f.id)}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
+                filter === f.id
+                  ? 'bg-[var(--accent-gold)] text-[#1a0f2e] shadow-lg'
+                  : 'text-white/55 hover:text-white/85'
+              }`}
+            >
+              <span>{f.label}</span>
+              {typeof count === 'number' && (
+                <span
+                  className={`text-[11px] font-bold ${
+                    filter === f.id ? 'text-[#1a0f2e]/80' : 'text-[var(--accent-gold)]/80'
+                  }`}
+                >
+                  ({count.toLocaleString()})
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {error && (
@@ -268,9 +367,15 @@ function AdminOrdersContent() {
         ) : (
           filteredOrders.map((order) => {
             const items = order.order_items || [];
-            const firstFulfillment = items[0]?.fulfillment_status || (order.order_status === 'paid' ? 'ready' : 'pending');
+            const hasReport = items.some((i: any) => i.product_type === 'digital_report');
+            const hasPhysical = items.some((i: any) => i.product_type === 'physical');
+            const hasEbook = items.some((i: any) => ['digital_ebook', 'bundle', 'digital_bundle'].includes(i.product_type));
+            const ebookItem = items.find((i: any) => ['digital_ebook', 'bundle', 'digital_bundle'].includes(i.product_type));
+            const ebookFulfillment = ebookItem?.fulfillment_status || (order.order_status === 'paid' ? 'ready' : 'pending');
             const displayAmount = order.total_amount ?? order.amount ?? 0;
             const isBankWaiting = canConfirmOrderDeposit(order);
+            const reportBadge = hasReport ? getReportBadgeInfo(order) : null;
+            const shippingBadge = hasPhysical ? getShippingBadgeInfo(order) : null;
 
             return (
               <div
@@ -293,9 +398,17 @@ function AdminOrdersContent() {
                     <span className={getStatusBadge(order.payment_status, 'payment', isBankWaiting)}>
                       {isBankWaiting ? '입금대기' : order.payment_status}
                     </span>
-                    <span className={getStatusBadge(firstFulfillment, 'fulfillment')}>
-                      제공: {translateFulfillment(firstFulfillment)}
-                    </span>
+                    {(hasEbook || (!hasReport && !hasPhysical)) && (
+                      <span className={getStatusBadge(ebookFulfillment, 'fulfillment')}>
+                        전자책: {translateFulfillment(ebookFulfillment)}
+                      </span>
+                    )}
+                    {reportBadge && (
+                      <span className={reportBadge.cls}>{reportBadge.label}</span>
+                    )}
+                    {shippingBadge && (
+                      <span className={shippingBadge.cls}>{shippingBadge.label}</span>
+                    )}
                   </div>
                 </div>
 
@@ -350,7 +463,7 @@ function AdminOrdersContent() {
                 <th className="px-4 py-4 font-bold">주문자 / 구분</th>
                 <th className="px-4 py-4 font-bold">주문 상품 / 유형</th>
                 <th className="px-4 py-4 font-bold">결제수단 / 입금자</th>
-                <th className="px-4 py-4 font-bold text-center">결제 / 제공 / 리포트</th>
+                <th className="px-4 py-4 font-bold text-center">결제 / 이행 상태</th>
                 <th className="px-4 py-4 font-bold text-right">주문 금액</th>
                 <th className="px-4 py-4 text-right font-bold">관리</th>
               </tr>
@@ -372,10 +485,16 @@ function AdminOrdersContent() {
               ) : (
                 filteredOrders.map((order) => {
                   const items = order.order_items || [];
-                  const firstFulfillment = items[0]?.fulfillment_status || (order.order_status === 'paid' ? 'ready' : 'pending');
+                  const hasReport = items.some((i: any) => i.product_type === 'digital_report');
+                  const hasPhysical = items.some((i: any) => i.product_type === 'physical');
+                  const hasEbook = items.some((i: any) => ['digital_ebook', 'bundle', 'digital_bundle'].includes(i.product_type));
+                  const ebookItem = items.find((i: any) => ['digital_ebook', 'bundle', 'digital_bundle'].includes(i.product_type));
+                  const ebookFulfillment = ebookItem?.fulfillment_status || (order.order_status === 'paid' ? 'ready' : 'pending');
                   const itemTypes = Array.from(new Set(items.map((i: any) => i.product_type).filter(Boolean)));
                   const displayAmount = order.total_amount ?? order.amount ?? 0;
                   const isBankWaiting = canConfirmOrderDeposit(order);
+                  const reportBadge = hasReport ? getReportBadgeInfo(order) : null;
+                  const shippingBadge = hasPhysical ? getShippingBadgeInfo(order) : null;
 
                   return (
                     <tr
@@ -435,13 +554,16 @@ function AdminOrdersContent() {
                           <span className={getStatusBadge(order.payment_status, 'payment', isBankWaiting)}>
                             {isBankWaiting ? '무통장 입금대기' : order.payment_status}
                           </span>
-                          <span className={getStatusBadge(firstFulfillment, 'fulfillment')}>
-                            제공: {translateFulfillment(firstFulfillment)}
-                          </span>
-                          {order.report_status && (
-                            <span className={getStatusBadge(order.report_status, 'report')}>
-                              리포트: {order.report_status}
+                          {(hasEbook || (!hasReport && !hasPhysical)) && (
+                            <span className={getStatusBadge(ebookFulfillment, 'fulfillment')}>
+                              전자책: {translateFulfillment(ebookFulfillment)}
                             </span>
+                          )}
+                          {reportBadge && (
+                            <span className={reportBadge.cls}>{reportBadge.label}</span>
+                          )}
+                          {shippingBadge && (
+                            <span className={shippingBadge.cls}>{shippingBadge.label}</span>
                           )}
                         </div>
                       </td>
