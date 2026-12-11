@@ -865,3 +865,106 @@ export function renderAdminNewMemberEmail(params: {
     ].join('\n'),
   }
 }
+
+export function renderMemberSecurityNoticeEmail(params: {
+  kind: 'member_email_changed' | 'member_password_changed' | 'member_withdrawn'
+  recipientEmail: string
+  previousEmail?: string | null
+  newEmail?: string | null
+  occurredAt?: string | null
+}): RenderedEmailContent {
+  const baseUrl = getSiteBaseUrl()
+  const mypageUrl = `${baseUrl}/mypage?tab=profile`
+  const occurredWhen = formatKstDateTime(params.occurredAt)
+
+  if (params.kind === 'member_email_changed') {
+    const bodyHtml = `
+      <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">회원님의 백도화 로그인 이메일 주소가 변경되었습니다.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+        ${params.previousEmail ? `<tr><td><strong>기존 이메일:</strong> ${escapeHtml(params.previousEmail)}</td></tr>` : ''}
+        ${params.newEmail ? `<tr><td><strong>변경된 이메일:</strong> ${escapeHtml(params.newEmail)}</td></tr>` : ''}
+        <tr><td><strong>변경 일시:</strong> ${escapeHtml(occurredWhen)} (KST)</td></tr>
+      </table>
+      <p style="margin:16px 0 0 0;font-size:13px;line-height:1.7;color:#6B584E;">
+        본인이 요청하지 않은 변경이라면 즉시 비밀번호를 재설정하고 백도화 고객센터로 문의해 주세요.
+        기존 주문 내역 및 전자책·리포트 열람 권한은 안전하게 그대로 유지됩니다.
+      </p>
+    `
+    return {
+      subject: '[백도화] 회원 이메일 주소가 변경되었습니다.',
+      html: wrapBaekdohwaLayout({
+        title: '이메일 주소 변경 안내',
+        subtitle: '계정 보안 보호를 위해 발송된 안내 메일입니다.',
+        bodyHtml,
+        ctaLabel: '마이페이지 확인하기',
+        ctaUrl: mypageUrl,
+        includeBrandQuote: false,
+      }),
+      text: [
+        '[백도화] 회원 이메일 주소가 변경되었습니다.',
+        params.previousEmail ? `기존 이메일: ${params.previousEmail}` : '',
+        params.newEmail ? `변경된 이메일: ${params.newEmail}` : '',
+        `변경 일시: ${occurredWhen} (KST)`,
+        '본인이 요청하지 않은 경우 즉시 백도화 고객센터로 문의해 주세요.',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    }
+  }
+
+  if (params.kind === 'member_password_changed') {
+    const bodyHtml = `
+      <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">회원님의 백도화 계정 비밀번호가 정상적으로 변경되었습니다.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+        <tr><td><strong>계정 이메일:</strong> ${escapeHtml(params.recipientEmail)}</td></tr>
+        <tr><td><strong>변경 일시:</strong> ${escapeHtml(occurredWhen)} (KST)</td></tr>
+      </table>
+      <p style="margin:16px 0 0 0;font-size:13px;line-height:1.7;color:#6B584E;">
+        본인이 변경한 것이 아니라면 즉시 로그인 화면의 ‘비밀번호 찾기’를 통해 비밀번호를 재설정하고 고객센터로 문의해 주세요.
+      </p>
+    `
+    return {
+      subject: '[백도화] 계정 비밀번호가 변경되었습니다.',
+      html: wrapBaekdohwaLayout({
+        title: '비밀번호 변경 보안 알림',
+        subtitle: '계정 보안 보호를 위해 발송된 안내 메일입니다.',
+        bodyHtml,
+        ctaLabel: '마이페이지 바로가기',
+        ctaUrl: mypageUrl,
+        includeBrandQuote: false,
+      }),
+      text: [
+        '[백도화] 계정 비밀번호가 변경되었습니다.',
+        `계정 이메일: ${params.recipientEmail}`,
+        `변경 일시: ${occurredWhen} (KST)`,
+        '본인이 변경한 것이 아니라면 즉시 비밀번호를 재설정해 주세요.',
+      ].join('\n'),
+    }
+  }
+
+  const bodyHtml = `
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">백도화 회원 탈퇴 처리가 완료되었습니다.</p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+      <tr><td><strong>처리 일시:</strong> ${escapeHtml(occurredWhen)} (KST)</td></tr>
+    </table>
+    <p style="margin:16px 0 0 0;font-size:13px;line-height:1.7;color:#6B584E;">
+      그동안 백도화를 이용해 주셔서 감사합니다. 전자상거래법 등 관계 법령에 따라 보존이 필요한 거래 기록은 법정 기간 동안 안전하게 분리 보관됩니다.
+    </p>
+  `
+  return {
+    subject: '[백도화] 회원 탈퇴가 완료되었습니다.',
+    html: wrapBaekdohwaLayout({
+      title: '회원 탈퇴 완료 안내',
+      subtitle: '그동안 백도화와 함께해 주셔서 감사합니다.',
+      bodyHtml,
+      ctaLabel: '백도화 홈으로 이동',
+      ctaUrl: baseUrl,
+      includeBrandQuote: false,
+    }),
+    text: [
+      '[백도화] 회원 탈퇴가 완료되었습니다.',
+      `처리 일시: ${occurredWhen} (KST)`,
+      '그동안 백도화를 이용해 주셔서 감사합니다.',
+    ].join('\n'),
+  }
+}

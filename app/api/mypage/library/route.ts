@@ -4,6 +4,7 @@ import { getServerPaymentTestMode } from '@/lib/server/admin-report-repo'
 import { NO_CACHE_HEADERS } from '@/lib/server/customer-download-repo'
 import { extractReportBirthSummary } from '@/lib/report-birth-info'
 import { isMultiFileEnabled } from '@/lib/server/feature-flags'
+import { isAccountWithdrawn } from '@/lib/server/member-profile-service'
 import { listReportFulfillmentsByOrderIds } from '@/lib/server/report-fulfillment-service'
 import {
   determineCustomerClaimEligibility,
@@ -38,6 +39,12 @@ export async function GET(request: Request) {
       return NextResponse.json(
         { ok: false, code: 'UNAUTHORIZED', message: '로그인이 필요합니다.' },
         { status: 401, headers: NO_CACHE_HEADERS }
+      )
+    }
+    if (await isAccountWithdrawn(user.id)) {
+      return NextResponse.json(
+        { ok: false, code: 'ACCOUNT_WITHDRAWN', message: '탈퇴 처리된 계정입니다.' },
+        { status: 403, headers: NO_CACHE_HEADERS }
       )
     }
 

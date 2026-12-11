@@ -9,6 +9,7 @@ import {
 } from '@/lib/server/customer-download-repo'
 import { issueCustomerEbookDownloadUrl } from '@/lib/server/customer-download-service'
 import { checkRateLimit } from '@/lib/server/rate-limit'
+import { isAccountWithdrawn } from '@/lib/server/member-profile-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,6 +38,12 @@ export async function POST(request: Request) {
     }
 
     const user = await getAuthenticatedServerUser(request)
+    if (user && (await isAccountWithdrawn(user.id))) {
+      return NextResponse.json(
+        { ok: false, code: 'ACCOUNT_WITHDRAWN', message: '탈퇴 처리된 계정에서는 다운로드할 수 없습니다.' },
+        { status: 403, headers: NO_CACHE_HEADERS }
+      )
+    }
     if (!user && !guestMerchantUid && !guestAccessToken) {
       return NextResponse.json(
         { ok: false, code: 'UNAUTHORIZED', message: '로그인이 필요합니다. 다시 로그인 후 이용해 주세요.' },

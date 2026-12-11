@@ -201,12 +201,18 @@ function CheckoutContent() {
             
           if (profileData) {
             setProfile(profileData)
-            // 회원인 경우 초기값 세팅
+            // 회원인 경우 초기값 세팅 (이미 입력된 값이 있으면 절대 덮어쓰지 않음)
             setFormData(prev => ({
               ...prev,
-              name: profileData.name || '',
-              email: user.email || '',
-              phone: profileData.phone || ''
+              name: prev.name || profileData.name || '',
+              email: prev.email || user.email || '',
+              phone: prev.phone || profileData.phone || '',
+              receiverName: prev.receiverName || profileData.default_receiver_name || profileData.name || '',
+              receiverPhone: prev.receiverPhone || profileData.default_receiver_phone || profileData.phone || '',
+              zipcode: prev.zipcode || profileData.zipcode || '',
+              address: prev.address || profileData.address || '',
+              detailAddress: prev.detailAddress || profileData.detail_address || '',
+              deliveryNote: prev.deliveryNote || profileData.default_delivery_note || '',
             }))
           }
         }
@@ -342,19 +348,22 @@ function CheckoutContent() {
     }
   }, [sameAsMember, profile, user])
 
-  // "주문자 정보와 배송지 동일" 체크 로직
+  // "주문자 정보와 배송지 동일" 체크 로직 (고객이 이미 입력한 주소는 덮어쓰지 않음)
   useEffect(() => {
     if (sameAsOrderer) {
       setFormData(prev => ({
         ...prev,
         receiverName: prev.name,
         receiverPhone: prev.phone,
-        zipcode: profile?.zipcode || prev.zipcode || '',
-        address: profile?.address || prev.address || '',
-        detailAddress: profile?.detail_address || prev.detailAddress || '',
+        zipcode: prev.zipcode || profile?.zipcode || '',
+        address: prev.address || profile?.address || '',
+        detailAddress: prev.detailAddress || profile?.detail_address || '',
+        deliveryNote: prev.deliveryNote || profile?.default_delivery_note || '',
       }))
     }
   }, [sameAsOrderer, formData.name, formData.phone, profile])
+
+  const [saveAsDefaultShipping, setSaveAsDefaultShipping] = useState(false)
 
   const [checkoutOption, setCheckoutOption] = useState<string>(selectedOption || "")
   const [agreements, setAgreements] = useState({ terms: false, refund: false })
@@ -679,6 +688,25 @@ const PAYMENT_MAINTENANCE_MODE = false;
       expectedTotalAmount: finalTotalAmount,
       items: itemsPayload,
     };
+
+    // 회원이 명시적으로 "기본 배송지로 저장"을 체크한 경우에만 저장 (비차단)
+    if (buyerType === 'member' && user && isPhysicalProduct && saveAsDefaultShipping) {
+      fetch('/api/mypage/profile', {
+        method: 'PATCH',
+        headers: authHeaders,
+        body: JSON.stringify({
+          section: 'shipping',
+          shippingAddress: {
+            receiverName: formData.receiverName.trim(),
+            receiverPhone: formData.receiverPhone.trim() || formData.phone.trim(),
+            zipcode: formData.zipcode.trim(),
+            address: formData.address.trim(),
+            detailAddress: formData.detailAddress.trim(),
+            deliveryNote: formData.deliveryNote.trim(),
+          },
+        }),
+      }).catch(() => null)
+    }
 
     // 무통장입금 처리 분기 (POST /api/orders/bank-transfer)
     if (activeMethod === 'bank_transfer_manual') {
@@ -1700,6 +1728,20 @@ const PAYMENT_MAINTENANCE_MODE = false;
                       className={textareaClass}
                     />
                   </div>
+
+                  {buyerType === 'member' && user && (
+                    <label className="flex items-center gap-2.5 pt-1 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={saveAsDefaultShipping}
+                        onChange={(e) => setSaveAsDefaultShipping(e.target.checked)}
+                        className="w-4 h-4 rounded accent-[#6E2334]"
+                      />
+                      <span className="text-[13px] text-[#4B3D36] font-medium">
+                        이 배송지를 기본 배송지로 저장 (다음 실물 상품 주문 시 자동 입력)
+                      </span>
+                    </label>
+                  )}
 
                   {shippingPolicy.shippingNotice && (
                     <div className="p-4 rounded-xl bg-[#F7F3EB] border border-[#C7A97A]/70 text-[13px] text-[#5C4D45] leading-relaxed">

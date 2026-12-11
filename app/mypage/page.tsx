@@ -8,6 +8,7 @@ import { authFetch } from '@/lib/auth-fetch'
 import { downloadSignedPdf } from '@/lib/client/download-file'
 import { copyTextToClipboard } from '@/lib/client/copy-text'
 import ShippingTrackingBox from '@/components/shipping/ShippingTrackingBox'
+import MemberProfileSection from '@/components/mypage/MemberProfileSection'
 import OrderClaimModal, {
   OrderClaimStatusCard,
   type ClientClaimEligibility,
@@ -967,25 +968,11 @@ function MyPageContent() {
 
             {/* 4. 회원 정보 */}
             {activeTab === 'profile' && (
-              <section className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] p-6 sm:p-8 shadow-sm space-y-6">
-                <h2 className="text-lg font-bold text-[#3B151E]">회원 정보</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                  <div className="p-4 rounded-2xl bg-[#F7F1E5] border border-[#D8C7AE]">
-                    <p className="text-xs text-[#6B584E]">로그인 이메일</p>
-                    <p className="font-bold text-[#2B1D1A] mt-1">{user?.email || '-'}</p>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-[#F7F1E5] border border-[#D8C7AE]">
-                    <p className="text-xs text-[#6B584E]">비회원 주문 연결</p>
-                    <p className="text-xs text-[#4A2E23] mt-1">
-                      비회원으로 결제한 주문은{' '}
-                      <Link href="/orders/guest" className="text-[#6B1D2F] font-bold underline">
-                        비회원 주문 조회
-                      </Link>
-                      에서 이메일 인증 후 현재 회원 계정으로 연결할 수 있습니다.
-                    </p>
-                  </div>
-                </div>
-              </section>
+              <MemberProfileSection
+                onEmailSynced={(syncedEmail) => {
+                  setUser((prev: any) => (prev ? { ...prev, email: syncedEmail } : prev))
+                }}
+              />
             )}
 
             {/* 5. 고객지원 */}

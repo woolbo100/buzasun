@@ -23,3 +23,13 @@ export function isMultiReportEnabled(): boolean {
   const raw = (process.env.MULTI_REPORT_ENABLED || '').trim().toLowerCase()
   return raw === 'true' || raw === '1'
 }
+
+/**
+ * 회원 자가 탈퇴 실행 기능 플래그 (STEP 08).
+ * - 개인정보 파기 및 법정 보존 범위가 최종 확정되기 전까지 기본값은 false(비활성화)로 유지한다.
+ * - MEMBER_WITHDRAWAL_ENABLED=true 로 명시 설정하기 전에는 실제 탈퇴 실행을 차단한다.
+ */
+export function isMemberWithdrawalEnabled(): boolean {
+  const raw = (process.env.MEMBER_WITHDRAWAL_ENABLED || '').trim().toLowerCase()
+  return raw === 'true' || raw === '1'
+}

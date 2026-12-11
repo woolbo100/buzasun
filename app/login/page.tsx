@@ -121,6 +121,12 @@ function LoginContent() {
 
           <div className="mt-8 text-center space-y-3">
             <p className="text-bd-gray text-sm">
+              비밀번호를 잊으셨나요?{' '}
+              <Link href="/forgot-password" className="text-accent-gold hover:text-white transition-colors font-medium underline underline-offset-4">
+                비밀번호 찾기
+              </Link>
+            </p>
+            <p className="text-bd-gray text-sm">
               아직 계정이 없으신가요?{' '}
               <Link href="/signup" className="text-accent-gold hover:text-white transition-colors font-medium underline underline-offset-4">
                 회원가입하기
