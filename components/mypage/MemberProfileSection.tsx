@@ -378,8 +378,14 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
     p === 'kakao' ? '카카오 로그인' : p === 'google' ? '구글 로그인' : '이메일 계정'
   )
 
+  // 기존 백도화 연한 로즈핑크 입력란 스타일 (globals.css의 다크 기본 input 규칙을 안전하게 덮어씀)
+  const inputClass =
+    'w-full min-h-[46px] rounded-xl !bg-[#FFF3F4] !border !border-[#E2C6CC] px-4 py-2.5 text-sm sm:text-[15px] !text-[#2B211E] placeholder:!text-[#8C7276] focus:outline-none focus:!bg-[#FBE9ED] focus:!border-[#6B1D2F] focus:ring-2 focus:ring-[#6B1D2F]/15 disabled:opacity-60 disabled:cursor-not-allowed transition-colors'
+  const readOnlyInputClass =
+    'rounded-xl !bg-[#F8ECEF] !border !border-[#DFC2C8] px-4 py-2.5 text-sm sm:text-[15px] !text-[#2B211E] placeholder:!text-[#8C7276] focus:outline-none cursor-default'
+
   return (
-    <div className="space-y-6">
+    <div className="checkout-hanji-inputs space-y-6">
       <Script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js" strategy="lazyOnload" />
 
       {/* 1. 기본 회원 정보 */}
@@ -429,7 +435,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
                 required
                 maxLength={50}
                 placeholder="홍길동"
-                className="w-full rounded-xl bg-white border border-[#D8C7AE] px-4 py-2.5 text-sm text-[#2B1D1A] focus:outline-none focus:border-[#6B1D2F]"
+                className={inputClass}
               />
             </div>
             <div>
@@ -440,7 +446,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
                 onChange={(e) => setPhone(e.target.value)}
                 maxLength={20}
                 placeholder="010-0000-0000"
-                className="w-full rounded-xl bg-white border border-[#D8C7AE] px-4 py-2.5 text-sm text-[#2B1D1A] focus:outline-none focus:border-[#6B1D2F]"
+                className={inputClass}
               />
             </div>
           </div>
@@ -506,7 +512,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
                 required
                 maxLength={50}
                 placeholder="수령인 이름"
-                className="w-full rounded-xl bg-white border border-[#D8C7AE] px-4 py-2.5 text-sm text-[#2B1D1A] focus:outline-none focus:border-[#6B1D2F]"
+                className={inputClass}
               />
             </div>
             <div>
@@ -518,7 +524,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
                 required
                 maxLength={20}
                 placeholder="010-0000-0000"
-                className="w-full rounded-xl bg-white border border-[#D8C7AE] px-4 py-2.5 text-sm text-[#2B1D1A] focus:outline-none focus:border-[#6B1D2F]"
+                className={inputClass}
               />
             </div>
           </div>
@@ -530,7 +536,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
                 value={zipcode}
                 readOnly
                 placeholder="우편번호"
-                className="w-36 rounded-xl bg-[#F7F1E5] border border-[#D8C7AE] px-4 py-2.5 text-sm text-[#2B1D1A]"
+                className={`w-36 min-h-[46px] ${readOnlyInputClass}`}
               />
               <button
                 type="button"
@@ -546,7 +552,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
               value={address}
               readOnly
               placeholder="기본 주소 (우편번호 검색으로 입력)"
-              className="w-full rounded-xl bg-[#F7F1E5] border border-[#D8C7AE] px-4 py-2.5 text-sm text-[#2B1D1A]"
+              className={`w-full min-h-[46px] ${readOnlyInputClass}`}
             />
             <input
               type="text"
@@ -554,7 +560,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
               onChange={(e) => setDetailAddress(e.target.value)}
               maxLength={200}
               placeholder="상세 주소 (동·호수 등)"
-              className="w-full rounded-xl bg-white border border-[#D8C7AE] px-4 py-2.5 text-sm text-[#2B1D1A] focus:outline-none focus:border-[#6B1D2F]"
+              className={inputClass}
             />
             <input
               type="text"
@@ -562,7 +568,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
               onChange={(e) => setDeliveryNote(e.target.value)}
               maxLength={200}
               placeholder="배송 요청사항 (선택, 예: 문 앞에 놓아주세요)"
-              className="w-full rounded-xl bg-white border border-[#D8C7AE] px-4 py-2.5 text-sm text-[#2B1D1A] focus:outline-none focus:border-[#6B1D2F]"
+              className={inputClass}
             />
           </div>
 
@@ -618,7 +624,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
                   onChange={(e) => setEmailCurrentPassword(e.target.value)}
                   required
                   placeholder="현재 비밀번호 입력"
-                  className="w-full rounded-xl bg-white border border-[#D8C7AE] px-3.5 py-2.5 text-sm text-[#2B1D1A] focus:outline-none focus:border-[#6B1D2F]"
+                  className={inputClass}
                 />
               </div>
               <div>
@@ -629,7 +635,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
                   onChange={(e) => setNewEmail(e.target.value)}
                   required
                   placeholder="new-email@example.com"
-                  className="w-full rounded-xl bg-white border border-[#D8C7AE] px-3.5 py-2.5 text-sm text-[#2B1D1A] focus:outline-none focus:border-[#6B1D2F]"
+                  className={inputClass}
                 />
               </div>
               {emailMsg && (
@@ -675,7 +681,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
                   onChange={(e) => setPwCurrentPassword(e.target.value)}
                   required
                   placeholder="현재 비밀번호"
-                  className="w-full rounded-xl bg-white border border-[#D8C7AE] px-3.5 py-2.5 text-sm text-[#2B1D1A] focus:outline-none focus:border-[#6B1D2F]"
+                  className={inputClass}
                 />
               </div>
               <div>
@@ -687,7 +693,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
                   required
                   minLength={8}
                   placeholder="8자 이상 입력"
-                  className="w-full rounded-xl bg-white border border-[#D8C7AE] px-3.5 py-2.5 text-sm text-[#2B1D1A] focus:outline-none focus:border-[#6B1D2F]"
+                  className={inputClass}
                 />
               </div>
               <div>
@@ -699,7 +705,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
                   required
                   minLength={8}
                   placeholder="새 비밀번호 다시 입력"
-                  className="w-full rounded-xl bg-white border border-[#D8C7AE] px-3.5 py-2.5 text-sm text-[#2B1D1A] focus:outline-none focus:border-[#6B1D2F]"
+                  className={inputClass}
                 />
               </div>
               {pwMsg && (
