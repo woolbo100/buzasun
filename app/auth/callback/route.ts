@@ -16,10 +16,21 @@ export async function GET(request: Request) {
   const oauthErrorDesc = searchParams.get('error_description')
   const flowType = (searchParams.get('type') || '').trim().toLowerCase()
   const safeNext = sanitizeNextRedirectPath(searchParams.get('next'), '/mypage')
+  const isEmailChangeFlow =
+    flowType === 'email_change' || safeNext.startsWith('/auth/email-change-result')
 
   if (oauthError) {
+    if (isEmailChangeFlow) {
+      return NextResponse.redirect(`${origin}/auth/email-change-result?error=${encodeURIComponent(oauthError)}`)
+    }
     const descParam = oauthErrorDesc ? `&error_description=${encodeURIComponent(oauthErrorDesc)}` : ''
     return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(oauthError)}${descParam}`)
+  }
+
+  // Secure Email Change 1차 인증 클릭 시 Supabase가 code 없이 리다이렉트하는 경우:
+  // /login으로 튕기지 않고 결과 안내 페이지로 이동해 서버 API로 실제 인증 상태를 검증한다.
+  if (!code && isEmailChangeFlow) {
+    return NextResponse.redirect(`${origin}/auth/email-change-result`)
   }
 
   if (code) {
@@ -71,5 +82,8 @@ export async function GET(request: Request) {
     }
   }
 
+  if (isEmailChangeFlow) {
+    return NextResponse.redirect(`${origin}/auth/email-change-result?error=expired`)
+  }
   return NextResponse.redirect(`${origin}/login?error=auth-callback-failed`)
 }

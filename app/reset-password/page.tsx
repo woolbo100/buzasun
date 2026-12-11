@@ -89,16 +89,21 @@ export default function ResetPasswordPage() {
           {checking ? (
             <p className="text-center text-sm text-accent-gold animate-pulse py-6">복구 인증 상태를 확인하고 있습니다...</p>
           ) : done ? (
-            <div className="space-y-6 text-center">
-              <div className="bg-emerald-500/10 border border-emerald-400/30 text-emerald-100 text-sm p-4 rounded-2xl">
-                비밀번호가 정상적으로 변경되었습니다. 새 비밀번호로 로그인해 주세요.
+            <div className="space-y-5 text-center">
+              <div className="bg-emerald-500/10 border border-emerald-400/30 text-emerald-100 text-sm p-4 rounded-2xl leading-relaxed break-keep">
+                <p className="font-bold text-base mb-1.5">비밀번호 변경이 완료되었습니다</p>
+                <p>
+                  안전한 계정 보호를 위해 기존 로그인 세션이 종료되었습니다.
+                  <br />
+                  아래 버튼을 눌러 <strong>새로운 비밀번호로 로그인</strong>해 주세요.
+                </p>
               </div>
               <button
                 type="button"
                 onClick={() => router.push('/login')}
-                className="w-full py-3.5 rounded-2xl bg-[#2A163A] text-[#F5E6C8] border border-[rgba(212,175,55,0.4)] font-bold text-sm"
+                className="w-full py-3.5 rounded-2xl bg-[#2A163A] text-[#F5E6C8] border border-[rgba(212,175,55,0.4)] font-bold text-sm hover:border-[rgba(212,175,55,0.7)] transition-all"
               >
-                로그인하러 가기
+                새 비밀번호로 로그인하기
               </button>
             </div>
           ) : !hasValidRecovery ? (

@@ -175,6 +175,7 @@ export default function Navigation() {
   const isLightBgPage =
     pathname === '/mypage' ||
     pathname.startsWith('/mypage/') ||
+    pathname.startsWith('/auth/') ||
     pathname === '/checkout' ||
     pathname.startsWith('/checkout/success') ||
     pathname === '/cart' ||

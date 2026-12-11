@@ -282,7 +282,7 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
       // 2) Supabase Auth 이메일 변경 인증 요청 (인증 완료 전까지 기존 이메일 및 프로필 유지)
       const { error: updateErr } = await supabase.auth.updateUser(
         { email: targetEmail },
-        { emailRedirectTo: `${window.location.origin}/auth/callback?type=email_change&next=/mypage?tab=profile` }
+        { emailRedirectTo: `${window.location.origin}/auth/callback?type=email_change&next=/auth/email-change-result` }
       )
       if (updateErr) {
         throw new Error(translateAuthErrorToKorean(updateErr.message))
@@ -342,7 +342,10 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
       setPwCurrentPassword('')
       setNewPassword('')
       setConfirmNewPassword('')
-      setPwMsg({ type: 'ok', text: '비밀번호가 안전하게 변경되었습니다. 보안 안내 메일을 확인해 주세요.' })
+      setPwMsg({
+        type: 'ok',
+        text: '비밀번호가 안전하게 변경되었습니다. 다음 로그인부터는 새로운 비밀번호로 로그인해 주세요. (보안 안내 메일이 발송되었습니다.)',
+      })
     } catch (err: any) {
       setPwMsg({ type: 'err', text: err?.message || '비밀번호 변경 중 오류가 발생했습니다.' })
     } finally {
@@ -710,13 +713,25 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
               </div>
               {pwMsg && (
                 <div
-                  className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                  className={`rounded-xl px-3.5 py-3 text-xs leading-relaxed space-y-2 ${
                     pwMsg.type === 'ok'
                       ? 'bg-[#EEF6F0] border border-[#BBD9C2] text-[#235732]'
                       : 'bg-[#FDEFEF] border border-[#E5B8BE] text-[#8F2438]'
                   }`}
                 >
-                  {pwMsg.text}
+                  <p className="font-medium">{pwMsg.text}</p>
+                  {pwMsg.type === 'ok' && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await supabase.auth.signOut().catch(() => null)
+                        window.location.href = '/login'
+                      }}
+                      className="inline-flex items-center px-3 py-1.5 rounded-lg bg-[#235732] text-white text-[11px] font-bold hover:opacity-90 transition-opacity"
+                    >
+                      새 비밀번호로 다시 로그인하기
+                    </button>
+                  )}
                 </div>
               )}
               <button
