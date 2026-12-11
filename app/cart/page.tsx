@@ -43,7 +43,7 @@ export default function CartPage() {
   // (미선택 상품의 품절/비활성 상태가 정상 선택 상품 결제를 막지 않도록 선택 상품만 검증)
   useEffect(() => {
     if (!mounted || selectedItems.length === 0) {
-      setInactiveSlugs([])
+      setInactiveSlugs((prev) => (prev.length === 0 ? prev : []))
       setAvailabilityWarning(null)
       setPriceChangedNotice(null)
       setServerVerifiedSubtotal(0)
@@ -128,8 +128,8 @@ export default function CartPage() {
           className="pointer-events-none fixed inset-0 opacity-[0.14]"
           style={{ backgroundImage: hanjiFiberSvg }}
         />
+        <Navigation />
         <div className="relative z-10">
-          <Navigation />
           <div className="h-[68px] md:h-[72px] w-full bg-[#24131E] border-b border-[#C7A97A]/35" />
           <div className="min-h-[60vh] flex items-center justify-center px-4">
             <p className="text-[#6E2334] animate-pulse tracking-wider text-[18px] font-medium">
@@ -161,8 +161,8 @@ export default function CartPage() {
         className="pointer-events-none fixed inset-0 opacity-[0.14]"
         style={{ backgroundImage: hanjiFiberSvg }}
       />
+      <Navigation />
       <div className="relative z-10">
-        <Navigation />
         <div className="h-[68px] md:h-[72px] w-full bg-[#24131E] border-b border-[#C7A97A]/35" />
 
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-12 md:py-16">

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
 
 export interface CartItem {
@@ -512,7 +512,7 @@ export function useCart() {
     }
   }, [])
 
-  const selectedItems = getSelectedCartItemsPure(cartItems)
+  const selectedItems = useMemo(() => getSelectedCartItemsPure(cartItems), [cartItems])
   const totalCount = cartItems.reduce((sum, item) => sum + item.quantity, 0)
   const selectedCount = selectedItems.reduce((sum, item) => sum + item.quantity, 0)
   const totalPrice = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
