@@ -374,8 +374,7 @@ export default function PaymentMethodModal({
                           >
                             {bankAccounts.map((acc) => (
                               <option key={acc.id} value={acc.id}>
-                                {acc.bankName} {acc.bankAccount} ({acc.accountHolder})
-                                {acc.isDefault ? ' · 기본' : ''}
+                                {acc.bankName}
                               </option>
                             ))}
                           </select>
