@@ -124,6 +124,8 @@ function AdminOrdersContent() {
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
   const [productTypeCounts, setProductTypeCounts] = useState<Record<string, number>>({});
   const [purchaseTypeCounts, setPurchaseTypeCounts] = useState<Record<string, number>>({});
+  const [pendingClaimCount, setPendingClaimCount] = useState(0);
+  const [claimOnly, setClaimOnly] = useState(false);
   const [truncated, setTruncated] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -184,6 +186,9 @@ function AdminOrdersContent() {
         productType: productTypeFilter,
         purchaseType: mode === 'live' ? purchaseTypeFilter : 'ALL',
       });
+      if (claimOnly) {
+        qs.set('claimStatus', 'PENDING');
+      }
       const res = await fetch(`/api/admin/orders?${qs.toString()}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         cache: 'no-store',
@@ -197,13 +202,14 @@ function AdminOrdersContent() {
       if (json.statusCounts) setStatusCounts(json.statusCounts);
       if (json.productTypeCounts) setProductTypeCounts(json.productTypeCounts);
       if (json.purchaseTypeCounts) setPurchaseTypeCounts(json.purchaseTypeCounts);
+      setPendingClaimCount(Number(json.pendingClaimCount || 0));
       setTruncated(Boolean(json.truncated));
     } catch (err: any) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [mode, statusFilter, productTypeFilter, purchaseTypeFilter]);
+  }, [mode, statusFilter, productTypeFilter, purchaseTypeFilter, claimOnly]);
 
   useEffect(() => {
     fetchOrders();
@@ -273,6 +279,7 @@ function AdminOrdersContent() {
     setStatusFilter('ALL');
     setProductTypeFilter('ALL');
     setPurchaseTypeFilter('ALL');
+    setClaimOnly(false);
     setSearchTerm('');
     updateUrl({
       mode,
@@ -286,6 +293,7 @@ function AdminOrdersContent() {
     statusFilter !== 'ALL' ||
     productTypeFilter !== 'ALL' ||
     (mode === 'live' && purchaseTypeFilter !== 'ALL') ||
+    claimOnly ||
     searchTerm.trim().length > 0;
 
   const canConfirmOrderDeposit = (order: any) =>
@@ -598,6 +606,19 @@ function AdminOrdersContent() {
                 <span className="text-white/35"> (필터 기준 {orders.length.toLocaleString()}건 중 검색 일치)</span>
               )}
             </span>
+            <button
+              type="button"
+              onClick={() => setClaimOnly((prev) => !prev)}
+              className={`text-[11px] px-2.5 py-0.5 rounded-full border font-bold transition-colors ${
+                claimOnly
+                  ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                  : pendingClaimCount > 0
+                  ? 'bg-amber-500/10 border-amber-400/40 text-amber-300 hover:bg-amber-500/20'
+                  : 'bg-white/5 border-white/10 text-white/50 hover:bg-white/10'
+              }`}
+            >
+              신청 대기 ({pendingClaimCount})
+            </button>
             {hasSubFilterApplied && (
               <button
                 type="button"

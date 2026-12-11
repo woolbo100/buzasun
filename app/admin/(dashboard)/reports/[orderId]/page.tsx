@@ -64,6 +64,7 @@ export default function ReportDetailPage() {
   const [order, setOrder] = useState<any>(null)
   const [orderItems, setOrderItems] = useState<any[]>([])
   const [versions, setVersions] = useState<any[]>([])
+  const [activeClaim, setActiveClaim] = useState<any>(null)
   const [manseryeok, setManseryeok] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -117,6 +118,7 @@ export default function ReportDetailPage() {
       setOrder(json.order)
       setOrderItems(json.orderItems || [])
       setVersions(json.versions || [])
+      setActiveClaim(json.activeClaim || null)
 
       if (json.reportData?.raw_result) {
         setManseryeok(json.reportData.raw_result)
@@ -402,6 +404,25 @@ export default function ReportDetailPage() {
         </div>
       </nav>
 
+      {activeClaim && (
+        <div className="p-4 rounded-2xl border border-red-500/50 bg-red-500/15 text-red-200 text-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-5 h-5 shrink-0 text-red-300" />
+            <span>
+              <strong>[환불 신청 진행 중]</strong> 고객 취소·환불 신청({activeClaim.claim_number})이 접수되어 있습니다.
+              신청이 거절·종료되기 전까지 최종 승인, 고객 전달, 신규 파일 전달 및 발송 이메일이 서버에서 차단됩니다.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => router.push(`/admin/orders/${orderId}`)}
+            className="px-3 py-1.5 rounded-lg bg-red-500/30 hover:bg-red-500/40 border border-red-400/50 text-white font-bold shrink-0"
+          >
+            주문 상세에서 신청 확인
+          </button>
+        </div>
+      )}
+
       {feedback && (
         <div
           className={`p-4 rounded-2xl border text-xs flex items-center gap-2 ${
@@ -628,11 +649,11 @@ export default function ReportDetailPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={reviewSubmitting}
+                    disabled={reviewSubmitting || Boolean(activeClaim)}
                     onClick={() => setIsApproveModalOpen(true)}
-                    className="px-5 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5"
+                    className="px-5 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
                   >
-                    <ShieldCheck className="w-4 h-4" /> 최종 승인
+                    <ShieldCheck className="w-4 h-4" /> {activeClaim ? '환불 신청 중 (승인 차단)' : '최종 승인'}
                   </button>
                 </div>
               </div>

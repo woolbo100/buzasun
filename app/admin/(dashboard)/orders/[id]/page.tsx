@@ -5,6 +5,7 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { ChevronLeft, Save, User, Package, CreditCard, Landmark, ShieldCheck, Loader2, X, RotateCcw, AlertTriangle, History, Mail, Truck, Sparkles } from "lucide-react";
 import { extractReportBirthSummary } from "@/lib/report-birth-info";
+import AdminOrderClaimPanel from "@/components/admin/AdminOrderClaimPanel";
 
 export default function OrderDetailPage({ params }: { params: { id: string } }) {
   const [order, setOrder] = useState<any>(null);
@@ -15,6 +16,15 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
   const [reportStatus, setReportStatus] = useState('');
   const [downloadLogs, setDownloadLogs] = useState<any[]>([]);
   const [emailLogs, setEmailLogs] = useState<any[]>([]);
+  const [claims, setClaims] = useState<any[]>([]);
+  const [activeClaim, setActiveClaim] = useState<any>(null);
+  const [returnRoundTripShippingFee, setReturnRoundTripShippingFee] = useState<number>(6000);
+  const [linkedClaimContext, setLinkedClaimContext] = useState<{
+    claimId: string;
+    approvedRefundAmount: number;
+    allowPartial: boolean;
+    isFullItemReturn: boolean;
+  } | null>(null);
   const [retryingEmailId, setRetryingEmailId] = useState<string | null>(null);
   const [shippingStatusInput, setShippingStatusInput] = useState<'pending' | 'preparing' | 'shipped' | 'delivered'>('pending');
   const [courierInput, setCourierInput] = useState('');
@@ -56,6 +66,9 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
       setAuditLogs(Array.isArray(json.auditLogs) ? json.auditLogs : []);
       setDownloadLogs(Array.isArray(json.downloadLogs) ? json.downloadLogs : []);
       setEmailLogs(Array.isArray(json.emailLogs) ? json.emailLogs : []);
+      setClaims(Array.isArray(json.claims) ? json.claims : []);
+      setActiveClaim(json.activeClaim || null);
+      setReturnRoundTripShippingFee(Number(json.returnRoundTripShippingFee ?? 6000));
       setMemo(data.admin_memo || '');
       setReportStatus(data.report_status || '');
       setShippingStatusInput((data.shipping_status as any) || 'pending');
@@ -262,6 +275,16 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
         body: JSON.stringify({
           action,
           reason: refundReasonInput.trim(),
+          ...(linkedClaimContext
+            ? {
+                claimId: linkedClaimContext.claimId,
+                isFullItemReturn: linkedClaimContext.isFullItemReturn,
+                allowPartial: linkedClaimContext.allowPartial,
+              }
+            : {}),
+          ...(action === 'refund_pg' && linkedClaimContext?.allowPartial
+            ? { refundAmount: linkedClaimContext.approvedRefundAmount }
+            : {}),
           ...(action === 'confirm_bank_refund'
             ? {
                 refundAmount: Number(refundAmountInput),
@@ -280,6 +303,7 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
           : '환불 처리 및 구매 권한 회수가 완료되었습니다.'
       );
       setIsRefundModalOpen(false);
+      setLinkedClaimContext(null);
       setRefundReasonInput('');
       setRefundBankRefInput('');
       await fetchOrder();
@@ -356,6 +380,38 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
           </button>
         </div>
       </div>
+
+      {/* 고객 취소·반품·환불 신청 검토 패널 */}
+      {claims.length > 0 && (
+        <AdminOrderClaimPanel
+          order={order}
+          claims={claims}
+          downloadLogs={downloadLogs}
+          returnRoundTripShippingFee={returnRoundTripShippingFee}
+          getAuthHeaders={getAuthHeaders}
+          onUpdated={fetchOrder}
+          onOpenRefundModalWithClaim={(ctx) => {
+            setLinkedClaimContext({
+              claimId: ctx.claimId,
+              approvedRefundAmount: ctx.approvedRefundAmount,
+              allowPartial: ctx.allowPartial,
+              isFullItemReturn: ctx.isFullItemReturn,
+            });
+            setRefundAmountInput(String(ctx.approvedRefundAmount));
+            setRefundReasonInput(ctx.defaultReason);
+            setIsRefundModalOpen(true);
+          }}
+        />
+      )}
+
+      {activeClaim && (
+        <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/35 text-rose-200 text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-rose-300" />
+          <span>
+            진행 중인 고객 신청({activeClaim.claim_number})이 있어 실물 신규 출고 및 리포트 발송완료 처리가 차단되어 있습니다. 위 검토 패널에서 신청을 먼저 처리해 주세요.
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Left: Customer, Order Items & Bank Snapshot */}
@@ -1080,7 +1136,11 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
               <div className="flex justify-between">
                 <span className="text-white/50">환불 예정 금액</span>
                 <span className="text-rose-300 font-bold">
-                  {canCancelUnpaid ? '₩0 (미입금 취소)' : `₩${displayAmount.toLocaleString()}`}
+                  {canCancelUnpaid
+                    ? '₩0 (미입금 취소)'
+                    : linkedClaimContext
+                    ? `₩${linkedClaimContext.approvedRefundAmount.toLocaleString()}${linkedClaimContext.allowPartial ? ' (배송비 차감 부분 환불)' : ''}`
+                    : `₩${displayAmount.toLocaleString()}`}
                 </span>
               </div>
             </div>

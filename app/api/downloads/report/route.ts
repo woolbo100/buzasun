@@ -8,6 +8,7 @@ import {
   NO_CACHE_HEADERS,
 } from '@/lib/server/customer-download-repo'
 import { issueCustomerReportDownloadUrl } from '@/lib/server/customer-download-service'
+import { findActiveClaimForOrder } from '@/lib/server/order-claim-service'
 import { checkRateLimit } from '@/lib/server/rate-limit'
 
 export const dynamic = 'force-dynamic'
@@ -51,6 +52,18 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { ok: false, code: 'RATE_LIMITED', message: '다운로드 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' },
         { status: 429, headers: { ...NO_CACHE_HEADERS, 'Retry-After': String(rl.retryAfterSec) } }
+      )
+    }
+
+    const activeClaim = await findActiveClaimForOrder(orderId)
+    if (activeClaim) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'REPORT_DOWNLOAD_BLOCKED_BY_ACTIVE_CLAIM',
+          message: '현재 환불 신청이 진행 중인 주문은 리포트 다운로드 링크를 새로 발급할 수 없습니다.',
+        },
+        { status: 409, headers: NO_CACHE_HEADERS }
       )
     }
 

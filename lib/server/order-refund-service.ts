@@ -30,6 +30,7 @@ export interface BeginPgRefundResult {
   amount: number
   cancelled_amount: number
   cancelable_amount: number
+  target_cancel_amount?: number
   cancel_request_id: string
 }
 
@@ -45,6 +46,8 @@ export interface OrderRefundRepo {
     adminUserId: string
     reason: string
     serverIsTest: boolean
+    requestedCancelAmount?: number | null
+    claimId?: string | null
   }): Promise<BeginPgRefundResult>
   fetchPortOnePayment(impUid: string): Promise<PortOneV1Payment | null>
   fetchPortOnePaymentByMerchantUid?(merchantUid: string): Promise<PortOneV1Payment | null>
@@ -77,6 +80,9 @@ export interface OrderRefundRepo {
     source: 'admin' | 'webhook'
     cancelRequestId?: string | null
     isTest?: boolean | null
+    expectedPartialAmount?: number | null
+    isFullItemReturn?: boolean
+    claimId?: string | null
   }): Promise<Record<string, unknown>>
   markRefundNeedsReview(params: {
     orderId: string
@@ -92,6 +98,9 @@ export interface OrderRefundRepo {
     refundBankReference: string
     reason: string
     serverIsTest: boolean
+    allowPartial?: boolean
+    isFullItemReturn?: boolean
+    claimId?: string | null
   }): Promise<Record<string, unknown>>
 }
 
@@ -119,13 +128,22 @@ export class SupabaseOrderRefundRepo implements OrderRefundRepo {
     adminUserId: string
     reason: string
     serverIsTest: boolean
+    requestedCancelAmount?: number | null
+    claimId?: string | null
   }) {
-    const { data, error } = await this.admin.rpc('begin_pg_refund_request', {
+    const rpcPayload: Record<string, unknown> = {
       p_order_id: params.orderId,
       p_admin_user_id: params.adminUserId,
       p_reason: params.reason,
       p_server_is_test: params.serverIsTest,
-    })
+    }
+    if (params.requestedCancelAmount !== undefined && params.requestedCancelAmount !== null) {
+      rpcPayload.p_requested_cancel_amount = params.requestedCancelAmount
+    }
+    if (params.claimId) {
+      rpcPayload.p_claim_id = params.claimId
+    }
+    const { data, error } = await this.admin.rpc('begin_pg_refund_request', rpcPayload)
     if (error) throw new Error(error.message)
     return data as BeginPgRefundResult
   }
@@ -210,8 +228,11 @@ export class SupabaseOrderRefundRepo implements OrderRefundRepo {
     source: 'admin' | 'webhook'
     cancelRequestId?: string | null
     isTest?: boolean | null
+    expectedPartialAmount?: number | null
+    isFullItemReturn?: boolean
+    claimId?: string | null
   }) {
-    const { data, error } = await this.admin.rpc('apply_verified_refund', {
+    const rpcPayload: Record<string, unknown> = {
       p_order_id: params.orderId,
       p_imp_uid: params.impUid,
       p_cancelled_amount: params.cancelledAmount,
@@ -223,7 +244,17 @@ export class SupabaseOrderRefundRepo implements OrderRefundRepo {
       p_source: params.source,
       p_cancel_request_id: params.cancelRequestId ?? null,
       p_is_test: params.isTest ?? null,
-    })
+    }
+    if (params.expectedPartialAmount !== undefined && params.expectedPartialAmount !== null) {
+      rpcPayload.p_expected_partial_amount = params.expectedPartialAmount
+    }
+    if (params.isFullItemReturn !== undefined) {
+      rpcPayload.p_is_full_item_return = params.isFullItemReturn
+    }
+    if (params.claimId) {
+      rpcPayload.p_claim_id = params.claimId
+    }
+    const { data, error } = await this.admin.rpc('apply_verified_refund', rpcPayload)
     if (error) throw new Error(error.message)
     return (data || {}) as Record<string, unknown>
   }
@@ -252,15 +283,28 @@ export class SupabaseOrderRefundRepo implements OrderRefundRepo {
     refundBankReference: string
     reason: string
     serverIsTest: boolean
+    allowPartial?: boolean
+    isFullItemReturn?: boolean
+    claimId?: string | null
   }) {
-    const { data, error } = await this.admin.rpc('confirm_bank_transfer_refund', {
+    const rpcPayload: Record<string, unknown> = {
       p_order_id: params.orderId,
       p_admin_user_id: params.adminUserId,
       p_refund_amount: params.refundAmount,
       p_refund_bank_reference: params.refundBankReference,
       p_reason: params.reason,
       p_server_is_test: params.serverIsTest,
-    })
+    }
+    if (params.allowPartial !== undefined) {
+      rpcPayload.p_allow_partial = params.allowPartial
+    }
+    if (params.isFullItemReturn !== undefined) {
+      rpcPayload.p_is_full_item_return = params.isFullItemReturn
+    }
+    if (params.claimId) {
+      rpcPayload.p_claim_id = params.claimId
+    }
+    const { data, error } = await this.admin.rpc('confirm_bank_transfer_refund', rpcPayload)
     if (error) throw new Error(error.message)
     return (data || {}) as Record<string, unknown>
   }
@@ -333,6 +377,9 @@ export async function confirmBankTransferRefundService(
     refundBankReference: string
     reason: string
     serverIsTest: boolean
+    allowPartial?: boolean
+    isFullItemReturn?: boolean
+    claimId?: string | null
   },
   repo?: OrderRefundRepo
 ) {
@@ -369,7 +416,12 @@ async function reconcilePgPaymentState(
   reason: string,
   adminUserId: string,
   serverIsTest: boolean,
-  repo: OrderRefundRepo
+  repo: OrderRefundRepo,
+  partialOptions?: {
+    expectedPartialAmount?: number | null
+    isFullItemReturn?: boolean
+    claimId?: string | null
+  }
 ) {
   if (!payment) return null
   if (payment.merchant_uid !== req.merchant_uid || payment.imp_uid !== req.imp_uid) {
@@ -390,6 +442,7 @@ async function reconcilePgPaymentState(
       source: 'admin',
       cancelRequestId: req.cancel_request_id,
       isTest: serverIsTest,
+      claimId: partialOptions?.claimId ?? null,
     })
   }
 
@@ -406,6 +459,9 @@ async function reconcilePgPaymentState(
       source: 'admin',
       cancelRequestId: req.cancel_request_id,
       isTest: serverIsTest,
+      expectedPartialAmount: partialOptions?.expectedPartialAmount ?? null,
+      isFullItemReturn: partialOptions?.isFullItemReturn ?? false,
+      claimId: partialOptions?.claimId ?? null,
     })
   }
 
@@ -413,7 +469,15 @@ async function reconcilePgPaymentState(
 }
 
 export async function refundPgOrderService(
-  params: { orderId: string; adminUserId: string; reason: string; serverIsTest: boolean },
+  params: {
+    orderId: string
+    adminUserId: string
+    reason: string
+    serverIsTest: boolean
+    refundAmount?: number | null
+    isFullItemReturn?: boolean
+    claimId?: string | null
+  },
   repo?: OrderRefundRepo
 ) {
   const reason = params.reason?.trim()
@@ -423,21 +487,58 @@ export async function refundPgOrderService(
   if (typeof params.serverIsTest !== 'boolean') {
     throw new OrderRefundError('INVALID_SERVER_MODE', 500, '서버 결제 모드를 확인할 수 없습니다.')
   }
+  if (params.refundAmount !== undefined && params.refundAmount !== null) {
+    if (!Number.isInteger(params.refundAmount) || params.refundAmount <= 0) {
+      throw new OrderRefundError('INVALID_REFUND_AMOUNT', 400, '환불 금액은 1원 이상의 정수여야 합니다.')
+    }
+  }
   const resolvedRepo = repo ?? new SupabaseOrderRefundRepo()
 
   let req: BeginPgRefundResult
   try {
-    req = await resolvedRepo.beginPgRefundRequest({ ...params, reason })
+    req = await resolvedRepo.beginPgRefundRequest({
+      orderId: params.orderId,
+      adminUserId: params.adminUserId,
+      reason,
+      serverIsTest: params.serverIsTest,
+      requestedCancelAmount: params.refundAmount ?? null,
+      claimId: params.claimId ?? null,
+    })
   } catch (err) {
     if (err instanceof OrderRefundError) throw err
     mapRpcError(err)
+  }
+
+  const targetCancelAmount =
+    params.refundAmount !== undefined && params.refundAmount !== null
+      ? params.refundAmount
+      : req.target_cancel_amount ?? req.cancelable_amount
+
+  if (targetCancelAmount <= 0 || targetCancelAmount > req.cancelable_amount) {
+    throw new OrderRefundError('INVALID_REFUND_AMOUNT', 400, '환불 요청 금액이 잔여 취소 가능 금액을 초과합니다.')
+  }
+
+  const isIntentionalPartial = targetCancelAmount < req.cancelable_amount
+  const expectedCumulativeCancelled = req.cancelled_amount + targetCancelAmount
+  const partialOptions = {
+    expectedPartialAmount: isIntentionalPartial ? expectedCumulativeCancelled : null,
+    isFullItemReturn: Boolean(params.isFullItemReturn),
+    claimId: params.claimId ?? null,
   }
 
   // 1) PG 취소 호출 전 PortOne 실제 상태 조회 (이미 취소/부분취소된 건 재취소 방지)
   let currentPg: PortOneV1Payment | null = null
   try {
     currentPg = await resolvedRepo.fetchPortOnePayment(req.imp_uid)
-    const preReconciled = await reconcilePgPaymentState(req, currentPg, reason, params.adminUserId, params.serverIsTest, resolvedRepo)
+    const preReconciled = await reconcilePgPaymentState(
+      req,
+      currentPg,
+      reason,
+      params.adminUserId,
+      params.serverIsTest,
+      resolvedRepo,
+      { claimId: params.claimId ?? null }
+    )
     if (preReconciled) return preReconciled
   } catch (err) {
     if (err instanceof OrderRefundError) throw err
@@ -462,12 +563,12 @@ export async function refundPgOrderService(
     throw new OrderRefundError('PG_STATE_MISMATCH', 409, 'PortOne 실제 결제 상태가 환불 가능 상태와 일치하지 않아 관리자 확인이 필요합니다.')
   }
 
-  // 2) PortOne V1 전체 취소 요청
+  // 2) PortOne V1 취소 요청 (전액 또는 승인된 부분 환불)
   try {
     await resolvedRepo.cancelPortOnePayment({
       impUid: req.imp_uid,
       merchantUid: req.merchant_uid,
-      amount: req.cancelable_amount,
+      amount: targetCancelAmount,
       checksum: req.cancelable_amount,
       reason,
     })
@@ -475,7 +576,15 @@ export async function refundPgOrderService(
     // 네트워크 오류 또는 응답 유실 시 실제 취소 여부를 재조회하여 복구 또는 확인 필요 분리
     try {
       const recovered = await resolvedRepo.fetchPortOnePayment(req.imp_uid)
-      const reconciled = await reconcilePgPaymentState(req, recovered, reason, params.adminUserId, params.serverIsTest, resolvedRepo)
+      const reconciled = await reconcilePgPaymentState(
+        req,
+        recovered,
+        reason,
+        params.adminUserId,
+        params.serverIsTest,
+        resolvedRepo,
+        partialOptions
+      )
       if (reconciled) return reconciled
     } catch {
       // 재조회마저 실패 시 아래 needs_review로 분리
@@ -497,7 +606,15 @@ export async function refundPgOrderService(
   // 3) PG 취소 결과를 서버에서 재조회하여 최종 검증 후 환불완료 및 권한 회수
   try {
     const verifiedAfter = await resolvedRepo.fetchPortOnePayment(req.imp_uid)
-    const finalized = await reconcilePgPaymentState(req, verifiedAfter, reason, params.adminUserId, params.serverIsTest, resolvedRepo)
+    const finalized = await reconcilePgPaymentState(
+      req,
+      verifiedAfter,
+      reason,
+      params.adminUserId,
+      params.serverIsTest,
+      resolvedRepo,
+      partialOptions
+    )
     if (finalized) return finalized
 
     await resolvedRepo.markRefundNeedsReview({

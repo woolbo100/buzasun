@@ -2,12 +2,19 @@ import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { requireAdminUser, AdminAuthError } from '@/lib/server/admin-auth'
 import { listOrderEmailOutboxLogs } from '@/lib/server/email-outbox-repo'
+import {
+  decryptRefundBankAccount,
+  findActiveClaimForOrder,
+  getReturnRoundTripShippingFee,
+  isActiveClaimStatus,
+  OrderClaimError,
+} from '@/lib/server/order-claim-service'
 
 const ALLOWED_REPORT_STATUSES = new Set(['접수완료', '작성중', '발송완료'])
 
 export async function GET(request: Request, { params }: { params: { id: string } }) {
   try {
-    await requireAdminUser(request)
+    const adminUser = await requireAdminUser(request)
     const admin = createSupabaseAdminClient()
 
     const { data: order, error } = await admin
@@ -41,8 +48,49 @@ export async function GET(request: Request, { params }: { params: { id: string }
       .order('created_at', { ascending: false })
       .limit(30)
 
-    const emailLogs = await listOrderEmailOutboxLogs(params.id).catch(() => [])
-    return NextResponse.json({ ok: true, order, auditLogs: auditLogs || [], downloadLogs: downloadLogs || [], emailLogs })
+    const [emailLogs, claimsRes, returnRoundTripShippingFee] = await Promise.all([
+      listOrderEmailOutboxLogs(params.id).catch(() => []),
+      admin
+        .from('order_claim_requests')
+        .select('*')
+        .eq('order_id', params.id)
+        .order('created_at', { ascending: false }),
+      getReturnRoundTripShippingFee(),
+    ])
+    const rawClaims = claimsRes.error ? [] : (claimsRes.data || [])
+    let viewedBankAccountClaimIds: string[] = []
+    const claims = rawClaims.map((c: any) => {
+      if (typeof c.refund_bank_account === 'string' && c.refund_bank_account.trim()) {
+        viewedBankAccountClaimIds.push(String(c.id))
+        return {
+          ...c,
+          refund_bank_account: decryptRefundBankAccount(c.refund_bank_account) || c.refund_bank_account_masked,
+        }
+      }
+      return c
+    })
+    if (viewedBankAccountClaimIds.length > 0) {
+      await admin.from('admin_audit_logs').insert({
+        admin_user_id: adminUser.id,
+        action: 'refund_bank_account_viewed',
+        target_table: 'orders',
+        target_id: params.id,
+        after_summary: { claim_ids: viewedBankAccountClaimIds },
+        note: '관리자 주문 상세에서 환불 계좌 정보 조회',
+      })
+    }
+    const activeClaim = claims.find((c: any) => isActiveClaimStatus(c.status)) || null
+
+    return NextResponse.json({
+      ok: true,
+      order,
+      auditLogs: auditLogs || [],
+      downloadLogs: downloadLogs || [],
+      emailLogs,
+      claims,
+      activeClaim,
+      returnRoundTripShippingFee,
+    })
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ ok: false, code: err.code, message: err.message }, { status: err.status })
@@ -99,6 +147,19 @@ export async function PATCH(request: Request, { params }: { params: { id: string
           { status: 400 }
         )
       }
+      if (nextReportStatus === '발송완료') {
+        const activeClaim = await findActiveClaimForOrder(params.id)
+        if (activeClaim) {
+          return NextResponse.json(
+            {
+              ok: false,
+              code: 'REPORT_BLOCKED_BY_ACTIVE_CLAIM',
+              message: '진행 중인 환불 신청이 있어 리포트 발송완료 상태로 변경할 수 없습니다.',
+            },
+            { status: 409 }
+          )
+        }
+      }
       updates.report_status = nextReportStatus
     }
 
@@ -118,6 +179,9 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     return NextResponse.json({ ok: true, order: data })
   } catch (err) {
     if (err instanceof AdminAuthError) {
+      return NextResponse.json({ ok: false, code: err.code, message: err.message }, { status: err.status })
+    }
+    if (err instanceof OrderClaimError) {
       return NextResponse.json({ ok: false, code: err.code, message: err.message }, { status: err.status })
     }
     console.error('[PATCH /api/admin/orders/[id]] Error:', err instanceof Error ? err.message : 'unknown')

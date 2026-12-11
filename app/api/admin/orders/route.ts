@@ -6,6 +6,7 @@ import {
   normalizeAdminOrdersQueryParams,
   type AdminOrderRawRow,
 } from '@/lib/server/admin-orders-service'
+import { ACTIVE_CLAIM_STATUSES } from '@/lib/server/order-claim-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -70,6 +71,29 @@ export async function GET(request: Request) {
 
       if (page === ORDER_MAX_PAGES - 1) {
         truncated = true
+      }
+    }
+
+    // 진행 중인 취소·반품·환불 신청 일괄 조회 (N+1 방지, 마이그레이션 미적용 시 안전 폴백)
+    const activeClaimsRes = await admin
+      .from('order_claim_requests')
+      .select('id, claim_number, order_id, request_type, status, reason_category, created_at')
+      .in('status', ACTIVE_CLAIM_STATUSES)
+
+    if (!activeClaimsRes.error && activeClaimsRes.data) {
+      const claimByOrderId = new Map<string, AdminOrderRawRow['active_claim']>()
+      for (const c of activeClaimsRes.data as Array<Record<string, unknown>>) {
+        claimByOrderId.set(String(c.order_id), {
+          id: String(c.id),
+          claim_number: String(c.claim_number || ''),
+          request_type: String(c.request_type || ''),
+          status: String(c.status || ''),
+          reason_category: String(c.reason_category || ''),
+          created_at: String(c.created_at || ''),
+        })
+      }
+      for (const row of allRows) {
+        row.active_claim = claimByOrderId.get(row.id) || null
       }
     }
 

@@ -15,6 +15,9 @@ export type OrderEmailType =
   | 'admin_new_member'
   | 'admin_new_order'
   | 'admin_order_cancelled_or_refunded'
+  | 'claim_received'
+  | 'admin_claim_received'
+  | 'claim_decided'
 
 export interface RenderedEmailContent {
   subject: string
@@ -167,6 +170,18 @@ export function renderOrderEmail(params: {
   cancelOrRefundReason?: string | null
   refundAmount?: number | null
   refundProcessedAt?: string | null
+  claimInfo?: {
+    claimId?: string | null
+    claimNumber?: string | null
+    requestType?: string | null
+    status?: string | null
+    reasonLabel?: string | null
+    reasonDetail?: string | null
+    rejectReason?: string | null
+    expectedRefundAmount?: number | null
+    deductedShippingFee?: number | null
+    createdAt?: string | null
+  } | null
 }): RenderedEmailContent {
   const action = buildActionUrl(params.buyerType)
   const safeName = escapeHtml(params.customerName || '고객')
@@ -499,6 +514,155 @@ export function renderOrderEmail(params: {
         params.cancelOrRefundReason ? `사유: ${params.cancelOrRefundReason}` : '',
         `처리 일시: ${when} (KST)`,
         `관리자 확인: ${adminOrdersUrl}`,
+      ].filter(Boolean).join('\n'),
+    }
+  }
+
+  if (params.emailType === 'claim_received') {
+    const claimNo = escapeHtml(params.claimInfo?.claimNumber || '-')
+    const reqTypeMap: Record<string, string> = {
+      cancel_unpaid: '주문 취소 신청',
+      cancel: '주문 취소 신청',
+      return_refund: '반품·환불 신청',
+      refund: '환불 신청',
+    }
+    const reqLabel = reqTypeMap[params.claimInfo?.requestType || ''] || '취소·반품·환불 신청'
+    const reasonText = escapeHtml(params.claimInfo?.reasonLabel || params.cancelOrRefundReason || '고객 요청')
+    const createdWhen = formatKstDateTime(params.claimInfo?.createdAt)
+    const bodyHtml = `
+      <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">안녕하세요, <strong>${safeName}</strong>님.<br />접수하신 <strong>${escapeHtml(reqLabel)}</strong>이 정상적으로 등록되었습니다.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+        <tr><td><strong>신청번호:</strong> ${claimNo}</td></tr>
+        <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
+        <tr><td><strong>상품명:</strong> ${safeProd}</td></tr>
+        <tr><td><strong>신청 유형:</strong> ${escapeHtml(reqLabel)}</td></tr>
+        <tr><td><strong>신청 사유:</strong> ${reasonText}</td></tr>
+        <tr><td><strong>접수 일시:</strong> ${escapeHtml(createdWhen)} (KST)</td></tr>
+      </table>
+      <p style="margin:14px 0 0 0;font-size:13px;line-height:1.7;color:#5C473D;">관리자가 신청 내용을 확인한 뒤 승인 또는 처리 결과를 별도 이메일로 안내해 드립니다. 신청 접수만으로 즉시 취소나 환불이 완료되지 않습니다.</p>
+    `
+    return {
+      subject: `[백도화] ${reqLabel} 접수 안내 (${params.merchantUid})`,
+      html: wrapBaekdohwaLayout({
+        title: `${reqLabel} 접수 완료`,
+        subtitle: '접수된 신청 내역을 안내드립니다.',
+        bodyHtml,
+        ctaLabel: action.label,
+        ctaUrl: action.url,
+        includeBrandQuote: false,
+      }),
+      text: [
+        `안녕하세요, ${params.customerName}님. ${reqLabel}이 정상적으로 접수되었습니다.`,
+        `신청번호: ${params.claimInfo?.claimNumber || '-'}`,
+        `주문번호: ${params.merchantUid}`,
+        `상품명: ${params.productName}`,
+        `신청 사유: ${params.claimInfo?.reasonLabel || params.cancelOrRefundReason || '고객 요청'}`,
+        `접수 일시: ${createdWhen} (KST)`,
+        `주문 확인: ${action.url}`,
+      ].join('\n'),
+    }
+  }
+
+  if (params.emailType === 'admin_claim_received') {
+    const baseUrl = getSiteBaseUrl()
+    const adminOrdersUrl = `${baseUrl}/admin/orders`
+    const claimNo = escapeHtml(params.claimInfo?.claimNumber || '-')
+    const reqTypeMap: Record<string, string> = {
+      cancel_unpaid: '미입금 주문 취소 신청',
+      cancel: '배송 전 주문 취소 신청',
+      return_refund: '실물 반품·환불 신청',
+      refund: '디지털 환불 신청',
+    }
+    const reqLabel = reqTypeMap[params.claimInfo?.requestType || ''] || '취소·반품·환불 신청'
+    const reasonText = escapeHtml(params.claimInfo?.reasonLabel || '고객 요청')
+    const detailText = params.claimInfo?.reasonDetail ? escapeHtml(params.claimInfo.reasonDetail) : ''
+    const createdWhen = formatKstDateTime(params.claimInfo?.createdAt)
+
+    const bodyHtml = `
+      <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">고객의 신규 <strong>${escapeHtml(reqLabel)}</strong>이 접수되었습니다.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+        <tr><td><strong>신청번호:</strong> ${claimNo}</td></tr>
+        <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
+        <tr><td><strong>주문자:</strong> ${safeName}</td></tr>
+        <tr><td><strong>상품명:</strong> ${safeProd}</td></tr>
+        <tr><td><strong>신청 유형:</strong> ${escapeHtml(reqLabel)}</td></tr>
+        <tr><td><strong>신청 사유:</strong> ${reasonText}</td></tr>
+        ${detailText ? `<tr><td><strong>상세 사유:</strong> ${detailText}</td></tr>` : ''}
+        <tr><td><strong>접수 일시:</strong> ${escapeHtml(createdWhen)} (KST)</td></tr>
+      </table>
+      <p style="margin:14px 0 0 0;font-size:13px;color:#5C473D;">관리자 주문 상세 화면에서 이용 기록·제작 상태·배송 상태를 확인한 뒤 승인 또는 거절을 처리해 주세요.</p>
+    `
+    return {
+      subject: `[백도화 관리자] 신규 ${reqLabel} 접수 (${params.merchantUid})`,
+      html: wrapBaekdohwaLayout({
+        title: '신규 취소·반품·환불 신청 접수',
+        subtitle: '관리자 주문 관리에서 검토가 필요합니다.',
+        bodyHtml,
+        ctaLabel: '관리자 주문 관리 바로가기',
+        ctaUrl: adminOrdersUrl,
+        includeBrandQuote: false,
+      }),
+      text: [
+        `[백도화 관리자] 신규 ${reqLabel} 접수`,
+        `신청번호: ${params.claimInfo?.claimNumber || '-'}`,
+        `주문번호: ${params.merchantUid}`,
+        `주문자: ${params.customerName}`,
+        `상품명: ${params.productName}`,
+        `신청 사유: ${params.claimInfo?.reasonLabel || '고객 요청'}`,
+        params.claimInfo?.reasonDetail ? `상세 사유: ${params.claimInfo.reasonDetail}` : '',
+        `접수 일시: ${createdWhen} (KST)`,
+        `관리자 확인: ${adminOrdersUrl}`,
+      ].filter(Boolean).join('\n'),
+    }
+  }
+
+  if (params.emailType === 'claim_decided') {
+    const claimNo = escapeHtml(params.claimInfo?.claimNumber || '-')
+    const status = params.claimInfo?.status || ''
+    const isRejected = status === 'rejected'
+    const isReturnWait = status === 'return_requested'
+    const statusTitle = isRejected
+      ? '취소·반품·환불 신청 거절 안내'
+      : isReturnWait
+      ? '반품 신청 승인 및 반품 회수 안내'
+      : '취소·환불 신청 승인 안내'
+
+    const guideHtml = isRejected
+      ? `<p style="margin:14px 0 0 0;font-size:13px;line-height:1.7;color:#5C473D;">추가 문의나 사유 보완이 필요하신 경우 백도화 고객센터로 문의하시거나 주문 조회 화면에서 다시 신청하실 수 있습니다.</p>`
+      : isReturnWait
+      ? `<p style="margin:14px 0 0 0;font-size:13px;line-height:1.7;color:#5C473D;">반품 신청이 승인되었습니다. 반품 상품이 회수 및 검수 완료된 후 최종 환불이 진행되며, 실제 환불 완료 시 별도 안내 이메일이 발송됩니다.</p>`
+      : `<p style="margin:14px 0 0 0;font-size:13px;line-height:1.7;color:#5C473D;">신청이 승인되어 환불/취소 절차가 진행됩니다. 실제 취소 또는 환불 처리가 완료되면 별도 완료 안내 이메일을 보내드립니다.</p>`
+
+    const bodyHtml = `
+      <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">안녕하세요, <strong>${safeName}</strong>님.<br />접수하신 신청의 검토 결과를 안내드립니다.</p>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
+        <tr><td><strong>신청번호:</strong> ${claimNo}</td></tr>
+        <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
+        <tr><td><strong>상품명:</strong> ${safeProd}</td></tr>
+        <tr><td><strong>처리 결과:</strong> ${isRejected ? '신청 거절' : isReturnWait ? '승인 (반품 회수 대기)' : '승인 (처리 대기)'}</td></tr>
+        ${isRejected && params.claimInfo?.rejectReason ? `<tr><td><strong>거절 사유:</strong> ${escapeHtml(params.claimInfo.rejectReason)}</td></tr>` : ''}
+        ${!isRejected && typeof params.claimInfo?.expectedRefundAmount === 'number' && params.claimInfo.expectedRefundAmount > 0 ? `<tr><td><strong>승인 환불 예정액:</strong> ₩${params.claimInfo.expectedRefundAmount.toLocaleString('ko-KR')}${params.claimInfo.deductedShippingFee ? ` (배송비 차감 ₩${params.claimInfo.deductedShippingFee.toLocaleString('ko-KR')})` : ''}</td></tr>` : ''}
+      </table>
+      ${guideHtml}
+    `
+    return {
+      subject: `[백도화] ${statusTitle} (${params.merchantUid})`,
+      html: wrapBaekdohwaLayout({
+        title: statusTitle,
+        subtitle: '신청 검토 결과를 안내드립니다.',
+        bodyHtml,
+        ctaLabel: action.label,
+        ctaUrl: action.url,
+        includeBrandQuote: false,
+      }),
+      text: [
+        `안녕하세요, ${params.customerName}님. ${statusTitle}드립니다.`,
+        `신청번호: ${params.claimInfo?.claimNumber || '-'}`,
+        `주문번호: ${params.merchantUid}`,
+        `상품명: ${params.productName}`,
+        `처리 결과: ${isRejected ? '신청 거절' : isReturnWait ? '승인 (반품 회수 대기)' : '승인 (처리 대기)'}`,
+        isRejected && params.claimInfo?.rejectReason ? `거절 사유: ${params.claimInfo.rejectReason}` : '',
+        `주문 확인: ${action.url}`,
       ].filter(Boolean).join('\n'),
     }
   }

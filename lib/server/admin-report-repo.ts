@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { AdminAuthError } from './admin-auth'
 import { createSupabaseAdminClient } from './supabase-admin'
+import { findActiveClaimForOrder } from './order-claim-service'
 import { AllowedAssetExtension, inspectAssetStream, InspectedAssetResult } from './asset-validation'
 import { InspectedPdfResult, inspectPdfStream } from './admin-ebook-bundle-service'
 import { AdminReportError, AdminReportOrderRecord, AdminReportRepository } from './admin-report-service'
@@ -66,6 +67,11 @@ export function createSupabaseAdminReportRepo(): AdminReportRepository {
         .eq('status', 'active')
       if (error) throw new Error(`Failed to check report entitlement: ${error.message}`)
       return (count ?? 0) > 0
+    },
+
+    async hasActiveClaim(orderId: string): Promise<boolean> {
+      const active = await findActiveClaimForOrder(orderId)
+      return Boolean(active)
     },
 
     async isStoragePathReferencedInDb(orderId: string, storagePath: string): Promise<boolean> {

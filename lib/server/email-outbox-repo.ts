@@ -14,6 +14,11 @@ import {
 } from './email-outbox-service'
 import type { OrderEmailType } from './email-templates'
 import { createSupabaseAdminClient } from './supabase-admin'
+import {
+  getClaimReasonLabel,
+  isActiveClaimStatus,
+  type ClaimReasonCategory,
+} from './order-claim-service'
 
 function isBundleSnapshotContaining(snapshot: unknown, targetType: 'ebook' | 'digital_report'): boolean {
   if (!Array.isArray(snapshot)) return false
@@ -111,7 +116,7 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
         return null
       }
 
-      const [{ data: items }, { data: payment }, adminNotif] = await Promise.all([
+      const [{ data: items }, { data: payment }, adminNotif, latestClaimRes] = await Promise.all([
         admin
           .from('order_items')
           .select('product_type, quantity, bundle_snapshot')
@@ -124,7 +129,44 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
           .limit(1)
           .maybeSingle(),
         loadAdminNotificationSettings(admin),
+        admin
+          .from('order_claim_requests')
+          .select(
+            'id, claim_number, request_type, status, reason_category, reason_detail, reject_reason, approved_refund_amount, requested_amount, deducted_shipping_fee, created_at'
+          )
+          .eq('order_id', orderId)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
       ])
+
+      const claimCheckFailed = Boolean(latestClaimRes.error)
+      const latestClaimRow = latestClaimRes.error ? null : (latestClaimRes.data as Record<string, unknown> | null)
+      const hasActiveClaim = latestClaimRow ? isActiveClaimStatus(String(latestClaimRow.status || '')) : false
+      const latestClaim = latestClaimRow
+        ? {
+            claimId: String(latestClaimRow.id),
+            claimNumber: String(latestClaimRow.claim_number || ''),
+            requestType: String(latestClaimRow.request_type || ''),
+            status: String(latestClaimRow.status || ''),
+            reasonLabel: getClaimReasonLabel(latestClaimRow.reason_category as ClaimReasonCategory),
+            reasonDetail:
+              typeof latestClaimRow.reason_detail === 'string' ? latestClaimRow.reason_detail : null,
+            rejectReason:
+              typeof latestClaimRow.reject_reason === 'string' ? latestClaimRow.reject_reason : null,
+            expectedRefundAmount:
+              typeof latestClaimRow.approved_refund_amount === 'number'
+                ? latestClaimRow.approved_refund_amount
+                : typeof latestClaimRow.requested_amount === 'number'
+                ? latestClaimRow.requested_amount
+                : null,
+            deductedShippingFee:
+              typeof latestClaimRow.deducted_shipping_fee === 'number'
+                ? latestClaimRow.deducted_shipping_fee
+                : null,
+            createdAt: String(latestClaimRow.created_at || ''),
+          }
+        : null
 
       let hasEbook = false
       let hasReport = false
@@ -207,6 +249,9 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
         adminNotificationEmail: adminNotif.adminNotificationEmail,
         notifyNewOrder: adminNotif.notifyNewOrder,
         notifyOrderCancelRefund: adminNotif.notifyOrderCancelRefund,
+        hasActiveClaim,
+        claimCheckFailed,
+        latestClaim,
       }
     },
 
@@ -458,6 +503,7 @@ export async function triggerOrderEmailSafe(input: {
   emailType: OrderEmailType
   paymentId?: string | null
   reportVersionNo?: number | null
+  claimId?: string | null
 }): Promise<SafeOrderEmailTriggerResult> {
   try {
     const repo = createSupabaseEmailOutboxRepo()

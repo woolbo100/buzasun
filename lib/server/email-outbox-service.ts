@@ -96,6 +96,20 @@ export interface OrderEmailContext {
   adminNotificationEmail?: string | null
   notifyNewOrder?: boolean
   notifyOrderCancelRefund?: boolean
+  hasActiveClaim?: boolean
+  claimCheckFailed?: boolean
+  latestClaim?: {
+    claimId?: string | null
+    claimNumber?: string | null
+    requestType?: string | null
+    status?: string | null
+    reasonLabel?: string | null
+    reasonDetail?: string | null
+    rejectReason?: string | null
+    expectedRefundAmount?: number | null
+    deductedShippingFee?: number | null
+    createdAt?: string | null
+  } | null
 }
 
 export interface MemberEmailContext {
@@ -171,6 +185,7 @@ export function buildEmailIdempotencyKey(params: {
   userId?: string | null
   paymentId?: string | null
   reportVersionNo?: number | null
+  claimId?: string | null
 }): string {
   switch (params.emailType) {
     case 'purchase_complete':
@@ -189,6 +204,12 @@ export function buildEmailIdempotencyKey(params: {
       return `admin_new_order:${params.orderId}`
     case 'admin_order_cancelled_or_refunded':
       return `admin_order_cancelled_or_refunded:${params.orderId}`
+    case 'claim_received':
+      return `claim_received:${params.orderId}:${params.claimId || 'latest'}`
+    case 'admin_claim_received':
+      return `admin_claim_received:${params.orderId}:${params.claimId || 'latest'}`
+    case 'claim_decided':
+      return `claim_decided:${params.orderId}:${params.claimId || 'latest'}`
     case 'member_welcome':
       return `member_welcome:${params.userId}`
     case 'admin_new_member':
@@ -197,7 +218,11 @@ export function buildEmailIdempotencyKey(params: {
 }
 
 export function isAdminOrderEmailType(emailType: OrderEmailType): boolean {
-  return emailType === 'admin_new_order' || emailType === 'admin_order_cancelled_or_refunded'
+  return (
+    emailType === 'admin_new_order' ||
+    emailType === 'admin_order_cancelled_or_refunded' ||
+    emailType === 'admin_claim_received'
+  )
 }
 
 export function validateOrderEmailEligibility(
@@ -258,6 +283,12 @@ export function validateOrderEmailEligibility(
       if (!isPaid || isCancelledOrRefunded) {
         return { eligible: false, reason: 'ORDER_NOT_PAID_FOR_REPORT_READY' }
       }
+      if (ctx.claimCheckFailed) {
+        return { eligible: false, reason: 'CLAIM_STATE_UNVERIFIED' }
+      }
+      if (ctx.hasActiveClaim) {
+        return { eligible: false, reason: 'ORDER_HAS_ACTIVE_CLAIM' }
+      }
       if (ctx.reportReviewStatus !== 'approved') {
         return { eligible: false, reason: 'REPORT_NOT_APPROVED' }
       }
@@ -292,8 +323,39 @@ export function validateOrderEmailEligibility(
       return { eligible: true }
 
     case 'refund_complete':
-      if (!isRefunded || ctx.refundStatus !== 'completed') {
+      if (
+        !isRefunded &&
+        ctx.refundStatus !== 'completed' &&
+        ctx.refundStatus !== 'partial_refunded'
+      ) {
         return { eligible: false, reason: 'ORDER_NOT_REFUNDED' }
+      }
+      if (ctx.refundStatus !== 'completed' && ctx.refundStatus !== 'partial_refunded') {
+        return { eligible: false, reason: 'ORDER_NOT_REFUNDED' }
+      }
+      return { eligible: true }
+
+    case 'claim_received':
+      if (!ctx.latestClaim) {
+        return { eligible: false, reason: 'CLAIM_NOT_FOUND' }
+      }
+      return { eligible: true }
+
+    case 'admin_claim_received':
+      if (ctx.notifyOrderCancelRefund === false) {
+        return { eligible: false, reason: 'ADMIN_CANCEL_REFUND_NOTIFY_DISABLED' }
+      }
+      if (!ctx.latestClaim) {
+        return { eligible: false, reason: 'CLAIM_NOT_FOUND' }
+      }
+      return { eligible: true }
+
+    case 'claim_decided':
+      if (
+        !ctx.latestClaim ||
+        !['approved', 'return_requested', 'rejected'].includes(ctx.latestClaim.status || '')
+      ) {
+        return { eligible: false, reason: 'CLAIM_NOT_DECIDED' }
       }
       return { eligible: true }
 
@@ -330,6 +392,7 @@ export async function enqueueOrderEmail(
     emailType: OrderEmailType
     paymentId?: string | null
     reportVersionNo?: number | null
+    claimId?: string | null
   }
 ): Promise<{ enqueued: boolean; job?: EmailOutboxJob; deduplicated?: boolean; reason?: string }> {
   const ctx = await repo.loadOrderEmailContext(input.orderId)
@@ -339,6 +402,7 @@ export async function enqueueOrderEmail(
 
   const effectivePaymentId = input.paymentId ?? ctx.latestPaymentId ?? null
   const effectiveVersion = input.reportVersionNo ?? ctx.currentReportVersionNo ?? null
+  const effectiveClaimId = input.claimId ?? ctx.latestClaim?.claimId ?? null
   const eligibility = validateOrderEmailEligibility(ctx, input.emailType, effectiveVersion)
   if (!eligibility.eligible) {
     return { enqueued: false, reason: eligibility.reason }
@@ -353,6 +417,7 @@ export async function enqueueOrderEmail(
     orderId: input.orderId,
     paymentId: effectivePaymentId,
     reportVersionNo: effectiveVersion,
+    claimId: effectiveClaimId,
   })
 
   const { job, deduplicated } = await repo.enqueueJob({
@@ -536,6 +601,7 @@ export async function processEmailOutboxBatch(
         cancelOrRefundReason: ctx.cancelOrRefundReason,
         refundAmount: ctx.refundAmount,
         refundProcessedAt: ctx.refundProcessedAt,
+        claimInfo: ctx.latestClaim,
       })
     }
 

@@ -61,6 +61,7 @@ export interface AdminReportRepository {
   countReportItems(orderId: string): Promise<number>
   hasVerifiedPaidPayment(orderId: string, isTest: boolean): Promise<boolean>
   hasActiveReportEntitlement(orderId: string): Promise<boolean>
+  hasActiveClaim?(orderId: string): Promise<boolean>
   isStoragePathReferencedInDb(orderId: string, storagePath: string): Promise<boolean>
   listActiveReportAssetsForApproval?(orderId: string): Promise<
     Array<{
@@ -382,6 +383,16 @@ export async function reviewReportPdf(
 
   // 승인 전 Storage 내 실제 PDF 파일 존재 및 검수 대상 SHA-256·크기 일치 여부 재확인
   if (params.decision === 'approve') {
+    if (repo.hasActiveClaim) {
+      const activeClaim = await repo.hasActiveClaim(params.orderId)
+      if (activeClaim) {
+        throw new AdminReportError(
+          409,
+          'REPORT_BLOCKED_BY_ACTIVE_CLAIM',
+          '진행 중인 환불 신청이 있어 리포트 최종 승인 및 고객 전달이 차단되었습니다. 먼저 주문 상세에서 환불 신청을 처리해 주세요.'
+        )
+      }
+    }
     const versionRow = await repo.findReportVersion(params.orderId, params.expectedVersion)
     if (!versionRow || versionRow.storage_path !== order.report_file_path) {
       throw new AdminReportError(422, 'VERSION_PATH_MISMATCH', '검수 버전 이력과 현재 리포트 파일 경로가 일치하지 않습니다.')

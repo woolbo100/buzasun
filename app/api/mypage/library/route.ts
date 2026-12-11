@@ -4,6 +4,13 @@ import { getServerPaymentTestMode } from '@/lib/server/admin-report-repo'
 import { NO_CACHE_HEADERS } from '@/lib/server/customer-download-repo'
 import { extractReportBirthSummary } from '@/lib/report-birth-info'
 import { isMultiFileEnabled } from '@/lib/server/feature-flags'
+import {
+  determineCustomerClaimEligibility,
+  getReturnRoundTripShippingFee,
+  isActiveClaimStatus,
+  listClaimsByOrderIds,
+  sanitizeClaimForCustomer,
+} from '@/lib/server/order-claim-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -38,7 +45,7 @@ export async function GET(request: Request) {
 
     const baseOrderSelect = `
         id, merchant_uid, created_at, product_name, product_title,
-        payment_method, payment_status, order_status, refund_status,
+        payment_method, payment_status, order_status, refund_status, refund_amount,
         subtotal_amount, shipping_fee, discount_amount, total_amount,
         depositor_name, bank_name, bank_account, account_holder, bank_payment_notice, deposit_confirmed_at,
         report_status, report_review_status, report_file_version, report_delivered_at,
@@ -49,7 +56,7 @@ export async function GET(request: Request) {
       `
     const shippingOrderSelect = `
         id, merchant_uid, created_at, product_name, product_title,
-        payment_method, payment_status, order_status, refund_status,
+        payment_method, payment_status, order_status, refund_status, refund_amount,
         subtotal_amount, shipping_fee, discount_amount, total_amount,
         depositor_name, bank_name, bank_account, account_holder, bank_payment_notice, deposit_confirmed_at,
         report_status, report_review_status, report_file_version, report_delivered_at,
@@ -103,7 +110,16 @@ export async function GET(request: Request) {
     }
 
     const multiFileOn = isMultiFileEnabled()
-    const [{ data: ebooksRows }, { data: productsRows }, ebookAssetsRes, reportAssetsRes] = await Promise.all([
+    const orderIds = orders.map((o: any) => String(o.id))
+    const [
+      { data: ebooksRows },
+      { data: productsRows },
+      ebookAssetsRes,
+      reportAssetsRes,
+      claimsByOrderMap,
+      downloadLogsRes,
+      returnRoundTripShippingFee,
+    ] = await Promise.all([
       ebookIds.size > 0
         ? admin
             .from('ebooks')
@@ -136,7 +152,24 @@ export async function GET(request: Request) {
             .order('sort_order', { ascending: true })
             .order('created_at', { ascending: true })
         : Promise.resolve({ data: [] as any[], error: null }),
+      listClaimsByOrderIds(orderIds),
+      orderIds.length > 0
+        ? admin
+            .from('download_link_logs')
+            .select('order_id')
+            .in('order_id', orderIds)
+            .eq('status', 'issued')
+        : Promise.resolve({ data: [] as any[], error: null }),
+      getReturnRoundTripShippingFee(),
     ])
+
+    const downloadCountByOrder = new Map<string, number>()
+    if (!downloadLogsRes.error) {
+      for (const row of downloadLogsRes.data || []) {
+        const oid = String((row as any).order_id)
+        downloadCountByOrder.set(oid, (downloadCountByOrder.get(oid) || 0) + 1)
+      }
+    }
 
     const ebookMap = new Map<string, any>()
     for (const eb of ebooksRows || []) ebookMap.set(eb.id, eb)
@@ -243,6 +276,19 @@ export async function GET(request: Request) {
         (o.order_items || []).some((i: any) => i.product_type === 'digital_report') ||
         Boolean(o.report_status)
 
+      const orderClaimsRaw = claimsByOrderMap.get(String(o.id)) || []
+      const orderClaims = orderClaimsRaw.map(sanitizeClaimForCustomer)
+      const activeClaim = orderClaims.find((c) => isActiveClaimStatus(c.status)) || null
+      const latestClaim = orderClaims[0] || null
+      const claimEligibility = determineCustomerClaimEligibility(
+        {
+          ...(o as any),
+          id: String(o.id),
+          download_link_issued_count: downloadCountByOrder.get(String(o.id)) || 0,
+        },
+        activeClaim ? { id: activeClaim.id, status: activeClaim.status } : null
+      )
+
       // 안전한 주문 요약만 반환 (storage_path, token, admin_memo 제외; 본인 리포트 출생 정보는 본인 주문에만 포함)
       orderSummaries.push({
         id: o.id,
@@ -253,12 +299,18 @@ export async function GET(request: Request) {
         paymentStatus: o.payment_status,
         orderStatus: o.order_status,
         refundStatus: o.refund_status,
+        refundAmount: (o as any).refund_amount ?? 0,
         shippingFee: o.shipping_fee ?? 0,
         totalAmount: o.total_amount,
         reportStatus: o.report_status,
         reportReviewStatus: o.report_review_status,
         reportInput: hasReport ? extractReportBirthSummary(o) : null,
         hasPhysical,
+        activeClaim,
+        latestClaim,
+        claims: orderClaims,
+        claimEligibility,
+        returnRoundTripShippingFee,
         shipping: hasPhysical
           ? {
               status: (o as any).shipping_status || 'pending',

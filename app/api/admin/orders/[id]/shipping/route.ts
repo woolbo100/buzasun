@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { triggerOrderEmailSafe } from '@/lib/server/email-outbox-repo'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { requireAdminUser, AdminAuthError } from '@/lib/server/admin-auth'
+import { findActiveClaimForOrder, OrderClaimError } from '@/lib/server/order-claim-service'
 
 const ALLOWED_SHIPPING_STATUSES = new Set(['pending', 'preparing', 'shipped', 'delivered'])
 
@@ -31,6 +32,17 @@ export async function POST(request: Request, { params }: { params: { id: string 
     }
 
     if (shippingStatus === 'shipped' || shippingStatus === 'delivered') {
+      const activeClaim = await findActiveClaimForOrder(params.id)
+      if (activeClaim) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: 'ACTIVE_CLAIM_BLOCKS_SHIPPING',
+            message: '진행 중인 취소·반품·환불 신청이 있어 신규 출고 처리를 차단했습니다. 먼저 신청을 처리해 주세요.',
+          },
+          { status: 409 }
+        )
+      }
       if (!courier) {
         return NextResponse.json(
           { ok: false, code: 'MISSING_COURIER', message: '택배사를 입력해 주세요.' },
@@ -100,6 +112,16 @@ export async function POST(request: Request, { params }: { params: { id: string 
           { status: 422 }
         )
       }
+      if (error.message.includes('ACTIVE_CLAIM_BLOCKS_SHIPPING')) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: 'ACTIVE_CLAIM_BLOCKS_SHIPPING',
+            message: '진행 중인 취소·반품·환불 신청이 있어 신규 출고 처리를 차단했습니다. 먼저 신청을 처리해 주세요.',
+          },
+          { status: 409 }
+        )
+      }
       if (error.message.includes('Order not found')) {
         return NextResponse.json(
           { ok: false, code: 'ORDER_NOT_FOUND', message: '주문을 찾을 수 없습니다.' },
@@ -119,6 +141,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
     return NextResponse.json({ ok: true, shipping: data })
   } catch (err) {
     if (err instanceof AdminAuthError) {
+      return NextResponse.json({ ok: false, code: err.code, message: err.message }, { status: err.status })
+    }
+    if (err instanceof OrderClaimError) {
       return NextResponse.json({ ok: false, code: err.code, message: err.message }, { status: err.status })
     }
     console.error('[POST /api/admin/orders/[id]/shipping] Error:', err instanceof Error ? err.message : 'unknown')

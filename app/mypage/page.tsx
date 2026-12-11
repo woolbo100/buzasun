@@ -8,6 +8,11 @@ import { authFetch } from '@/lib/auth-fetch'
 import { downloadSignedPdf } from '@/lib/client/download-file'
 import { copyTextToClipboard } from '@/lib/client/copy-text'
 import ShippingTrackingBox from '@/components/shipping/ShippingTrackingBox'
+import OrderClaimModal, {
+  OrderClaimStatusCard,
+  type ClientClaimEligibility,
+  type ClientClaimSummary,
+} from '@/components/orders/OrderClaimModal'
 import type { ReportBirthSummary } from '@/lib/report-birth-info'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
@@ -80,8 +85,14 @@ interface LibraryOrder {
   paymentStatus: string
   orderStatus: string
   refundStatus: string
+  refundAmount?: number
   shippingFee?: number
   totalAmount: number
+  activeClaim?: ClientClaimSummary | null
+  latestClaim?: ClientClaimSummary | null
+  claims?: ClientClaimSummary[]
+  claimEligibility?: ClientClaimEligibility
+  returnRoundTripShippingFee?: number
   reportStatus: string | null
   reportReviewStatus: string | null
   reportInput?: ReportBirthSummary | null
@@ -137,6 +148,7 @@ function MyPageContent() {
   const [orders, setOrders] = useState<LibraryOrder[]>([])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null)
+  const [claimModalOrder, setClaimModalOrder] = useState<LibraryOrder | null>(null)
 
   // 다운로드 상태 (중복 클릭 방지 & 항목별 오류/재시도)
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null)
@@ -848,6 +860,22 @@ function MyPageContent() {
                           </div>
                         )}
 
+                        {/* 취소·반품·환불 신청 현황 및 버튼 */}
+                        {o.latestClaim && (
+                          <OrderClaimStatusCard claim={o.latestClaim} orderRefundStatus={o.refundStatus} />
+                        )}
+                        {o.claimEligibility?.canApply && o.claimEligibility.buttonLabel && (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => setClaimModalOrder(o)}
+                              className="px-3.5 py-2 rounded-xl border border-[#6B1D2F]/40 bg-[#FAF5EC] hover:bg-[#6B1D2F] hover:text-white text-xs font-bold text-[#6B1D2F] transition-colors"
+                            >
+                              {o.claimEligibility.buttonLabel}
+                            </button>
+                          </div>
+                        )}
+
                         {isExpanded && (
                           <div className="pt-4 border-t border-[#EADFD0] space-y-2 text-xs text-[#5C473D]">
                             <p className="font-bold text-[#3B151E]">주문 상품 구성</p>
@@ -1007,6 +1035,28 @@ function MyPageContent() {
       </main>
 
       <Footer />
+      {claimModalOrder && claimModalOrder.claimEligibility && (
+        <OrderClaimModal
+          open={true}
+          onClose={() => setClaimModalOrder(null)}
+          onSubmitted={() => {
+            setClaimModalOrder(null)
+            fetchLibrary()
+          }}
+          actorType="member"
+          order={{
+            id: claimModalOrder.id,
+            merchantUid: claimModalOrder.merchantUid,
+            productName: claimModalOrder.productName,
+            totalAmount: claimModalOrder.totalAmount,
+            shippingFee: claimModalOrder.shippingFee,
+            paymentMethod: claimModalOrder.paymentMethod,
+            paymentStatus: claimModalOrder.paymentStatus,
+          }}
+          eligibility={claimModalOrder.claimEligibility}
+          roundTripShippingFee={claimModalOrder.returnRoundTripShippingFee ?? 6000}
+        />
+      )}
     </div>
   )
 }

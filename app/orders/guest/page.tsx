@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase'
 import { downloadSignedPdf } from '@/lib/client/download-file'
 import { copyTextToClipboard } from '@/lib/client/copy-text'
 import ShippingTrackingBox from '@/components/shipping/ShippingTrackingBox'
+import OrderClaimModal, { OrderClaimStatusCard } from '@/components/orders/OrderClaimModal'
 import {
   KeyRound,
   Mail,
@@ -75,6 +76,25 @@ function GuestOrderLookupContent() {
   const [downloadFeedback, setDownloadFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [copiedOrderUid, setCopiedOrderUid] = useState(false)
   const [copiedAccount, setCopiedAccount] = useState(false)
+  const [isClaimModalOpen, setIsClaimModalOpen] = useState(false)
+
+  const refreshGuestOrder = async () => {
+    if (!order?.merchant_uid || !accessToken) return
+    try {
+      const res = await fetch('/api/orders/guest/order', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({ merchantUid: order.merchant_uid, accessToken }),
+      })
+      const json = await res.json().catch(() => null)
+      if (res.ok && json?.ok && json.order) {
+        setOrder(json.order)
+      }
+    } catch {
+      // ignore refresh error
+    }
+  }
 
   useEffect(() => {
     if (urlMerchantUid) {
@@ -769,6 +789,22 @@ function GuestOrderLookupContent() {
                   </div>
                 )}
 
+                {/* 취소·반품·환불 신청 현황 및 버튼 */}
+                {order.latest_claim && (
+                  <OrderClaimStatusCard claim={order.latest_claim} orderRefundStatus={order.refund_status} />
+                )}
+                {order.claim_eligibility?.canApply && order.claim_eligibility.buttonLabel && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setIsClaimModalOpen(true)}
+                      className="px-4 py-2.5 rounded-xl border border-[#6E2334]/40 bg-[#FAF5EC] hover:bg-[#6E2334] hover:text-[#FAF8F3] text-xs font-bold text-[#6E2334] transition-colors"
+                    >
+                      {order.claim_eligibility.buttonLabel}
+                    </button>
+                  </div>
+                )}
+
                 {memberSessionToken && !claimedDone && (
                   <button
                     type="button"
@@ -787,6 +823,29 @@ function GuestOrderLookupContent() {
 
         <Footer />
       </div>
+      {order && order.claim_eligibility && (
+        <OrderClaimModal
+          open={isClaimModalOpen}
+          onClose={() => setIsClaimModalOpen(false)}
+          onSubmitted={() => {
+            setIsClaimModalOpen(false)
+            refreshGuestOrder()
+          }}
+          actorType="guest"
+          guestAccessToken={accessToken}
+          order={{
+            id: order.id,
+            merchantUid: order.merchant_uid,
+            productName: order.product_name || order.product_title || '백도화 상품',
+            totalAmount: Number(order.total_amount || 0),
+            shippingFee: Number(order.shipping_fee || 0),
+            paymentMethod: order.payment_method,
+            paymentStatus: order.payment_status,
+          }}
+          eligibility={order.claim_eligibility}
+          roundTripShippingFee={order.return_round_trip_shipping_fee ?? 6000}
+        />
+      )}
     </main>
   )
 }

@@ -2,6 +2,15 @@ import crypto from 'crypto'
 import type { EmailSender } from './email-sender'
 import { createSupabaseAdminClient } from './supabase-admin'
 import { isMultiFileEnabled } from './feature-flags'
+import {
+  determineCustomerClaimEligibility,
+  getReturnRoundTripShippingFee,
+  isActiveClaimStatus,
+  listClaimsByOrderIds,
+  sanitizeClaimForCustomer,
+  type CustomerClaimEligibility,
+  type CustomerClaimSummary,
+} from './order-claim-service'
 
 if (typeof window !== 'undefined') {
   throw new Error('lib/server/guest-otp-service must only be used on the server')
@@ -118,6 +127,11 @@ export interface GuestOrderView {
     fulfillment_status: string
   }>
   entitlements: GuestOrderEntitlementView[]
+  active_claim?: CustomerClaimSummary | null
+  latest_claim?: CustomerClaimSummary | null
+  claims?: CustomerClaimSummary[]
+  claim_eligibility?: CustomerClaimEligibility
+  return_round_trip_shipping_fee?: number
 }
 
 export interface GuestOtpRepo {
@@ -298,31 +312,52 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
     const isReportApproved = order.report_review_status === 'approved' && (order.report_file_version || 0) > 0
 
     const multiFileOn = isMultiFileEnabled()
-    const [ebookRowsRes, ebookAssetsRes, reportAssetsRes] = await Promise.all([
-      ebookIds.length > 0
-        ? this.admin.from('ebooks').select('id, title').in('id', ebookIds)
-        : Promise.resolve({ data: [] as any[], error: null }),
-      multiFileOn && ebookIds.length > 0
-        ? this.admin
-            .from('delivery_assets')
-            .select('id, ebook_id, display_name, file_ext, file_size_bytes, current_version_no, sort_order')
-            .eq('owner_type', 'ebook')
-            .eq('is_active', true)
-            .in('ebook_id', ebookIds)
-            .order('sort_order', { ascending: true })
-            .order('created_at', { ascending: true })
-        : Promise.resolve({ data: [] as any[], error: null }),
-      multiFileOn && hasReportEntitlement && isReportApproved
-        ? this.admin
-            .from('delivery_assets')
-            .select('id, display_name, file_ext, file_size_bytes, current_version_no, sort_order')
-            .eq('owner_type', 'report')
-            .eq('order_id', order.id)
-            .eq('is_active', true)
-            .order('sort_order', { ascending: true })
-            .order('created_at', { ascending: true })
-        : Promise.resolve({ data: [] as any[], error: null }),
-    ])
+    const [ebookRowsRes, ebookAssetsRes, reportAssetsRes, claimsMap, dlCountRes, returnRoundTripShippingFee] =
+      await Promise.all([
+        ebookIds.length > 0
+          ? this.admin.from('ebooks').select('id, title').in('id', ebookIds)
+          : Promise.resolve({ data: [] as any[], error: null }),
+        multiFileOn && ebookIds.length > 0
+          ? this.admin
+              .from('delivery_assets')
+              .select('id, ebook_id, display_name, file_ext, file_size_bytes, current_version_no, sort_order')
+              .eq('owner_type', 'ebook')
+              .eq('is_active', true)
+              .in('ebook_id', ebookIds)
+              .order('sort_order', { ascending: true })
+              .order('created_at', { ascending: true })
+          : Promise.resolve({ data: [] as any[], error: null }),
+        multiFileOn && hasReportEntitlement && isReportApproved
+          ? this.admin
+              .from('delivery_assets')
+              .select('id, display_name, file_ext, file_size_bytes, current_version_no, sort_order')
+              .eq('owner_type', 'report')
+              .eq('order_id', order.id)
+              .eq('is_active', true)
+              .order('sort_order', { ascending: true })
+              .order('created_at', { ascending: true })
+          : Promise.resolve({ data: [] as any[], error: null }),
+        listClaimsByOrderIds([String(order.id)]),
+        this.admin
+          .from('download_link_logs')
+          .select('id', { count: 'exact', head: true })
+          .eq('order_id', order.id)
+          .eq('status', 'issued'),
+        getReturnRoundTripShippingFee(),
+      ])
+
+    const orderClaims = (claimsMap.get(String(order.id)) || []).map(sanitizeClaimForCustomer)
+    const activeClaim = orderClaims.find((c) => isActiveClaimStatus(c.status)) || null
+    const latestClaim = orderClaims[0] || null
+    const claimEligibility = determineCustomerClaimEligibility(
+      {
+        ...(order as any),
+        id: String(order.id),
+        order_items: (Array.isArray(order.order_items) ? order.order_items : []) as any[],
+        download_link_issued_count: dlCountRes.count ?? 0,
+      },
+      activeClaim ? { id: activeClaim.id, status: activeClaim.status } : null
+    )
 
     for (const eb of ebookRowsRes.data || []) {
       if (eb?.id && eb?.title) {
@@ -403,6 +438,11 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
       created_at: order.created_at,
       items: (Array.isArray(order.order_items) ? order.order_items : []) as GuestOrderView['items'],
       entitlements: enrichedEntitlements,
+      active_claim: activeClaim,
+      latest_claim: latestClaim,
+      claims: orderClaims,
+      claim_eligibility: claimEligibility,
+      return_round_trip_shipping_fee: returnRoundTripShippingFee,
     }
   }
 

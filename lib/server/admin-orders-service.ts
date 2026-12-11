@@ -57,6 +57,14 @@ export interface AdminOrderRawRow extends Record<string, unknown> {
   is_legacy?: boolean | null
   order_items?: AdminOrderItemLite[]
   payments?: AdminOrderPaymentLite[]
+  active_claim?: {
+    id: string
+    claim_number: string
+    request_type: string
+    status: string
+    reason_category: string
+    created_at: string
+  } | null
 }
 
 export interface EnrichedAdminOrderRow extends AdminOrderRawRow {
@@ -71,6 +79,7 @@ export interface AdminOrdersQueryParams {
   status: OrderStatusFilter
   productType: OrderProductTypeFilter
   purchaseType: OrderPurchaseTypeFilter
+  claimOnly?: boolean
 }
 
 export interface AdminOrdersSummaryResult {
@@ -78,6 +87,8 @@ export interface AdminOrdersSummaryResult {
   status: OrderStatusFilter
   productType: OrderProductTypeFilter
   purchaseType: OrderPurchaseTypeFilter
+  claimOnly?: boolean
+  pendingClaimCount: number
   orders: EnrichedAdminOrderRow[]
   filteredTotal: number
   modeCounts: {
@@ -364,7 +375,12 @@ export function normalizeAdminOrdersQueryParams(searchParams: URLSearchParams): 
     purchaseType = 'ALL'
   }
 
-  return { mode, status, productType, purchaseType }
+  const rawClaimStatus = (searchParams.get('claimStatus') || '').trim().toUpperCase()
+  const claimOnly = rawClaimStatus === 'PENDING'
+
+  return claimOnly
+    ? { mode, status, productType, purchaseType, claimOnly: true }
+    : { mode, status, productType, purchaseType }
 }
 
 /**
@@ -487,12 +503,15 @@ export function computeAdminOrdersView(
           REPEAT: 0,
         }
 
+  const pendingClaimCount = scopedRows.filter((o) => Boolean(o.active_claim)).length
+
   // 3) 최종 필터링 결과
   const filteredRows = scopedRows.filter(
     (o) =>
       matchesStatusFilter(o, params.status) &&
       matchesProductTypeFilter(o, params.productType) &&
-      matchesPurchaseTypeFilter(o, effectivePurchaseType)
+      matchesPurchaseTypeFilter(o, effectivePurchaseType) &&
+      (!params.claimOnly || Boolean(o.active_claim))
   )
 
   const modeCounts = {
@@ -506,6 +525,8 @@ export function computeAdminOrdersView(
     status: params.status,
     productType: params.productType,
     purchaseType: effectivePurchaseType,
+    claimOnly: Boolean(params.claimOnly),
+    pendingClaimCount,
     orders: filteredRows,
     filteredTotal: filteredRows.length,
     modeCounts,

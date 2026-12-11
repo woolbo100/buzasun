@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireAdminUser } from '@/lib/server/admin-auth'
 import { handleAdminReportError } from '@/lib/server/admin-report-repo'
+import { findActiveClaimForOrder } from '@/lib/server/order-claim-service'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 
 export const dynamic = 'force-dynamic'
@@ -44,6 +45,8 @@ export async function GET(
     if (payErr) throw new Error(payErr.message)
     if (entErr) throw new Error(entErr.message)
 
+    const activeClaim = await findActiveClaimForOrder(orderId, { failClosed: false })
+
     return NextResponse.json({
       ok: true,
       order,
@@ -52,6 +55,7 @@ export async function GET(
       versions: versions || [],
       payments: payments || [],
       entitlements: entitlements || [],
+      activeClaim,
     })
   } catch (err) {
     return handleAdminReportError(err)

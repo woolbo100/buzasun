@@ -6,6 +6,7 @@ import {
   handleDeliveryAssetError,
 } from '@/lib/server/delivery-assets-repo'
 import { commitDeliveryAssetUpload } from '@/lib/server/delivery-assets-service'
+import { findActiveClaimForOrder } from '@/lib/server/order-claim-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,6 +17,17 @@ export async function POST(
   try {
     const adminUser = await requireAdminUser(request)
     const orderId = String(params?.orderId || '').trim()
+    const activeClaim = await findActiveClaimForOrder(orderId)
+    if (activeClaim) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: 'REPORT_ASSET_BLOCKED_BY_ACTIVE_CLAIM',
+          message: '진행 중인 환불 신청이 있어 신규 리포트 파일 전달을 차단했습니다.',
+        },
+        { status: 409 }
+      )
+    }
     const body = await request.json()
     const repo = createSupabaseDeliveryAssetRepo()
 

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { triggerOrderEmailSafe } from '@/lib/server/email-outbox-repo'
 import { requireAdminUser, AdminAuthError } from '@/lib/server/admin-auth'
 import { resolvePaymentCompleteConfig } from '@/lib/server/payment-complete-service'
+import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import {
   cancelUnpaidOrderService,
   confirmBankTransferRefundService,
@@ -21,6 +22,12 @@ export async function POST(request: Request, { params }: { params: { id: string 
     const input = body as Record<string, unknown>
     const action = typeof input.action === 'string' ? input.action.trim() : ''
     const reason = typeof input.reason === 'string' ? input.reason.trim() : ''
+    const claimId = typeof input.claimId === 'string' && input.claimId.trim() ? input.claimId.trim() : null
+    const isFullItemReturn = input.isFullItemReturn === undefined ? true : Boolean(input.isFullItemReturn)
+    const rawRefundAmount =
+      input.refundAmount !== undefined && input.refundAmount !== null && input.refundAmount !== ''
+        ? Number(input.refundAmount)
+        : null
     const serverIsTest = resolvePaymentCompleteConfig().serverIsTestMode
 
     if (action === 'cancel_unpaid') {
@@ -30,6 +37,24 @@ export async function POST(request: Request, { params }: { params: { id: string 
         reason,
         serverIsTest,
       })
+
+      // 연결된 미입금 취소 신청이 있으면 취소 완료로 동기화
+      if (claimId) {
+        const admin = createSupabaseAdminClient()
+        await admin
+          .from('order_claim_requests')
+          .update({
+            status: 'completed',
+            resolution_type: 'cancel_only',
+            actual_refunded_amount: 0,
+            completed_at: new Date().toISOString(),
+            handled_by: adminUser.id,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', claimId)
+          .eq('order_id', params.id)
+      }
+
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'order_cancelled' })
       return NextResponse.json({ ok: true, result })
     }
@@ -40,6 +65,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
         adminUserId: adminUser.id,
         reason,
         serverIsTest,
+        refundAmount: rawRefundAmount,
+        isFullItemReturn,
+        claimId,
       })
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete' })
       return NextResponse.json({ ok: true, result })
@@ -59,6 +87,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
     if (action === 'confirm_bank_refund') {
       const refundAmount = Number(input.refundAmount)
       const refundBankReference = typeof input.refundBankReference === 'string' ? input.refundBankReference.trim() : ''
+      const allowPartial = Boolean(input.allowPartial)
       const result = await confirmBankTransferRefundService({
         orderId: params.id,
         adminUserId: adminUser.id,
@@ -66,6 +95,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
         refundBankReference,
         reason,
         serverIsTest,
+        allowPartial,
+        isFullItemReturn,
+        claimId,
       })
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete' })
       return NextResponse.json({ ok: true, result })
