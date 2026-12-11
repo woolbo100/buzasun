@@ -272,8 +272,9 @@ function MyPageContent() {
   return (
     <div className="min-h-screen bg-[#F7F1E5] text-[#2B1D1A] flex flex-col">
       <Navigation />
+      <div className="h-[68px] md:h-[72px] w-full bg-[#24131E] border-b border-[#C7A97A]/35" />
 
-      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-20 space-y-8">
+      <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-20 space-y-8">
         {/* 상단: 나의 비밀서재 / 고객 정보 */}
         <section className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] p-6 sm:p-8 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div className="space-y-1.5">

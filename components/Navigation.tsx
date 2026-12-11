@@ -171,12 +171,24 @@ export default function Navigation() {
     fontWeight: '500',
   }
 
+  // 밝은 한지/베이지 배경 페이지는 최초 진입·스크롤 전 구간에서 불투명 자주색 헤더(#24131E)를 유지
+  const isLightBgPage =
+    pathname === '/mypage' ||
+    pathname.startsWith('/mypage/') ||
+    pathname === '/checkout' ||
+    pathname.startsWith('/checkout/success') ||
+    pathname === '/cart' ||
+    pathname === '/order-success' ||
+    pathname === '/orders/guest'
+
   return (
     <nav
       ref={navRef}
       className={`fixed top-0 w-full z-50 backdrop-blur-md transition-[background-color,box-shadow] duration-500 ease-out ${
         scrolled || mobileMenuOpen
           ? 'bg-[rgba(18,0,20,0.96)]'
+          : isLightBgPage
+          ? 'bg-[#24131E] border-b border-[#C7A97A]/35'
           : 'bg-[rgba(18,0,20,0.3)]'
       }`}
       style={{
