@@ -1,3 +1,6 @@
+import { isAllowedAssetExtension, sanitizeAssetDownloadFileName } from './asset-validation'
+import { isMultiFileEnabled } from './feature-flags'
+
 if (typeof window !== 'undefined') {
   throw new Error('lib/server/customer-download-service must only be used on the server')
 }
@@ -59,6 +62,19 @@ export interface DownloadReportVersionRecord {
   review_status: string
 }
 
+export interface DownloadDeliveryAssetRecord {
+  id: string
+  owner_type: 'ebook' | 'report'
+  ebook_id: string | null
+  order_id: string | null
+  display_name: string
+  is_active: boolean
+  current_version_no: number
+  storage_bucket: string
+  storage_path: string | null
+  file_ext: string | null
+}
+
 export interface CustomerDownloadRepository {
   findOrderById(orderId: string): Promise<DownloadOrderRecord | null>
   findGuestOrderIdByTokenHash(params: { merchantUid: string; accessTokenHash: string }): Promise<string | null>
@@ -68,6 +84,7 @@ export interface CustomerDownloadRepository {
   findActiveReportEntitlement(orderId: string): Promise<DownloadEntitlementRecord | null>
   findEbookById(ebookId: string): Promise<DownloadEbookRecord | null>
   findReportVersion(orderId: string, versionNo: number): Promise<DownloadReportVersionRecord | null>
+  findDeliveryAssetById?(assetId: string): Promise<DownloadDeliveryAssetRecord | null>
   storageObjectExists(bucket: string, path: string): Promise<boolean>
   createSignedDownloadUrl(params: {
     bucket: string
@@ -110,6 +127,21 @@ function assertSafeStoragePath(path: string | null | undefined): string {
   const clean = (path || '').trim()
   if (!clean || clean.includes('..') || clean.startsWith('/') || !clean.toLowerCase().endsWith('.pdf')) {
     throw new CustomerDownloadError(422, 'INVALID_FILE_PATH', '다운로드 가능한 파일 경로가 올바르지 않습니다.')
+  }
+  return clean
+}
+
+function assertSafeAssetStoragePath(path: string | null | undefined, fileExt: string | null | undefined): string {
+  const clean = (path || '').trim()
+  const ext = (fileExt || '').trim().toLowerCase()
+  if (
+    !clean ||
+    clean.includes('..') ||
+    clean.startsWith('/') ||
+    !isAllowedAssetExtension(ext) ||
+    !clean.toLowerCase().endsWith(`.${ext}`)
+  ) {
+    throw new CustomerDownloadError(422, 'INVALID_FILE_PATH', '다운로드 가능한 추가 파일 경로가 올바르지 않습니다.')
   }
   return clean
 }
@@ -178,6 +210,7 @@ export async function issueCustomerEbookDownloadUrl(
   params: {
     orderId: string
     ebookId: string
+    assetId?: string | null
     actorType: 'member' | 'guest'
     memberUserId?: string | null
     guestMerchantUid?: string | null
@@ -221,7 +254,7 @@ export async function issueCustomerEbookDownloadUrl(
   }
 
   const ebook = await repo.findEbookById(params.ebookId)
-  if (!ebook || !ebook.is_active || !ebook.storage_path) {
+  if (!ebook || !ebook.is_active) {
     await repo.insertDownloadLinkLog({
       orderId: order.id,
       orderItemId: entitlement.order_item_id,
@@ -233,11 +266,64 @@ export async function issueCustomerEbookDownloadUrl(
       status: 'failed',
       errorCode: 'EBOOK_FILE_UNREGISTERED',
     }).catch(() => undefined)
-    throw new CustomerDownloadError(404, 'EBOOK_FILE_UNREGISTERED', '등록된 전자책 PDF 파일을 찾을 수 없습니다.')
+    throw new CustomerDownloadError(404, 'EBOOK_FILE_UNREGISTERED', '등록된 전자책 파일을 찾을 수 없습니다.')
   }
 
-  const bucket = ebook.storage_bucket || EBOOK_PRIVATE_BUCKET
-  const storagePath = assertSafeStoragePath(ebook.storage_path)
+  let bucket = ebook.storage_bucket || EBOOK_PRIVATE_BUCKET
+  let storagePath: string
+  let downloadFileName: string
+  let versionLabel: string
+
+  if (params.assetId) {
+    if (!isMultiFileEnabled()) {
+      throw new CustomerDownloadError(403, 'FEATURE_DISABLED', '현재 추가 파일 다운로드 기능이 비활성화되어 있습니다.')
+    }
+    const asset = repo.findDeliveryAssetById ? await repo.findDeliveryAssetById(params.assetId) : null
+    if (
+      !asset ||
+      asset.owner_type !== 'ebook' ||
+      asset.ebook_id !== ebook.id ||
+      !asset.is_active ||
+      !asset.storage_path ||
+      !asset.file_ext
+    ) {
+      await repo.insertDownloadLinkLog({
+        orderId: order.id,
+        orderItemId: entitlement.order_item_id,
+        entitlementId: entitlement.id,
+        assetType: 'ebook',
+        ebookId: ebook.id,
+        fileVersion: `asset:${params.assetId.slice(0, 8)}`,
+        actorType: params.actorType,
+        status: 'failed',
+        errorCode: 'ASSET_NOT_FOUND',
+      }).catch(() => undefined)
+      throw new CustomerDownloadError(404, 'ASSET_NOT_FOUND', '다운로드 가능한 추가 파일을 찾을 수 없습니다.')
+    }
+    bucket = asset.storage_bucket || EBOOK_PRIVATE_BUCKET
+    storagePath = assertSafeAssetStoragePath(asset.storage_path, asset.file_ext)
+    downloadFileName = sanitizeAssetDownloadFileName(asset.display_name, asset.file_ext)
+    versionLabel = `asset:${asset.id.slice(0, 8)}:v${asset.current_version_no}`
+  } else {
+    if (!ebook.storage_path) {
+      await repo.insertDownloadLinkLog({
+        orderId: order.id,
+        orderItemId: entitlement.order_item_id,
+        entitlementId: entitlement.id,
+        assetType: 'ebook',
+        ebookId: params.ebookId,
+        fileVersion: ebook.version || null,
+        actorType: params.actorType,
+        status: 'failed',
+        errorCode: 'EBOOK_FILE_UNREGISTERED',
+      }).catch(() => undefined)
+      throw new CustomerDownloadError(404, 'EBOOK_FILE_UNREGISTERED', '등록된 전자책 PDF 파일을 찾을 수 없습니다.')
+    }
+    storagePath = assertSafeStoragePath(ebook.storage_path)
+    downloadFileName = sanitizePdfDownloadFileName(ebook.title)
+    versionLabel = ebook.version
+  }
+
   const exists = await repo.storageObjectExists(bucket, storagePath)
   if (!exists) {
     await repo.insertDownloadLinkLog({
@@ -246,12 +332,12 @@ export async function issueCustomerEbookDownloadUrl(
       entitlementId: entitlement.id,
       assetType: 'ebook',
       ebookId: ebook.id,
-      fileVersion: ebook.version,
+      fileVersion: versionLabel,
       actorType: params.actorType,
       status: 'failed',
       errorCode: 'STORAGE_OBJECT_MISSING',
     }).catch(() => undefined)
-    throw new CustomerDownloadError(404, 'STORAGE_OBJECT_MISSING', '파일 저장소에서 PDF를 찾을 수 없습니다. 잠시 후 다시 시도하거나 고객지원으로 문의해 주세요.')
+    throw new CustomerDownloadError(404, 'STORAGE_OBJECT_MISSING', '파일 저장소에서 파일을 찾을 수 없습니다. 잠시 후 다시 시도하거나 고객지원으로 문의해 주세요.')
   }
 
   // 환불·취소 동시성 완화: signed URL 발급 직전 주문 상태 및 권한 재확인
@@ -262,7 +348,6 @@ export async function issueCustomerEbookDownloadUrl(
   }
 
   const expiresInSeconds = Math.max(10, Math.min(300, params.ttlSeconds ?? DEFAULT_DOWNLOAD_URL_TTL_SECONDS))
-  const downloadFileName = sanitizePdfDownloadFileName(ebook.title)
 
   try {
     const signedUrl = await repo.createSignedDownloadUrl({
@@ -278,7 +363,7 @@ export async function issueCustomerEbookDownloadUrl(
       entitlementId: entitlement.id,
       assetType: 'ebook',
       ebookId: ebook.id,
-      fileVersion: ebook.version,
+      fileVersion: versionLabel,
       actorType: params.actorType,
       status: 'issued',
     }).catch((e) => console.error('[download_link_logs] insert failed:', e instanceof Error ? e.message : 'unknown'))
@@ -287,7 +372,7 @@ export async function issueCustomerEbookDownloadUrl(
       signedUrl,
       expiresInSeconds,
       fileName: downloadFileName,
-      version: ebook.version,
+      version: versionLabel,
     }
   } catch (err) {
     await repo.insertDownloadLinkLog({
@@ -296,7 +381,7 @@ export async function issueCustomerEbookDownloadUrl(
       entitlementId: entitlement.id,
       assetType: 'ebook',
       ebookId: ebook.id,
-      fileVersion: ebook.version,
+      fileVersion: versionLabel,
       actorType: params.actorType,
       status: 'failed',
       errorCode: 'SIGNED_URL_ISSUE_FAILED',
@@ -309,6 +394,7 @@ export async function issueCustomerReportDownloadUrl(
   repo: CustomerDownloadRepository,
   params: {
     orderId: string
+    assetId?: string | null
     actorType: 'member' | 'guest'
     memberUserId?: string | null
     guestMerchantUid?: string | null
@@ -345,29 +431,70 @@ export async function issueCustomerReportDownloadUrl(
     throw new CustomerDownloadError(403, 'REPORT_NOT_APPROVED', '아직 최종 승인이 완료되지 않은 리포트입니다. 검수 완료 후 다운로드할 수 있습니다.')
   }
 
-  const versionRow = await repo.findReportVersion(order.id, order.report_file_version)
-  if (
-    !versionRow ||
-    versionRow.review_status !== 'approved' ||
-    versionRow.storage_path !== order.report_file_path
-  ) {
-    await repo.insertDownloadLinkLog({
-      orderId: order.id,
-      orderItemId: entitlement.order_item_id,
-      entitlementId: entitlement.id,
-      assetType: 'report',
-      fileVersion: `v${order.report_file_version}`,
-      actorType: params.actorType,
-      status: 'failed',
-      errorCode: 'REPORT_VERSION_MISMATCH',
-    }).catch(() => undefined)
-    throw new CustomerDownloadError(403, 'REPORT_VERSION_MISMATCH', '승인된 리포트 버전 정보가 일치하지 않습니다.')
-  }
+  let bucket: string
+  let storagePath: string
+  let downloadFileName: string
+  let versionLabel: string
 
-  const bucket = versionRow.storage_bucket || REPORT_PRIVATE_BUCKET
-  const storagePath = assertSafeStoragePath(versionRow.storage_path)
-  if (!storagePath.startsWith(`${order.id}/`)) {
-    throw new CustomerDownloadError(403, 'INVALID_REPORT_PATH', '허용되지 않은 리포트 파일 경로입니다.')
+  if (params.assetId) {
+    if (!isMultiFileEnabled()) {
+      throw new CustomerDownloadError(403, 'FEATURE_DISABLED', '현재 추가 파일 다운로드 기능이 비활성화되어 있습니다.')
+    }
+    const asset = repo.findDeliveryAssetById ? await repo.findDeliveryAssetById(params.assetId) : null
+    if (
+      !asset ||
+      asset.owner_type !== 'report' ||
+      asset.order_id !== order.id ||
+      !asset.is_active ||
+      !asset.storage_path ||
+      !asset.file_ext
+    ) {
+      await repo.insertDownloadLinkLog({
+        orderId: order.id,
+        orderItemId: entitlement.order_item_id,
+        entitlementId: entitlement.id,
+        assetType: 'report',
+        fileVersion: `asset:${params.assetId.slice(0, 8)}`,
+        actorType: params.actorType,
+        status: 'failed',
+        errorCode: 'ASSET_NOT_FOUND',
+      }).catch(() => undefined)
+      throw new CustomerDownloadError(404, 'ASSET_NOT_FOUND', '다운로드 가능한 리포트 추가 파일을 찾을 수 없습니다.')
+    }
+    bucket = asset.storage_bucket || REPORT_PRIVATE_BUCKET
+    storagePath = assertSafeAssetStoragePath(asset.storage_path, asset.file_ext)
+    if (!storagePath.startsWith(`${order.id}/assets/`)) {
+      throw new CustomerDownloadError(403, 'INVALID_REPORT_PATH', '허용되지 않은 리포트 파일 경로입니다.')
+    }
+    downloadFileName = sanitizeAssetDownloadFileName(asset.display_name, asset.file_ext)
+    versionLabel = `asset:${asset.id.slice(0, 8)}:v${asset.current_version_no}`
+  } else {
+    const versionRow = await repo.findReportVersion(order.id, order.report_file_version)
+    if (
+      !versionRow ||
+      versionRow.review_status !== 'approved' ||
+      versionRow.storage_path !== order.report_file_path
+    ) {
+      await repo.insertDownloadLinkLog({
+        orderId: order.id,
+        orderItemId: entitlement.order_item_id,
+        entitlementId: entitlement.id,
+        assetType: 'report',
+        fileVersion: `v${order.report_file_version}`,
+        actorType: params.actorType,
+        status: 'failed',
+        errorCode: 'REPORT_VERSION_MISMATCH',
+      }).catch(() => undefined)
+      throw new CustomerDownloadError(403, 'REPORT_VERSION_MISMATCH', '승인된 리포트 버전 정보가 일치하지 않습니다.')
+    }
+
+    bucket = versionRow.storage_bucket || REPORT_PRIVATE_BUCKET
+    storagePath = assertSafeStoragePath(versionRow.storage_path)
+    if (!storagePath.startsWith(`${order.id}/`)) {
+      throw new CustomerDownloadError(403, 'INVALID_REPORT_PATH', '허용되지 않은 리포트 파일 경로입니다.')
+    }
+    downloadFileName = resolveCustomerReportDownloadFileName(order.product_name)
+    versionLabel = `v${order.report_file_version}`
   }
 
   const exists = await repo.storageObjectExists(bucket, storagePath)
@@ -377,7 +504,7 @@ export async function issueCustomerReportDownloadUrl(
       orderItemId: entitlement.order_item_id,
       entitlementId: entitlement.id,
       assetType: 'report',
-      fileVersion: `v${order.report_file_version}`,
+      fileVersion: versionLabel,
       actorType: params.actorType,
       status: 'failed',
       errorCode: 'STORAGE_OBJECT_MISSING',
@@ -392,14 +519,14 @@ export async function issueCustomerReportDownloadUrl(
     !recheckedEnt ||
     recheckedEnt.status !== 'active' ||
     recheckedOrder.report_review_status !== 'approved' ||
-    recheckedOrder.report_file_version !== order.report_file_version ||
-    recheckedOrder.report_file_path !== order.report_file_path
+    (!params.assetId &&
+      (recheckedOrder.report_file_version !== order.report_file_version ||
+        recheckedOrder.report_file_path !== order.report_file_path))
   ) {
     throw new CustomerDownloadError(403, 'REPORT_STATE_CHANGED', '리포트 승인 상태가 변경되어 다운로드할 수 없습니다.')
   }
 
   const expiresInSeconds = Math.max(10, Math.min(300, params.ttlSeconds ?? DEFAULT_DOWNLOAD_URL_TTL_SECONDS))
-  const downloadFileName = resolveCustomerReportDownloadFileName(order.product_name)
 
   try {
     const signedUrl = await repo.createSignedDownloadUrl({
@@ -414,7 +541,7 @@ export async function issueCustomerReportDownloadUrl(
       orderItemId: entitlement.order_item_id,
       entitlementId: entitlement.id,
       assetType: 'report',
-      fileVersion: `v${order.report_file_version}`,
+      fileVersion: versionLabel,
       actorType: params.actorType,
       status: 'issued',
     }).catch((e) => console.error('[download_link_logs] insert failed:', e instanceof Error ? e.message : 'unknown'))
@@ -423,7 +550,7 @@ export async function issueCustomerReportDownloadUrl(
       signedUrl,
       expiresInSeconds,
       fileName: downloadFileName,
-      version: `v${order.report_file_version}`,
+      version: versionLabel,
     }
   } catch {
     await repo.insertDownloadLinkLog({
@@ -431,7 +558,7 @@ export async function issueCustomerReportDownloadUrl(
       orderItemId: entitlement.order_item_id,
       entitlementId: entitlement.id,
       assetType: 'report',
-      fileVersion: `v${order.report_file_version}`,
+      fileVersion: versionLabel,
       actorType: params.actorType,
       status: 'failed',
       errorCode: 'SIGNED_URL_ISSUE_FAILED',

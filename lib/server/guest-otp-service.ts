@@ -1,6 +1,7 @@
 import crypto from 'crypto'
 import type { EmailSender } from './email-sender'
 import { createSupabaseAdminClient } from './supabase-admin'
+import { isMultiFileEnabled } from './feature-flags'
 
 if (typeof window !== 'undefined') {
   throw new Error('lib/server/guest-otp-service must only be used on the server')
@@ -58,6 +59,15 @@ export function generateOpaqueAccessToken(): string {
   return crypto.randomBytes(32).toString('hex')
 }
 
+export interface GuestOrderAdditionalFileView {
+  id: string
+  display_name: string
+  file_ext: string
+  file_size_bytes: number | null
+  version_no: number
+  sort_order: number
+}
+
 export interface GuestOrderEntitlementView {
   id: string
   entitlement_type: 'ebook' | 'report'
@@ -65,6 +75,7 @@ export interface GuestOrderEntitlementView {
   ebook_id: string | null
   ebook_slug?: string | null
   ebook_title?: string | null
+  additional_files?: GuestOrderAdditionalFileView[]
 }
 
 export interface GuestOrderView {
@@ -280,21 +291,83 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
       )
     )
     const ebookTitleMap = new Map<string, string>()
-    if (ebookIds.length > 0) {
-      const { data: ebookRows } = await this.admin
-        .from('ebooks')
-        .select('id, title')
-        .in('id', ebookIds)
-      for (const eb of ebookRows || []) {
-        if (eb?.id && eb?.title) {
-          ebookTitleMap.set(eb.id, eb.title)
-        }
+    const ebookAssetsMap = new Map<string, GuestOrderAdditionalFileView[]>()
+    let reportAssets: GuestOrderAdditionalFileView[] = []
+
+    const hasReportEntitlement = activeEntitlements.some((e) => e.entitlement_type === 'report')
+    const isReportApproved = order.report_review_status === 'approved' && (order.report_file_version || 0) > 0
+
+    const multiFileOn = isMultiFileEnabled()
+    const [ebookRowsRes, ebookAssetsRes, reportAssetsRes] = await Promise.all([
+      ebookIds.length > 0
+        ? this.admin.from('ebooks').select('id, title').in('id', ebookIds)
+        : Promise.resolve({ data: [] as any[], error: null }),
+      multiFileOn && ebookIds.length > 0
+        ? this.admin
+            .from('delivery_assets')
+            .select('id, ebook_id, display_name, file_ext, file_size_bytes, current_version_no, sort_order')
+            .eq('owner_type', 'ebook')
+            .eq('is_active', true)
+            .in('ebook_id', ebookIds)
+            .order('sort_order', { ascending: true })
+            .order('created_at', { ascending: true })
+        : Promise.resolve({ data: [] as any[], error: null }),
+      multiFileOn && hasReportEntitlement && isReportApproved
+        ? this.admin
+            .from('delivery_assets')
+            .select('id, display_name, file_ext, file_size_bytes, current_version_no, sort_order')
+            .eq('owner_type', 'report')
+            .eq('order_id', order.id)
+            .eq('is_active', true)
+            .order('sort_order', { ascending: true })
+            .order('created_at', { ascending: true })
+        : Promise.resolve({ data: [] as any[], error: null }),
+    ])
+
+    for (const eb of ebookRowsRes.data || []) {
+      if (eb?.id && eb?.title) {
+        ebookTitleMap.set(eb.id, eb.title)
       }
+    }
+
+    if (!ebookAssetsRes.error) {
+      for (const a of ebookAssetsRes.data || []) {
+        if (!a?.ebook_id) continue
+        const list = ebookAssetsMap.get(a.ebook_id) || []
+        list.push({
+          id: a.id,
+          display_name: a.display_name,
+          file_ext: a.file_ext,
+          file_size_bytes: a.file_size_bytes,
+          version_no: a.current_version_no,
+          sort_order: a.sort_order,
+        })
+        ebookAssetsMap.set(a.ebook_id, list)
+      }
+    }
+
+    if (!reportAssetsRes.error) {
+      reportAssets = (reportAssetsRes.data || []).map((a: any) => ({
+        id: a.id,
+        display_name: a.display_name,
+        file_ext: a.file_ext,
+        file_size_bytes: a.file_size_bytes,
+        version_no: a.current_version_no,
+        sort_order: a.sort_order,
+      }))
     }
 
     const enrichedEntitlements: GuestOrderEntitlementView[] = activeEntitlements.map((e) => ({
       ...e,
       ebook_title: e.ebook_id ? ebookTitleMap.get(e.ebook_id) ?? null : null,
+      additional_files:
+        e.entitlement_type === 'ebook'
+          ? e.ebook_id
+            ? ebookAssetsMap.get(e.ebook_id) || []
+            : []
+          : isReportApproved
+          ? reportAssets
+          : [],
     }))
 
     return {

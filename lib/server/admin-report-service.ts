@@ -1,5 +1,10 @@
 import crypto from 'crypto'
 import {
+  AllowedAssetExtension,
+  InspectedAssetResult,
+  isAllowedAssetExtension,
+} from './asset-validation'
+import {
   EBOOK_UPLOAD_TICKET_TTL_MS,
   InspectedPdfResult,
   MAX_EBOOK_PDF_BYTES,
@@ -57,6 +62,23 @@ export interface AdminReportRepository {
   hasVerifiedPaidPayment(orderId: string, isTest: boolean): Promise<boolean>
   hasActiveReportEntitlement(orderId: string): Promise<boolean>
   isStoragePathReferencedInDb(orderId: string, storagePath: string): Promise<boolean>
+  listActiveReportAssetsForApproval?(orderId: string): Promise<
+    Array<{
+      id: string
+      display_name: string
+      storage_bucket: string
+      storage_path: string | null
+      file_ext: string | null
+      file_size_bytes: number | null
+      file_sha256: string | null
+    }>
+  >
+  inspectStorageAsset?(
+    bucket: string,
+    path: string,
+    expectedExt: AllowedAssetExtension,
+    maxBytes: number
+  ): Promise<InspectedAssetResult>
   createSignedUploadUrl(bucket: string, path: string): Promise<{ signedUrl: string; token: string; path: string }>
   inspectStoragePdf(bucket: string, path: string, maxBytes: number): Promise<InspectedPdfResult>
   removeStorageFile(bucket: string, path: string): Promise<void>
@@ -373,6 +395,44 @@ export async function reviewReportPdf(
       (versionRow.file_size_bytes && inspected.sizeBytes !== versionRow.file_size_bytes)
     ) {
       throw new AdminReportError(422, 'STORAGE_PDF_HASH_MISMATCH', 'Storage 파일이 검수 당시 등록된 원본 PDF와 일치하지 않습니다.')
+    }
+
+    // 등록된 활성 추가 파일이 있으면 승인 전 무결성도 함께 확인
+    if (repo.listActiveReportAssetsForApproval && repo.inspectStorageAsset) {
+      const activeAssets = await repo.listActiveReportAssetsForApproval(params.orderId)
+      for (const asset of activeAssets) {
+        const ext = (asset.file_ext || '').trim().toLowerCase()
+        if (!asset.storage_path || !isAllowedAssetExtension(ext)) {
+          throw new AdminReportError(
+            422,
+            'REPORT_ASSET_INVALID',
+            `추가 파일(${asset.display_name})의 경로 또는 형식이 올바르지 않습니다.`
+          )
+        }
+        const assetInspected = await repo.inspectStorageAsset(
+          asset.storage_bucket || REPORT_PRIVATE_BUCKET,
+          asset.storage_path,
+          ext,
+          MAX_EBOOK_PDF_BYTES
+        )
+        if (!assetInspected.exists || !assetInspected.signatureValid || assetInspected.exceededMaxBytes) {
+          throw new AdminReportError(
+            422,
+            'REPORT_ASSET_STORAGE_INVALID',
+            `추가 파일(${asset.display_name})을 Storage에서 정상 확인할 수 없습니다.`
+          )
+        }
+        if (
+          (asset.file_sha256 && assetInspected.sha256 !== asset.file_sha256) ||
+          (asset.file_size_bytes && assetInspected.sizeBytes !== asset.file_size_bytes)
+        ) {
+          throw new AdminReportError(
+            422,
+            'REPORT_ASSET_HASH_MISMATCH',
+            `추가 파일(${asset.display_name})이 업로드 당시 원본과 일치하지 않습니다.`
+          )
+        }
+      }
     }
   }
 

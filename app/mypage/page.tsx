@@ -34,6 +34,15 @@ import {
 
 type MyPageTab = 'ebooks' | 'reports' | 'orders' | 'profile' | 'support'
 
+interface LibraryAdditionalFile {
+  id: string
+  displayName: string
+  fileExt: string
+  fileSizeBytes: number | null
+  versionNo: number
+  sortOrder: number
+}
+
 interface LibraryEbook {
   entitlementId: string
   orderId: string
@@ -45,6 +54,7 @@ interface LibraryEbook {
   purchasedAt: string
   isFileReady: boolean
   sourceOrderItemName: string
+  additionalFiles?: LibraryAdditionalFile[]
 }
 
 interface LibraryReport {
@@ -58,6 +68,7 @@ interface LibraryReport {
   version: string | null
   deliveredAt: string | null
   canDownload: boolean
+  additionalFiles?: LibraryAdditionalFile[]
 }
 
 interface LibraryOrder {
@@ -469,6 +480,67 @@ function MyPageContent() {
                                 </div>
                               </div>
                             )}
+
+                            {eb.additionalFiles && eb.additionalFiles.length > 0 && (
+                              <div className="pt-2.5 border-t border-[#E6DAC6] space-y-2">
+                                <p className="text-[11px] font-bold text-[#6B584E]">
+                                  함께 제공되는 파일 ({eb.additionalFiles.length}개)
+                                </p>
+                                {eb.additionalFiles.map((file) => {
+                                  const assetKey = `ebook:${eb.orderId}:${eb.ebookId}:asset:${file.id}`
+                                  const isAssetDownloading = downloadingKey === assetKey
+                                  const assetErr = downloadErrors[assetKey]
+                                  const assetOk = downloadSuccesses[assetKey]
+                                  const sizeLabel =
+                                    file.fileSizeBytes && file.fileSizeBytes > 0
+                                      ? file.fileSizeBytes >= 1024 * 1024
+                                        ? `${(file.fileSizeBytes / (1024 * 1024)).toFixed(1)}MB`
+                                        : `${Math.max(1, Math.round(file.fileSizeBytes / 1024))}KB`
+                                      : ''
+                                  return (
+                                    <div key={file.id} className="space-y-1.5">
+                                      <button
+                                        type="button"
+                                        disabled={Boolean(downloadingKey)}
+                                        onClick={() =>
+                                          triggerDownload({
+                                            key: assetKey,
+                                            endpoint: '/api/downloads/ebook',
+                                            payload: {
+                                              orderId: eb.orderId,
+                                              ebookId: eb.ebookId,
+                                              assetId: file.id,
+                                            },
+                                          })
+                                        }
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F1E5] hover:bg-[#EFE5D3] border border-[#D8C7AE] text-[#3B151E] text-xs font-bold flex items-center justify-between gap-2 transition-colors disabled:opacity-40"
+                                      >
+                                        <span className="truncate text-left flex items-center gap-1.5">
+                                          <span className="px-1.5 py-0.5 rounded bg-[#6B1D2F]/10 text-[#6B1D2F] text-[10px] uppercase shrink-0">
+                                            {file.fileExt}
+                                          </span>
+                                          <span className="truncate">{file.displayName}</span>
+                                        </span>
+                                        <span className="flex items-center gap-1.5 text-[#6B1D2F] shrink-0">
+                                          {sizeLabel && <span className="text-[10px] font-normal text-[#7B685E]">{sizeLabel}</span>}
+                                          {isAssetDownloading ? (
+                                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                          ) : (
+                                            <Download className="w-3.5 h-3.5" />
+                                          )}
+                                        </span>
+                                      </button>
+                                      {assetOk && (
+                                        <p className="text-[11px] text-[#22663D] px-1">{assetOk}</p>
+                                      )}
+                                      {assetErr && (
+                                        <p className="text-[11px] text-[#8A2432] px-1">{assetErr}</p>
+                                      )}
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            )}
                           </div>
                         </article>
                       )
@@ -606,6 +678,63 @@ function MyPageContent() {
                                   >
                                     다시 시도
                                   </button>
+                                </div>
+                              )}
+
+                              {rep.additionalFiles && rep.additionalFiles.length > 0 && (
+                                <div className="pt-2.5 border-t border-[#E6DAC6] space-y-2">
+                                  <p className="text-[11px] font-bold text-[#6B584E]">
+                                    함께 제공되는 파일 ({rep.additionalFiles.length}개)
+                                  </p>
+                                  {rep.additionalFiles.map((file) => {
+                                    const assetKey = `report:${rep.orderId}:asset:${file.id}`
+                                    const isAssetDownloading = downloadingKey === assetKey
+                                    const assetErr = downloadErrors[assetKey]
+                                    const assetOk = downloadSuccesses[assetKey]
+                                    const sizeLabel =
+                                      file.fileSizeBytes && file.fileSizeBytes > 0
+                                        ? file.fileSizeBytes >= 1024 * 1024
+                                          ? `${(file.fileSizeBytes / (1024 * 1024)).toFixed(1)}MB`
+                                          : `${Math.max(1, Math.round(file.fileSizeBytes / 1024))}KB`
+                                        : ''
+                                    return (
+                                      <div key={file.id} className="space-y-1.5">
+                                        <button
+                                          type="button"
+                                          disabled={Boolean(downloadingKey)}
+                                          onClick={() =>
+                                            triggerDownload({
+                                              key: assetKey,
+                                              endpoint: '/api/downloads/report',
+                                              payload: { orderId: rep.orderId, assetId: file.id },
+                                            })
+                                          }
+                                          className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F1E5] hover:bg-[#EFE5D3] border border-[#D8C7AE] text-[#3B151E] text-xs font-bold flex items-center justify-between gap-2 transition-colors disabled:opacity-40"
+                                        >
+                                          <span className="truncate text-left flex items-center gap-1.5">
+                                            <span className="px-1.5 py-0.5 rounded bg-[#6B1D2F]/10 text-[#6B1D2F] text-[10px] uppercase shrink-0">
+                                              {file.fileExt}
+                                            </span>
+                                            <span className="truncate">{file.displayName}</span>
+                                          </span>
+                                          <span className="flex items-center gap-1.5 text-[#6B1D2F] shrink-0">
+                                            {sizeLabel && <span className="text-[10px] font-normal text-[#7B685E]">{sizeLabel}</span>}
+                                            {isAssetDownloading ? (
+                                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                            ) : (
+                                              <Download className="w-3.5 h-3.5" />
+                                            )}
+                                          </span>
+                                        </button>
+                                        {assetOk && (
+                                          <p className="text-[11px] text-[#22663D] px-1">{assetOk}</p>
+                                        )}
+                                        {assetErr && (
+                                          <p className="text-[11px] text-[#8A2432] px-1">{assetErr}</p>
+                                        )}
+                                      </div>
+                                    )
+                                  })}
                                 </div>
                               )}
                             </div>

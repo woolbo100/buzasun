@@ -123,9 +123,9 @@ function GuestOrderLookupContent() {
     }
   }
 
-  const handleGuestDownload = async (ent: any) => {
+  const handleGuestDownload = async (ent: any, asset?: { id: string; display_name?: string }) => {
     if (!order || !accessToken || downloadingKey) return
-    const key = ent.id
+    const key = asset ? `${ent.id}:asset:${asset.id}` : ent.id
     try {
       setDownloadingKey(key)
       setDownloadFeedback(null)
@@ -137,6 +137,7 @@ function GuestOrderLookupContent() {
         body: JSON.stringify({
           orderId: order.id,
           ebookId: isEbook ? ent.ebook_id : undefined,
+          assetId: asset?.id || undefined,
           merchantUid: order.merchant_uid,
           accessToken,
         }),
@@ -669,35 +670,77 @@ function GuestOrderLookupContent() {
                               ? `${ent.ebook_title} PDF 다운로드`
                               : '전자책 PDF 다운로드'
                             : '개인 맞춤 리포트 PDF 다운로드'
+                          const additionalFiles = Array.isArray(ent.additional_files) ? ent.additional_files : []
                           return (
                             <div
                               key={ent.id}
-                              className="p-3.5 rounded-xl bg-[#EBF5EE] border border-[#B7DEC4] text-xs text-[#22663D] flex items-center justify-between gap-3"
+                              className="p-3.5 rounded-xl bg-[#EBF5EE] border border-[#B7DEC4] text-xs text-[#22663D] space-y-2.5"
                             >
-                              <div>
-                                <p className="font-bold">{titleLabel}</p>
-                                {!isEbook && !canDownload && (
-                                  <p className="text-[11px] text-[#2D6E47] mt-0.5">
-                                    리포트 제작·검수 완료 후 다운로드가 활성화됩니다.
-                                  </p>
+                              <div className="flex items-center justify-between gap-3">
+                                <div>
+                                  <p className="font-bold">{titleLabel}</p>
+                                  {!isEbook && !canDownload && (
+                                    <p className="text-[11px] text-[#2D6E47] mt-0.5">
+                                      리포트 제작·검수 완료 후 다운로드가 활성화됩니다.
+                                    </p>
+                                  )}
+                                </div>
+                                {canDownload ? (
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(downloadingKey)}
+                                    onClick={() => handleGuestDownload(ent)}
+                                    className="px-3.5 py-2 rounded-lg bg-[#6E2334] hover:bg-[#5A1B29] text-[#FAF8F3] font-bold flex items-center gap-1.5 disabled:opacity-40 shrink-0 transition-colors"
+                                  >
+                                    {downloadingKey === ent.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Download className="w-3.5 h-3.5" />
+                                    )}
+                                    다운로드
+                                  </button>
+                                ) : (
+                                  <span className="font-bold text-[#22663D] shrink-0">제작·검수 중</span>
                                 )}
                               </div>
-                              {canDownload ? (
-                                <button
-                                  type="button"
-                                  disabled={Boolean(downloadingKey)}
-                                  onClick={() => handleGuestDownload(ent)}
-                                  className="px-3.5 py-2 rounded-lg bg-[#6E2334] hover:bg-[#5A1B29] text-[#FAF8F3] font-bold flex items-center gap-1.5 disabled:opacity-40 shrink-0 transition-colors"
-                                >
-                                  {downloadingKey === ent.id ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                  ) : (
-                                    <Download className="w-3.5 h-3.5" />
-                                  )}
-                                  다운로드
-                                </button>
-                              ) : (
-                                <span className="font-bold text-[#22663D] shrink-0">제작·검수 중</span>
+
+                              {canDownload && additionalFiles.length > 0 && (
+                                <div className="pt-2 border-t border-[#B7DEC4]/80 space-y-1.5">
+                                  <p className="text-[11px] font-bold text-[#2D6E47]">
+                                    함께 제공되는 파일 ({additionalFiles.length}개)
+                                  </p>
+                                  {additionalFiles.map((file: any) => {
+                                    const assetKey = `${ent.id}:asset:${file.id}`
+                                    return (
+                                      <div
+                                        key={file.id}
+                                        className="flex items-center justify-between gap-2 bg-white/75 px-3 py-2 rounded-lg border border-[#B7DEC4]/70"
+                                      >
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                          <span className="px-1.5 py-0.5 rounded bg-[#6E2334]/10 text-[#6E2334] text-[10px] font-bold uppercase shrink-0">
+                                            {file.file_ext}
+                                          </span>
+                                          <span className="font-semibold text-[#2B211E] truncate">
+                                            {file.display_name}
+                                          </span>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          disabled={Boolean(downloadingKey)}
+                                          onClick={() => handleGuestDownload(ent, file)}
+                                          className="px-2.5 py-1.5 rounded-lg bg-[#6E2334] hover:bg-[#5A1B29] text-[#FAF8F3] font-bold flex items-center gap-1 disabled:opacity-40 shrink-0 transition-colors"
+                                        >
+                                          {downloadingKey === assetKey ? (
+                                            <Loader2 className="w-3 h-3 animate-spin" />
+                                          ) : (
+                                            <Download className="w-3 h-3" />
+                                          )}
+                                          받기
+                                        </button>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
                               )}
                             </div>
                           )

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/auth-fetch'
+import DeliveryAssetsManager from '@/components/admin/DeliveryAssetsManager'
 import { calculateSaju } from '@fullstackfamily/manseryeok'
 import { extractReportBirthSummary, formatBirthDateDisplay, parsePartnerInfoJson } from '@/lib/report-birth-info'
 import {
@@ -687,6 +688,16 @@ export default function ReportDetailPage() {
               )}
             </div>
           </section>
+
+          {/* 리포트 추가 파일 관리 (오행카드·증정 자료 등) */}
+          {orderId && (
+            <DeliveryAssetsManager
+              ownerType="report"
+              ownerId={String(orderId)}
+              title="리포트 추가 제공 파일 (오행카드 · 부록 자료 등)"
+              subtitle="PDF · ZIP · PNG · JPG · WEBP 지원 (파일당 최대 50MB). 승인 전에는 고객에게 숨겨지며, 승인 완료 리포트는 정상 검증 후 바로 제공됩니다."
+            />
+          )}
         </div>
       </div>
 

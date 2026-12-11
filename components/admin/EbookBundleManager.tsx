@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/auth-fetch'
+import DeliveryAssetsManager from '@/components/admin/DeliveryAssetsManager'
 import {
   BookOpen,
   Upload,
@@ -456,6 +457,7 @@ export default function EbookBundleManager({
           {/* 선택된 전자책 상세 및 업로드 */}
           <div className="lg:col-span-7 space-y-5">
             {selectedItem ? (
+              <>
               <div className="p-6 rounded-2xl bg-white/[0.03] border border-white/10 space-y-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -594,6 +596,16 @@ export default function EbookBundleManager({
                   )}
                 </div>
               </div>
+
+              <DeliveryAssetsManager
+                ownerType="ebook"
+                ownerId={selectedItem.product.id}
+                disabled={!selectedItem.hasPdf}
+                disabledMessage="전자책 본편 PDF를 먼저 등록한 뒤 부록·증정 자료 등 추가 파일을 등록할 수 있습니다."
+                title="전자책 추가 제공 파일 (부록 · 증정 자료)"
+                subtitle="PDF · ZIP · PNG · JPG · WEBP 지원 (파일당 최대 50MB). 기존 구매자 및 번들 구매자에게도 자동 제공됩니다."
+              />
+              </>
             ) : (
               <div className="p-8 rounded-2xl bg-white/[0.02] border border-white/10 text-center text-xs text-white/40">
                 왼쪽에서 전자책 상품을 선택해주세요.

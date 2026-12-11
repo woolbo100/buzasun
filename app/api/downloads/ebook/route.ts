@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null)
     const orderId = typeof body?.orderId === 'string' ? body.orderId.trim() : ''
     const ebookId = typeof body?.ebookId === 'string' ? body.ebookId.trim() : ''
+    const assetId = typeof body?.assetId === 'string' && body.assetId.trim() ? body.assetId.trim() : null
     const guestMerchantUid = typeof body?.merchantUid === 'string' ? body.merchantUid.trim() : ''
     const guestAccessToken = typeof body?.accessToken === 'string' ? body.accessToken.trim() : ''
 
@@ -58,6 +59,7 @@ export async function POST(request: Request) {
     const result = await issueCustomerEbookDownloadUrl(repo, {
       orderId,
       ebookId,
+      assetId,
       actorType,
       memberUserId: user?.id || null,
       guestMerchantUid: guestMerchantUid || null,

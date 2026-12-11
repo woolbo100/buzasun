@@ -3,6 +3,7 @@ import { createSupabaseAdminClient } from './supabase-admin'
 import {
   CustomerDownloadError,
   CustomerDownloadRepository,
+  DownloadDeliveryAssetRecord,
   DownloadEbookRecord,
   DownloadEntitlementRecord,
   DownloadOrderRecord,
@@ -118,6 +119,19 @@ export function createSupabaseCustomerDownloadRepo(): CustomerDownloadRepository
         .maybeSingle()
       if (error) throw new Error(`Failed to fetch report version: ${error.message}`)
       return (data as DownloadReportVersionRecord) || null
+    },
+
+    async findDeliveryAssetById(assetId: string): Promise<DownloadDeliveryAssetRecord | null> {
+      const { data, error } = await admin
+        .from('delivery_assets')
+        .select('id, owner_type, ebook_id, order_id, display_name, is_active, current_version_no, storage_bucket, storage_path, file_ext')
+        .eq('id', assetId)
+        .maybeSingle()
+      if (error) {
+        if (error.message.includes('does not exist')) return null
+        throw new Error(`Failed to fetch delivery asset: ${error.message}`)
+      }
+      return (data as DownloadDeliveryAssetRecord) || null
     },
 
     async storageObjectExists(bucket: string, path: string): Promise<boolean> {

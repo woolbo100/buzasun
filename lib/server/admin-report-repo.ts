@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { AdminAuthError } from './admin-auth'
 import { createSupabaseAdminClient } from './supabase-admin'
+import { AllowedAssetExtension, inspectAssetStream, InspectedAssetResult } from './asset-validation'
 import { InspectedPdfResult, inspectPdfStream } from './admin-ebook-bundle-service'
 import { AdminReportError, AdminReportOrderRecord, AdminReportRepository } from './admin-report-service'
 
@@ -68,12 +69,56 @@ export function createSupabaseAdminReportRepo(): AdminReportRepository {
     },
 
     async isStoragePathReferencedInDb(orderId: string, storagePath: string): Promise<boolean> {
-      const [{ count: orderRef, error: oErr }, { count: verRef, error: vErr }] = await Promise.all([
+      const [
+        { count: orderRef, error: oErr },
+        { count: verRef, error: vErr },
+        { count: assetRef, error: aErr },
+        { count: assetVerRef, error: avErr },
+      ] = await Promise.all([
         admin.from('orders').select('*', { count: 'exact', head: true }).eq('id', orderId).eq('report_file_path', storagePath),
         admin.from('report_file_versions').select('*', { count: 'exact', head: true }).eq('order_id', orderId).eq('storage_path', storagePath),
+        admin.from('delivery_assets').select('*', { count: 'exact', head: true }).eq('order_id', orderId).eq('storage_path', storagePath),
+        admin.from('delivery_asset_versions').select('*', { count: 'exact', head: true }).eq('storage_path', storagePath),
       ])
       if (oErr || vErr) return true
-      return (orderRef ?? 0) > 0 || (verRef ?? 0) > 0
+      const assetReferenced =
+        (!aErr && (assetRef ?? 0) > 0) || (!avErr && (assetVerRef ?? 0) > 0)
+      return (orderRef ?? 0) > 0 || (verRef ?? 0) > 0 || assetReferenced
+    },
+
+    async listActiveReportAssetsForApproval(orderId: string) {
+      const { data, error } = await admin
+        .from('delivery_assets')
+        .select('id, display_name, storage_bucket, storage_path, file_ext, file_size_bytes, file_sha256')
+        .eq('owner_type', 'report')
+        .eq('order_id', orderId)
+        .eq('is_active', true)
+      if (error) {
+        if (error.message.includes('does not exist')) return []
+        throw new Error(`Failed to fetch report assets: ${error.message}`)
+      }
+      return (data || []) as Array<{
+        id: string
+        display_name: string
+        storage_bucket: string
+        storage_path: string | null
+        file_ext: string | null
+        file_size_bytes: number | null
+        file_sha256: string | null
+      }>
+    },
+
+    async inspectStorageAsset(
+      bucket: string,
+      path: string,
+      expectedExt: AllowedAssetExtension,
+      maxBytes: number
+    ): Promise<InspectedAssetResult> {
+      const { data, error } = await admin.storage.from(bucket).download(path)
+      if (error || !data) {
+        return { exists: false, sizeBytes: 0, sha256: '', signatureValid: false, exceededMaxBytes: false }
+      }
+      return inspectAssetStream(data.stream() as ReadableStream<Uint8Array>, expectedExt, maxBytes)
     },
 
     async createSignedUploadUrl(bucket: string, path: string) {

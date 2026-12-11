@@ -3,6 +3,7 @@ import { createSupabaseAdminClient, getAuthenticatedServerUser } from '@/lib/ser
 import { getServerPaymentTestMode } from '@/lib/server/admin-report-repo'
 import { NO_CACHE_HEADERS } from '@/lib/server/customer-download-repo'
 import { extractReportBirthSummary } from '@/lib/report-birth-info'
+import { isMultiFileEnabled } from '@/lib/server/feature-flags'
 
 export const dynamic = 'force-dynamic'
 
@@ -88,6 +89,7 @@ export async function GET(request: Request) {
     const orders = ordersData || []
     const ebookIds = new Set<string>()
     const productIds = new Set<string>()
+    const approvedReportOrderIds = new Set<string>()
     for (const o of orders) {
       for (const ent of o.user_entitlements || []) {
         if (ent.ebook_id) ebookIds.add(ent.ebook_id)
@@ -95,9 +97,13 @@ export async function GET(request: Request) {
       for (const item of o.order_items || []) {
         if (item.product_id) productIds.add(item.product_id)
       }
+      if (o.report_review_status === 'approved' && (o.report_file_version || 0) > 0) {
+        approvedReportOrderIds.add(o.id)
+      }
     }
 
-    const [{ data: ebooksRows }, { data: productsRows }] = await Promise.all([
+    const multiFileOn = isMultiFileEnabled()
+    const [{ data: ebooksRows }, { data: productsRows }, ebookAssetsRes, reportAssetsRes] = await Promise.all([
       ebookIds.size > 0
         ? admin
             .from('ebooks')
@@ -110,6 +116,26 @@ export async function GET(request: Request) {
             .select('id, name, slug, main_image')
             .in('id', Array.from(productIds))
         : Promise.resolve({ data: [] as any[] }),
+      multiFileOn && ebookIds.size > 0
+        ? admin
+            .from('delivery_assets')
+            .select('id, ebook_id, display_name, file_ext, file_size_bytes, current_version_no, sort_order')
+            .eq('owner_type', 'ebook')
+            .eq('is_active', true)
+            .in('ebook_id', Array.from(ebookIds))
+            .order('sort_order', { ascending: true })
+            .order('created_at', { ascending: true })
+        : Promise.resolve({ data: [] as any[], error: null }),
+      multiFileOn && approvedReportOrderIds.size > 0
+        ? admin
+            .from('delivery_assets')
+            .select('id, order_id, display_name, file_ext, file_size_bytes, current_version_no, sort_order')
+            .eq('owner_type', 'report')
+            .eq('is_active', true)
+            .in('order_id', Array.from(approvedReportOrderIds))
+            .order('sort_order', { ascending: true })
+            .order('created_at', { ascending: true })
+        : Promise.resolve({ data: [] as any[], error: null }),
     ])
 
     const ebookMap = new Map<string, any>()
@@ -117,6 +143,40 @@ export async function GET(request: Request) {
 
     const productMap = new Map<string, any>()
     for (const p of productsRows || []) productMap.set(p.id, p)
+
+    const ebookAssetsMap = new Map<string, any[]>()
+    if (!ebookAssetsRes.error) {
+      for (const a of ebookAssetsRes.data || []) {
+        if (!a.ebook_id) continue
+        const list = ebookAssetsMap.get(a.ebook_id) || []
+        list.push({
+          id: a.id,
+          displayName: a.display_name,
+          fileExt: a.file_ext,
+          fileSizeBytes: a.file_size_bytes,
+          versionNo: a.current_version_no,
+          sortOrder: a.sort_order,
+        })
+        ebookAssetsMap.set(a.ebook_id, list)
+      }
+    }
+
+    const reportAssetsMap = new Map<string, any[]>()
+    if (!reportAssetsRes.error) {
+      for (const a of reportAssetsRes.data || []) {
+        if (!a.order_id) continue
+        const list = reportAssetsMap.get(a.order_id) || []
+        list.push({
+          id: a.id,
+          displayName: a.display_name,
+          fileExt: a.file_ext,
+          fileSizeBytes: a.file_size_bytes,
+          versionNo: a.current_version_no,
+          sortOrder: a.sort_order,
+        })
+        reportAssetsMap.set(a.order_id, list)
+      }
+    }
 
     const libraryEbooks: any[] = []
     const libraryReports: any[] = []
@@ -154,6 +214,7 @@ export async function GET(request: Request) {
               purchasedAt: o.created_at,
               isFileReady: Boolean(eb?.is_active && eb?.storage_path),
               sourceOrderItemName: orderItem?.product_name || o.product_name,
+              additionalFiles: ebookAssetsMap.get(ent.ebook_id) || [],
             })
           } else if (ent.entitlement_type === 'report') {
             const orderItem = (o.order_items || []).find((i: any) => i.id === ent.order_item_id)
@@ -171,6 +232,7 @@ export async function GET(request: Request) {
               version: o.report_file_version ? `v${o.report_file_version}` : null,
               deliveredAt: o.report_delivered_at,
               canDownload,
+              additionalFiles: canDownload ? reportAssetsMap.get(o.id) || [] : [],
             })
           }
         }

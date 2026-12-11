@@ -1,0 +1,33 @@
+import { NextResponse } from 'next/server'
+import { requireAdminUser } from '@/lib/server/admin-auth'
+import {
+  createSupabaseDeliveryAssetRepo,
+  handleDeliveryAssetError,
+} from '@/lib/server/delivery-assets-repo'
+import { createDeliveryAssetSignedUpload } from '@/lib/server/delivery-assets-service'
+
+export const dynamic = 'force-dynamic'
+
+export async function POST(request: Request) {
+  try {
+    const adminUser = await requireAdminUser(request)
+    const body = await request.json()
+    const repo = createSupabaseDeliveryAssetRepo()
+
+    const result = await createDeliveryAssetSignedUpload(repo, {
+      adminUserId: adminUser.id,
+      ownerType: 'ebook',
+      productId: String(body?.productId || '').trim(),
+      assetId: typeof body?.assetId === 'string' && body.assetId.trim() ? body.assetId.trim() : null,
+      displayName: String(body?.displayName || '').trim(),
+      fileName: String(body?.fileName || '').trim(),
+      mimeType: String(body?.mimeType || '').trim(),
+      fileSizeBytes: Number(body?.fileSizeBytes),
+      expectedVersionNo: Number(body?.expectedVersionNo ?? 0),
+    })
+
+    return NextResponse.json({ ok: true, ...result })
+  } catch (err) {
+    return handleDeliveryAssetError(err)
+  }
+}

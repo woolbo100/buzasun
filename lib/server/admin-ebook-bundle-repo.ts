@@ -50,14 +50,23 @@ export function createSupabaseAdminEbookBundleRepo(): AdminEbookBundleRepository
     },
 
     async isStoragePathReferencedInDb(storagePath: string): Promise<boolean> {
-      const [{ count: ebookRefCount, error: eErr }, { count: verRefCount, error: vErr }] = await Promise.all([
+      const [
+        { count: ebookRefCount, error: eErr },
+        { count: verRefCount, error: vErr },
+        { count: assetRefCount, error: aErr },
+        { count: assetVerRefCount, error: avErr },
+      ] = await Promise.all([
         admin.from('ebooks').select('*', { count: 'exact', head: true }).eq('storage_path', storagePath),
         admin.from('ebook_file_versions').select('*', { count: 'exact', head: true }).eq('storage_path', storagePath),
+        admin.from('delivery_assets').select('*', { count: 'exact', head: true }).eq('storage_path', storagePath),
+        admin.from('delivery_asset_versions').select('*', { count: 'exact', head: true }).eq('storage_path', storagePath),
       ])
       if (eErr || vErr) {
         return true
       }
-      return (ebookRefCount ?? 0) > 0 || (verRefCount ?? 0) > 0
+      const assetReferenced =
+        (!aErr && (assetRefCount ?? 0) > 0) || (!avErr && (assetVerRefCount ?? 0) > 0)
+      return (ebookRefCount ?? 0) > 0 || (verRefCount ?? 0) > 0 || assetReferenced
     },
 
     async createSignedUploadUrl(bucket: string, path: string) {
