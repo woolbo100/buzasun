@@ -121,8 +121,14 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
       purchase_complete: '구매 완료 안내',
       bank_deposit_guide: '무통장 입금 안내',
       report_ready: '리포트 도착 안내',
+      shipping_started: '배송 시작 안내',
       order_cancelled: '주문 취소 안내',
       refund_complete: '환불 완료 안내',
+      claim_received: '취소·반품·환불 신청 접수 안내',
+      admin_claim_received: '관리자 취소·반품·환불 신청 알림',
+      claim_decided: '취소·반품·환불 검토 결과 안내',
+      admin_new_order: '관리자 신규 주문 알림',
+      admin_order_cancelled_or_refunded: '관리자 외부 취소·환불 알림',
     };
     const label = typeLabels[job.email_type] || job.email_type;
     const extraWarning =
@@ -918,8 +924,14 @@ export default function OrderDetailPage({ params }: { params: { id: string } }) 
                     purchase_complete: '구매 완료 안내',
                     bank_deposit_guide: '무통장 입금 안내',
                     report_ready: '리포트 도착 안내',
+                    shipping_started: '배송 시작 안내',
                     order_cancelled: '주문 취소 안내',
                     refund_complete: '환불 완료 안내',
+                    claim_received: '취소·반품·환불 신청 접수 안내',
+                    admin_claim_received: '관리자 취소·반품·환불 신청 알림',
+                    claim_decided: '취소·반품·환불 검토 결과 안내',
+                    admin_new_order: '관리자 신규 주문 알림',
+                    admin_order_cancelled_or_refunded: '관리자 외부 취소·환불 알림',
                   };
                   const statusLabels: Record<string, { text: string; cls: string }> = {
                     accepted_by_provider: { text: '발송 접수 완료', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' },

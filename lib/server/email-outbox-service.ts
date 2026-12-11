@@ -107,7 +107,11 @@ export interface OrderEmailContext {
     reasonDetail?: string | null
     rejectReason?: string | null
     expectedRefundAmount?: number | null
+    actualRefundedAmount?: number | null
     deductedShippingFee?: number | null
+    targetProductSummary?: string | null
+    targetQuantity?: number | null
+    targetProductAmount?: number | null
     createdAt?: string | null
   } | null
 }
@@ -187,6 +191,7 @@ export function buildEmailIdempotencyKey(params: {
   reportVersionNo?: number | null
   fulfillmentId?: string | null
   claimId?: string | null
+  refundKey?: string | null
 }): string {
   switch (params.emailType) {
     case 'purchase_complete':
@@ -201,12 +206,21 @@ export function buildEmailIdempotencyKey(params: {
     case 'order_cancelled':
       return `order_cancelled:${params.orderId}`
     case 'refund_complete':
+      if (params.refundKey) {
+        return `refund_complete:${params.orderId}:${params.refundKey}`
+      }
+      if (params.claimId) {
+        return `refund_complete:${params.orderId}:claim:${params.claimId}`
+      }
       return `refund_complete:${params.orderId}`
     case 'shipping_started':
       return `shipping_started:${params.orderId}`
     case 'admin_new_order':
       return `admin_new_order:${params.orderId}`
     case 'admin_order_cancelled_or_refunded':
+      if (params.refundKey) {
+        return `admin_order_cancelled_or_refunded:${params.orderId}:${params.refundKey}`
+      }
       return `admin_order_cancelled_or_refunded:${params.orderId}`
     case 'claim_received':
       return `claim_received:${params.orderId}:${params.claimId || 'latest'}`
@@ -379,7 +393,11 @@ export function validateOrderEmailEligibility(
       if (ctx.notifyOrderCancelRefund === false) {
         return { eligible: false, reason: 'ADMIN_CANCEL_REFUND_NOTIFY_DISABLED' }
       }
-      if (!isCancelled && !(isRefunded && ctx.refundStatus === 'completed')) {
+      if (
+        !isCancelled &&
+        !(isRefunded && (ctx.refundStatus === 'completed' || ctx.refundStatus === 'partial_refunded')) &&
+        ctx.refundStatus !== 'partial_refunded'
+      ) {
         return { eligible: false, reason: 'ORDER_NOT_CANCELLED_OR_REFUNDED' }
       }
       return { eligible: true }
@@ -408,6 +426,17 @@ export async function enqueueOrderEmail(
   const effectivePaymentId = input.paymentId ?? ctx.latestPaymentId ?? null
   const effectiveVersion = input.reportVersionNo ?? ctx.currentReportVersionNo ?? null
   const effectiveClaimId = input.claimId ?? ctx.latestClaim?.claimId ?? null
+  // 동일 주문에서 서로 다른 부분 환불이 여러 차례 발생할 때 누락되지 않도록
+  // - 명시적 claimId가 있으면 claim 단위 키 사용
+  // - claimId 없는 부분 환불(partial_refunded)이면 누적 환불액(cum:{amount})으로 회차 구분 (동일 회차 재시도·웹훅은 중복 차단)
+  const effectiveRefundKey =
+    input.emailType === 'refund_complete' || input.emailType === 'admin_order_cancelled_or_refunded'
+      ? input.claimId
+        ? `claim:${input.claimId}`
+        : ctx.refundStatus === 'partial_refunded' && typeof ctx.refundAmount === 'number' && ctx.refundAmount > 0
+        ? `cum:${ctx.refundAmount}`
+        : null
+      : null
   const eligibility = validateOrderEmailEligibility(ctx, input.emailType, effectiveVersion)
   if (!eligibility.eligible) {
     return { enqueued: false, reason: eligibility.reason }
@@ -424,6 +453,7 @@ export async function enqueueOrderEmail(
     reportVersionNo: effectiveVersion,
     fulfillmentId: input.fulfillmentId ?? null,
     claimId: effectiveClaimId,
+    refundKey: effectiveRefundKey,
   })
 
   const { job, deduplicated } = await repo.enqueueJob({
@@ -583,6 +613,7 @@ export async function processEmailOutboxBatch(
       isTestJob = ctx.isTest
       rendered = renderOrderEmail({
         emailType: job.email_type,
+        orderId: ctx.orderId,
         buyerType: ctx.buyerType,
         customerName: ctx.customerName,
         merchantUid: ctx.merchantUid,
@@ -592,6 +623,7 @@ export async function processEmailOutboxBatch(
         totalAmount: ctx.totalAmount,
         paymentMethod: ctx.paymentMethod,
         orderStatus: ctx.orderStatus,
+        refundStatus: ctx.refundStatus,
         purchasedAt: ctx.paidAt ?? ctx.createdAt,
         hasEbook: ctx.hasEbook,
         hasReport: ctx.hasReport,

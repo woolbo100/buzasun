@@ -119,7 +119,7 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
       const [{ data: items }, { data: payment }, adminNotif, latestClaimRes] = await Promise.all([
         admin
           .from('order_items')
-          .select('product_type, quantity, bundle_snapshot')
+          .select('id, product_name, product_type, quantity, line_total, bundle_snapshot')
           .eq('order_id', orderId),
         admin
           .from('payments')
@@ -132,7 +132,7 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
         admin
           .from('order_claim_requests')
           .select(
-            'id, claim_number, request_type, status, reason_category, reason_detail, reject_reason, approved_refund_amount, requested_amount, deducted_shipping_fee, created_at'
+            'id, claim_number, request_type, status, reason_category, reason_detail, reject_reason, approved_refund_amount, actual_refunded_amount, requested_amount, deducted_shipping_fee, target_order_item_id, target_item_ids, created_at'
           )
           .eq('order_id', orderId)
           .order('created_at', { ascending: false })
@@ -140,9 +140,78 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
           .maybeSingle(),
       ])
 
+      const itemRows = (items ?? []) as Array<{
+        id?: string | null
+        product_name?: string | null
+        product_type?: string | null
+        quantity?: number | null
+        line_total?: number | null
+        bundle_snapshot?: unknown
+      }>
+
       const claimCheckFailed = Boolean(latestClaimRes.error)
       const latestClaimRow = latestClaimRes.error ? null : (latestClaimRes.data as Record<string, unknown> | null)
       const hasActiveClaim = latestClaimRow ? isActiveClaimStatus(String(latestClaimRow.status || '')) : false
+
+      // 신청 대상 상품·수량·상품 금액(환불 확정 전 기준) 산출
+      let targetProductSummary: string | null = null
+      let targetQuantity: number | null = null
+      let targetProductAmount: number | null = null
+      if (latestClaimRow) {
+        const rawTargetIds = Array.isArray(latestClaimRow.target_item_ids)
+          ? (latestClaimRow.target_item_ids as unknown[]).filter(
+              (v): v is string => typeof v === 'string' && v.trim().length > 0
+            )
+          : []
+        const singleTargetId =
+          typeof latestClaimRow.target_order_item_id === 'string' && latestClaimRow.target_order_item_id.trim()
+            ? latestClaimRow.target_order_item_id.trim()
+            : null
+        const targetIdSet = new Set<string>(rawTargetIds)
+        if (singleTargetId) targetIdSet.add(singleTargetId)
+
+        const matchedItems =
+          targetIdSet.size > 0
+            ? itemRows.filter((row) => typeof row.id === 'string' && targetIdSet.has(row.id))
+            : itemRows
+
+        if (matchedItems.length > 0) {
+          const names = matchedItems
+            .map((row) => {
+              const nm = typeof row.product_name === 'string' && row.product_name.trim() ? row.product_name.trim() : null
+              const qty = typeof row.quantity === 'number' && row.quantity > 0 ? row.quantity : 1
+              if (!nm) return null
+              return qty > 1 ? `${nm} (${qty}개)` : nm
+            })
+            .filter((v): v is string => Boolean(v))
+          targetProductSummary =
+            names.length > 0
+              ? names.join(', ')
+              : typeof order.product_name === 'string'
+              ? order.product_name
+              : '백도화 상품'
+          targetQuantity = matchedItems.reduce(
+            (sum, row) => sum + (typeof row.quantity === 'number' && row.quantity > 0 ? row.quantity : 1),
+            0
+          )
+          const sumLineTotal = matchedItems.reduce(
+            (sum, row) => sum + (typeof row.line_total === 'number' && Number.isFinite(row.line_total) ? row.line_total : 0),
+            0
+          )
+          targetProductAmount =
+            sumLineTotal > 0
+              ? sumLineTotal
+              : typeof order.subtotal_amount === 'number'
+              ? order.subtotal_amount
+              : Number(order.total_amount ?? 0)
+        } else {
+          targetProductSummary = typeof order.product_name === 'string' ? order.product_name : '백도화 상품'
+          targetQuantity = 1
+          targetProductAmount =
+            typeof order.subtotal_amount === 'number' ? order.subtotal_amount : Number(order.total_amount ?? 0)
+        }
+      }
+
       const latestClaim = latestClaimRow
         ? {
             claimId: String(latestClaimRow.id),
@@ -160,10 +229,17 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
                 : typeof latestClaimRow.requested_amount === 'number'
                 ? latestClaimRow.requested_amount
                 : null,
+            actualRefundedAmount:
+              typeof latestClaimRow.actual_refunded_amount === 'number'
+                ? latestClaimRow.actual_refunded_amount
+                : null,
             deductedShippingFee:
               typeof latestClaimRow.deducted_shipping_fee === 'number'
                 ? latestClaimRow.deducted_shipping_fee
                 : null,
+            targetProductSummary,
+            targetQuantity,
+            targetProductAmount,
             createdAt: String(latestClaimRow.created_at || ''),
           }
         : null

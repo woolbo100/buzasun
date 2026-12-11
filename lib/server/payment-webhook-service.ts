@@ -76,6 +76,7 @@ export interface WebhookProcessResult {
   httpStatus: number
   ok: boolean
   outcome: string
+  appliedExternalRefund?: boolean
 }
 
 const ALLOWED_WEBHOOK_STATUSES = new Set(['paid', 'ready', 'failed', 'cancelled'])
@@ -236,6 +237,7 @@ export async function processPortOneWebhook(
         isVerifiedCancel,
         isVerifiedCancel ? order.id : null
       )
+      let appliedExternalRefund = false
       if (isVerifiedCancel && (finCancel.order_already_paid || order.payment_status === '결제완료')) {
         if (repo.applyVerifiedRefund && cancelAmt > 0) {
           await repo.applyVerifiedRefund({
@@ -248,6 +250,7 @@ export async function processPortOneWebhook(
             isTest: config.serverIsTestMode,
             sanitizedPayload: sanitizePortOnePayload(payment),
           })
+          appliedExternalRefund = true
         } else {
           await repo.recordAuditLog({
             action: 'webhook_cancel_after_paid_requires_refund_revocation',
@@ -256,7 +259,12 @@ export async function processPortOneWebhook(
           })
         }
       }
-      return { httpStatus: 200, ok: true, outcome: isVerifiedCancel ? 'CANCELLED_RECORDED' : 'CANCELLED_MISMATCH_IGNORED' }
+      return {
+        httpStatus: 200,
+        ok: true,
+        outcome: isVerifiedCancel ? 'CANCELLED_RECORDED' : 'CANCELLED_MISMATCH_IGNORED',
+        appliedExternalRefund,
+      }
     }
 
     if (payment.status === 'ready') {
@@ -286,6 +294,7 @@ export async function processPortOneWebhook(
             is_order_cancelled: isOrderCancelled,
           },
         })
+        let appliedExternalPartialRefund = false
         if (hasPartialCancel && repo.applyVerifiedRefund && order.payment_status === '결제완료') {
           await repo.applyVerifiedRefund({
             orderId: order.id,
@@ -297,9 +306,15 @@ export async function processPortOneWebhook(
             isTest: config.serverIsTestMode,
             sanitizedPayload: sanitizePortOnePayload(payment),
           })
+          appliedExternalPartialRefund = true
         }
         await finish('completed', hasPartialCancel ? 'PARTIAL_CANCEL_NOT_ALLOWED' : 'DELAYED_PAID_AFTER_CANCEL_BLOCKED', hasPartialCancel)
-        return { httpStatus: 200, ok: true, outcome: hasPartialCancel ? 'PARTIAL_CANCEL_NOT_ALLOWED' : 'CANCELLED_ORDER_BLOCKED' }
+        return {
+          httpStatus: 200,
+          ok: true,
+          outcome: hasPartialCancel ? 'PARTIAL_CANCEL_NOT_ALLOWED' : 'CANCELLED_ORDER_BLOCKED',
+          appliedExternalRefund: appliedExternalPartialRefund,
+        }
       }
 
       try {

@@ -69,7 +69,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
         isFullItemReturn,
         claimId,
       })
-      await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete' })
+      await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
       return NextResponse.json({ ok: true, result })
     }
 
@@ -80,7 +80,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
         reason,
         serverIsTest,
       })
-      await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete' })
+      await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
       return NextResponse.json({ ok: true, result })
     }
 
@@ -99,7 +99,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
         isFullItemReturn,
         claimId,
       })
-      await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete' })
+      await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
       return NextResponse.json({ ok: true, result })
     }
 

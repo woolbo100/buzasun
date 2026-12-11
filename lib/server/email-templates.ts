@@ -133,6 +133,7 @@ function wrapBaekdohwaLayout(params: {
 
 export function renderOrderEmail(params: {
   emailType: OrderEmailType
+  orderId?: string | null
   buyerType: string | null
   customerName: string
   merchantUid: string
@@ -142,6 +143,7 @@ export function renderOrderEmail(params: {
   totalAmount: number
   paymentMethod: string | null
   orderStatus?: string | null
+  refundStatus?: string | null
   purchasedAt?: string | null
   hasEbook: boolean
   hasReport: boolean
@@ -179,7 +181,11 @@ export function renderOrderEmail(params: {
     reasonDetail?: string | null
     rejectReason?: string | null
     expectedRefundAmount?: number | null
+    actualRefundedAmount?: number | null
     deductedShippingFee?: number | null
+    targetProductSummary?: string | null
+    targetQuantity?: number | null
+    targetProductAmount?: number | null
     createdAt?: string | null
   } | null
 }): RenderedEmailContent {
@@ -477,43 +483,61 @@ export function renderOrderEmail(params: {
 
   if (params.emailType === 'admin_order_cancelled_or_refunded') {
     const baseUrl = getSiteBaseUrl()
-    const adminOrdersUrl = `${baseUrl}/admin/orders`
-    const isRefunded = params.orderStatus === 'refunded' || Boolean(params.refundProcessedAt)
-    const kindLabel = isRefunded ? '환불 완료' : '결제 전 주문 취소'
+    const adminOrderDetailUrl = params.orderId
+      ? `${baseUrl}/admin/orders/${encodeURIComponent(params.orderId)}`
+      : `${baseUrl}/admin/orders`
+    const isPartialRefund =
+      params.refundStatus === 'partial_refunded' ||
+      (typeof params.refundAmount === 'number' &&
+        params.refundAmount > 0 &&
+        params.totalAmount > 0 &&
+        params.refundAmount < params.totalAmount)
+    const isRefunded =
+      params.orderStatus === 'refunded' ||
+      params.refundStatus === 'completed' ||
+      params.refundStatus === 'partial_refunded' ||
+      Boolean(params.refundProcessedAt)
+    const kindLabel = isPartialRefund
+      ? '외부 부분 환불 처리'
+      : isRefunded
+      ? '외부 환불 완료'
+      : '결제 전 주문 취소'
     const amtText = isRefunded
       ? `₩${Number(params.refundAmount ?? params.totalAmount ?? 0).toLocaleString('ko-KR')}`
       : amountText
     const when = formatKstDateTime(params.refundProcessedAt ?? params.purchasedAt)
     const bodyHtml = `
-      <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">주문 취소·환불 처리가 완료되어 안내드립니다.</p>
+      <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">외부 결제사 또는 자동 처리로 인해 주문 취소·환불이 반영되어 안내드립니다.</p>
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
         <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
         <tr><td><strong>처리 구분:</strong> ${escapeHtml(kindLabel)}</td></tr>
         <tr><td><strong>주문 상품:</strong> ${safeProd}</td></tr>
-        <tr><td><strong>금액:</strong> ${escapeHtml(amtText)}</td></tr>
+        <tr><td><strong>결제 수단:</strong> ${escapeHtml(methodLabel)}</td></tr>
+        <tr><td><strong>처리 금액:</strong> ${escapeHtml(amtText)}${isPartialRefund ? ` (총 주문금액 ${escapeHtml(amountText)} 중 일부)` : ''}</td></tr>
         ${params.cancelOrRefundReason ? `<tr><td><strong>사유:</strong> ${escapeHtml(params.cancelOrRefundReason)}</td></tr>` : ''}
         <tr><td><strong>처리 일시:</strong> ${escapeHtml(when)} (KST)</td></tr>
       </table>
     `
     return {
-      subject: '[백도화] 주문 취소·환불이 처리되었습니다.',
+      subject: `[백도화 관리자] ${kindLabel} 알림 (${params.merchantUid})`,
       html: wrapBaekdohwaLayout({
         title: '주문 취소·환불 알림',
-        subtitle: '관리자 주문 관리 화면에서 처리 내역을 확인하실 수 있습니다.',
+        subtitle: '관리자 주문 상세 화면에서 처리 내역을 확인하실 수 있습니다.',
         bodyHtml,
-        ctaLabel: '관리자 주문 관리 바로가기',
-        ctaUrl: adminOrdersUrl,
+        ctaLabel: '해당 주문 상세 확인하기',
+        ctaUrl: adminOrderDetailUrl,
         includeBrandQuote: false,
       }),
       text: [
-        `[백도화] 주문 취소·환불이 처리되었습니다.`,
+        `[백도화 관리자] ${kindLabel} 알림`,
         `주문번호: ${params.merchantUid}`,
         `처리 구분: ${kindLabel}`,
         `주문 상품: ${displayProductName}`,
-        `금액: ${amtText}`,
+        `결제 수단: ${methodLabel}`,
+        `처리 금액: ${amtText}${isPartialRefund ? ` (총 주문금액 ${amountText} 중 일부)` : ''}`,
         params.cancelOrRefundReason ? `사유: ${params.cancelOrRefundReason}` : '',
         `처리 일시: ${when} (KST)`,
-        `관리자 확인: ${adminOrdersUrl}`,
+        `관리자 확인: ${adminOrderDetailUrl}`,
       ].filter(Boolean).join('\n'),
     }
   }
@@ -565,7 +589,9 @@ export function renderOrderEmail(params: {
 
   if (params.emailType === 'admin_claim_received') {
     const baseUrl = getSiteBaseUrl()
-    const adminOrdersUrl = `${baseUrl}/admin/orders`
+    const adminOrderDetailUrl = params.orderId
+      ? `${baseUrl}/admin/orders/${encodeURIComponent(params.orderId)}`
+      : `${baseUrl}/admin/orders`
     const claimNo = escapeHtml(params.claimInfo?.claimNumber || '-')
     const reqTypeMap: Record<string, string> = {
       cancel_unpaid: '미입금 주문 취소 신청',
@@ -573,7 +599,34 @@ export function renderOrderEmail(params: {
       return_refund: '실물 반품·환불 신청',
       refund: '디지털 환불 신청',
     }
+    const statusLabelMap: Record<string, string> = {
+      requested: '접수 완료 (관리자 검토 대기)',
+      reviewing: '검토 중',
+      approved: '승인 (처리 대기)',
+      return_requested: '반품 회수 대기',
+      return_received: '반품 수령·검수 중',
+      completed: '처리 완료',
+      rejected: '거절',
+      withdrawn: '철회',
+    }
     const reqLabel = reqTypeMap[params.claimInfo?.requestType || ''] || '취소·반품·환불 신청'
+    const currentStatusLabel =
+      statusLabelMap[params.claimInfo?.status || 'requested'] || '접수 완료 (관리자 검토 대기)'
+    const targetProductText =
+      params.claimInfo?.targetProductSummary?.trim() || displayProductName
+    const targetQty =
+      typeof params.claimInfo?.targetQuantity === 'number' && params.claimInfo.targetQuantity > 0
+        ? params.claimInfo.targetQuantity
+        : params.quantity && params.quantity > 0
+        ? params.quantity
+        : 1
+    const targetProductAmountVal =
+      typeof params.claimInfo?.targetProductAmount === 'number' && params.claimInfo.targetProductAmount >= 0
+        ? params.claimInfo.targetProductAmount
+        : typeof params.subtotalAmount === 'number'
+        ? params.subtotalAmount
+        : Number(params.totalAmount || 0)
+    const targetProductAmountText = `₩${targetProductAmountVal.toLocaleString('ko-KR')}`
     const reasonText = escapeHtml(params.claimInfo?.reasonLabel || '고객 요청')
     const detailText = params.claimInfo?.reasonDetail ? escapeHtml(params.claimInfo.reasonDetail) : ''
     const createdWhen = formatKstDateTime(params.claimInfo?.createdAt)
@@ -583,35 +636,42 @@ export function renderOrderEmail(params: {
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
         <tr><td><strong>신청번호:</strong> ${claimNo}</td></tr>
         <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
-        <tr><td><strong>주문자:</strong> ${safeName}</td></tr>
-        <tr><td><strong>상품명:</strong> ${safeProd}</td></tr>
+        <tr><td><strong>고객명:</strong> ${safeName}</td></tr>
         <tr><td><strong>신청 유형:</strong> ${escapeHtml(reqLabel)}</td></tr>
+        <tr><td><strong>신청 대상 상품:</strong> ${escapeHtml(targetProductText)} (총 ${targetQty}개)</td></tr>
+        <tr><td><strong>결제 수단:</strong> ${escapeHtml(methodLabel)}</td></tr>
+        <tr><td><strong>신청 상품 금액:</strong> ${escapeHtml(targetProductAmountText)} <span style="color:#7A5E48;">(환불 확정 전 기준 금액)</span></td></tr>
         <tr><td><strong>신청 사유:</strong> ${reasonText}</td></tr>
         ${detailText ? `<tr><td><strong>상세 사유:</strong> ${detailText}</td></tr>` : ''}
-        <tr><td><strong>접수 일시:</strong> ${escapeHtml(createdWhen)} (KST)</td></tr>
+        <tr><td><strong>신청 일시:</strong> ${escapeHtml(createdWhen)} (KST)</td></tr>
+        <tr><td><strong>현재 처리 상태:</strong> ${escapeHtml(currentStatusLabel)}</td></tr>
       </table>
-      <p style="margin:14px 0 0 0;font-size:13px;color:#5C473D;">관리자 주문 상세 화면에서 이용 기록·제작 상태·배송 상태를 확인한 뒤 승인 또는 거절을 처리해 주세요.</p>
+      <p style="margin:14px 0 0 0;font-size:13px;color:#5C473D;">표시된 상품 금액은 최종 환불 확정 금액이 아닙니다. 관리자 주문 상세 화면에서 이용 기록·제작 상태·배송 상태 및 배송비 차감 여부를 확인한 뒤 승인 또는 거절을 처리해 주세요.</p>
     `
     return {
       subject: `[백도화 관리자] 신규 ${reqLabel} 접수 (${params.merchantUid})`,
       html: wrapBaekdohwaLayout({
         title: '신규 취소·반품·환불 신청 접수',
-        subtitle: '관리자 주문 관리에서 검토가 필요합니다.',
+        subtitle: '관리자 주문 상세에서 검토가 필요합니다.',
         bodyHtml,
-        ctaLabel: '관리자 주문 관리 바로가기',
-        ctaUrl: adminOrdersUrl,
+        ctaLabel: '해당 주문 상세 확인하기',
+        ctaUrl: adminOrderDetailUrl,
         includeBrandQuote: false,
       }),
       text: [
         `[백도화 관리자] 신규 ${reqLabel} 접수`,
         `신청번호: ${params.claimInfo?.claimNumber || '-'}`,
         `주문번호: ${params.merchantUid}`,
-        `주문자: ${params.customerName}`,
-        `상품명: ${params.productName}`,
+        `고객명: ${params.customerName}`,
+        `신청 유형: ${reqLabel}`,
+        `신청 대상 상품: ${targetProductText} (총 ${targetQty}개)`,
+        `결제 수단: ${methodLabel}`,
+        `신청 상품 금액: ${targetProductAmountText} (환불 확정 전 기준 금액)`,
         `신청 사유: ${params.claimInfo?.reasonLabel || '고객 요청'}`,
         params.claimInfo?.reasonDetail ? `상세 사유: ${params.claimInfo.reasonDetail}` : '',
-        `접수 일시: ${createdWhen} (KST)`,
-        `관리자 확인: ${adminOrdersUrl}`,
+        `신청 일시: ${createdWhen} (KST)`,
+        `현재 처리 상태: ${currentStatusLabel}`,
+        `관리자 확인: ${adminOrderDetailUrl}`,
       ].filter(Boolean).join('\n'),
     }
   }
@@ -698,39 +758,78 @@ export function renderOrderEmail(params: {
   }
 
   // refund_complete
-  const refundAmtText = `₩${Number(params.refundAmount ?? params.totalAmount ?? 0).toLocaleString('ko-KR')}`
+  const cumulativeRefundVal = Number(params.refundAmount ?? params.totalAmount ?? 0)
+  const cumulativeRefundText = `₩${cumulativeRefundVal.toLocaleString('ko-KR')}`
+  const currentClaimRefundVal =
+    typeof params.claimInfo?.actualRefundedAmount === 'number' && params.claimInfo.actualRefundedAmount > 0
+      ? params.claimInfo.actualRefundedAmount
+      : null
+  const isPartialRefund =
+    params.refundStatus === 'partial_refunded' ||
+    (cumulativeRefundVal > 0 && params.totalAmount > 0 && cumulativeRefundVal < params.totalAmount) ||
+    (currentClaimRefundVal !== null && currentClaimRefundVal < params.totalAmount)
+  const hasSeparateCurrentAndCumulative =
+    currentClaimRefundVal !== null && currentClaimRefundVal < cumulativeRefundVal
+  const currentRefundText =
+    currentClaimRefundVal !== null ? `₩${currentClaimRefundVal.toLocaleString('ko-KR')}` : null
+  const refundKindLabel = isPartialRefund ? '부분 환불 완료' : '전액 환불 완료'
+  const refundTargetText = params.claimInfo?.targetProductSummary?.trim() || displayProductName
   const refundWhen = formatKstDateTime(params.refundProcessedAt)
   const refundMethodGuide =
     params.paymentMethod === 'bank_transfer_manual'
       ? '무통장 환불 처리가 완료되었습니다. 입금 계좌 반영까지 영업일 기준 1~2일 소요될 수 있습니다.'
       : '카드사/간편결제 취소 반영까지 영업일 기준 2~5일 정도 소요될 수 있습니다.'
 
+  const refundAmountRowsHtml = hasSeparateCurrentAndCumulative
+    ? `
+      <tr><td><strong>이번 환불 금액:</strong> ${escapeHtml(currentRefundText!)}</td></tr>
+      <tr><td><strong>누적 환불 금액:</strong> ${escapeHtml(cumulativeRefundText)} (총 결제금액 ${escapeHtml(amountText)} 중 누적)</td></tr>
+    `
+    : isPartialRefund
+    ? `
+      <tr><td><strong>누적 환불 금액:</strong> ${escapeHtml(cumulativeRefundText)} (총 결제금액 ${escapeHtml(amountText)} 중 일부)</td></tr>
+    `
+    : `
+      <tr><td><strong>실제 환불 금액:</strong> ${escapeHtml(cumulativeRefundText)}</td></tr>
+    `
+
+  const refundAmountTextLines = hasSeparateCurrentAndCumulative
+    ? [
+        `이번 환불 금액: ${currentRefundText}`,
+        `누적 환불 금액: ${cumulativeRefundText} (총 결제금액 ${amountText} 중 누적)`,
+      ]
+    : isPartialRefund
+    ? [`누적 환불 금액: ${cumulativeRefundText} (총 결제금액 ${amountText} 중 일부)`]
+    : [`실제 환불 금액: ${cumulativeRefundText}`]
+
   const bodyHtml = `
-    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">안녕하세요, <strong>${safeName}</strong>님.<br />요청하신 주문의 환불 처리가 완료되었습니다.</p>
+    <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">안녕하세요, <strong>${safeName}</strong>님.<br />요청하신 주문의 <strong>${escapeHtml(refundKindLabel)}</strong> 처리가 완료되었습니다.</p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#F7F1E5;border:1px solid #D8C7AE;border-radius:12px;padding:16px;font-size:13px;line-height:1.8;">
       <tr><td><strong>주문번호:</strong> ${safeUid}</td></tr>
-      <tr><td><strong>환불 상품:</strong> ${safeProd}</td></tr>
-      <tr><td><strong>환불 금액:</strong> ${escapeHtml(refundAmtText)}</td></tr>
-      <tr><td><strong>처리 일시:</strong> ${escapeHtml(refundWhen)}</td></tr>
+      <tr><td><strong>환불 구분:</strong> ${escapeHtml(refundKindLabel)}</td></tr>
+      <tr><td><strong>대상 상품:</strong> ${escapeHtml(refundTargetText)}</td></tr>
+      ${refundAmountRowsHtml}
+      <tr><td><strong>처리 일시:</strong> ${escapeHtml(refundWhen)} (KST)</td></tr>
     </table>
     <p style="margin:14px 0 0 0;font-size:13px;color:#5C473D;">${escapeHtml(refundMethodGuide)}</p>
   `
   return {
-    subject: `[백도화] 환불 처리 완료 안내 (${params.merchantUid})`,
+    subject: `[백도화] ${isPartialRefund ? '부분 환불' : '환불'} 처리 완료 안내 (${params.merchantUid})`,
     html: wrapBaekdohwaLayout({
-      title: '환불 처리 완료',
-      subtitle: '환불 내역을 안내드립니다.',
+      title: isPartialRefund ? '부분 환불 처리 완료' : '환불 처리 완료',
+      subtitle: '확정된 환불 내역을 안내드립니다.',
       bodyHtml,
       ctaLabel: action.label,
       ctaUrl: action.url,
       includeBrandQuote: false,
     }),
     text: [
-      `안녕하세요, ${params.customerName}님. 환불 처리가 완료되었습니다.`,
+      `안녕하세요, ${params.customerName}님. ${refundKindLabel} 처리가 완료되었습니다.`,
       `주문번호: ${params.merchantUid}`,
-      `환불 상품: ${params.productName}`,
-      `환불 금액: ${refundAmtText}`,
-      `처리 일시: ${refundWhen}`,
+      `환불 구분: ${refundKindLabel}`,
+      `대상 상품: ${refundTargetText}`,
+      ...refundAmountTextLines,
+      `처리 일시: ${refundWhen} (KST)`,
       refundMethodGuide,
       `주문 확인: ${action.url}`,
     ].join('\n'),

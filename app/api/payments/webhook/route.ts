@@ -187,10 +187,21 @@ export async function POST(request: Request) {
         emailType: 'admin_new_order',
       })
     }
-    if (result.outcome === 'CANCELLED_RECORDED' || result.outcome === 'ALREADY_COMPLETED') {
+    if (
+      result.outcome === 'CANCELLED_RECORDED' ||
+      result.outcome === 'ALREADY_COMPLETED' ||
+      result.appliedExternalRefund
+    ) {
       await triggerOrderEmailByMerchantUidSafe({
         merchantUid: webhookMerchantUid,
         emailType: 'refund_complete',
+      })
+    }
+    // 외부 결제사/자동 취소 웹훅이 실제 환불을 반영한 경우에만 관리자 알림 발송 (관리자 직접 환불 후 지연 웹훅은 중복 알림 차단)
+    if (result.appliedExternalRefund) {
+      await triggerOrderEmailByMerchantUidSafe({
+        merchantUid: webhookMerchantUid,
+        emailType: 'admin_order_cancelled_or_refunded',
       })
     }
   }
