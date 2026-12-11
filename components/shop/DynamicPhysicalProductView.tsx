@@ -24,6 +24,8 @@ import {
 import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
 import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
 import { addToCart } from '@/hooks/useCart'
+import { useProductPurchaseConfig } from '@/hooks/useProductPurchaseConfig'
+import ProductOptionsAddonsPanel from '@/components/ProductOptionsAddonsPanel'
 
 export interface DynamicPhysicalProductRecord {
   id: string
@@ -57,6 +59,13 @@ export default function DynamicPhysicalProductView({
   const { isActive: liveActive } = useProductActiveStatus(identifier)
   const isActive = product.is_active !== false && liveActive
   const livePrice = useLiveProductPrice(identifier, Number(product.price || 0))
+  const purchase = useProductPurchaseConfig({
+    slug: identifier,
+    fallbackName: product.name.trim(),
+    fallbackPrice: livePrice.effectivePrice,
+    fallbackImage: product.main_image || '/image/product-love-report.png',
+    fallbackType: product.type || 'physical',
+  })
 
   const rawOptions = Array.isArray(product.options) ? product.options : []
   const optionGroup = rawOptions[0]
@@ -94,6 +103,12 @@ export default function DynamicPhysicalProductView({
   }
 
   const handleAddToCart = () => {
+    if (purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0) {
+      if (purchase.handleAddToCart()) {
+        alert('장바구니에 담았습니다.')
+      }
+      return
+    }
     if (!validateBeforeAction()) return
     addToCart(
       {
@@ -112,6 +127,10 @@ export default function DynamicPhysicalProductView({
   }
 
   const handlePurchase = () => {
+    if (purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0) {
+      purchase.handleBuyNow()
+      return
+    }
     if (!validateBeforeAction()) return
     let url = `/checkout?productId=${encodeURIComponent(identifier)}`
     if (selectedOption) {
@@ -191,7 +210,7 @@ export default function DynamicPhysicalProductView({
                     <PhysicalPriceShippingText livePrice={livePrice} />
                   </div>
 
-                  {dropdownOptions.length > 0 && (
+                  {!purchase.hasConfiguredOptions && dropdownOptions.length > 0 && (
                     <div className="pt-3 space-y-2">
                       <label className="block text-xs font-bold text-[#E6BE8A]">
                         {optionGroup?.name || '옵션 선택'}
@@ -210,6 +229,8 @@ export default function DynamicPhysicalProductView({
                       )}
                     </div>
                   )}
+
+                  <ProductOptionsAddonsPanel purchase={purchase} theme="dark" showQuantity />
 
                   <div className="pt-4 flex flex-col sm:flex-row gap-3">
                     <button

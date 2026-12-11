@@ -18,6 +18,8 @@ import InactiveProductBanner from '@/components/InactiveProductBanner'
 import RecommendedForCards from '@/components/RecommendedForCards'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
 import ProductPurchaseSection from '@/components/ProductPurchaseSection'
+import { useProductPurchaseConfig } from '@/hooks/useProductPurchaseConfig'
+import ProductOptionsAddonsPanel from '@/components/ProductOptionsAddonsPanel'
 
 // 새로 추가된 18개 설득 블록 독립 컴포넌트들
 import LoveCoreDifferentiation from '@/components/reports/baekdohwa-report/LoveCoreDifferentiation'
@@ -87,34 +89,42 @@ export default function BaekdohwaReportPage() {
   const router = useRouter()
   const livePrice = useLiveProductPrice('baekdohwa-report', 39000)
   const { isActive } = useProductActiveStatus('baekdohwa-report')
+  const purchase = useProductPurchaseConfig({
+    slug: 'baekdohwa-report',
+    fallbackName: '선천코드 연애 리포트',
+    fallbackPrice: livePrice.effectivePrice,
+    fallbackImage: '/image/love-code-bg.png',
+    fallbackType: 'digital_report',
+    fallbackCategory: 'PREMIUM REPORT',
+    isActive,
+  })
 
-  // 1. 기존 바로 결제 로직 보존
+  // 1. 바로 결제 (선택 옵션·추가 구매 상품 반영, 기존 장바구니 보존)
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
     if (!isActive) {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
-    router.push('/checkout?productId=baekdohwa-report')
+    const ok = purchase.handleBuyNow()
+    if (!ok) {
+      document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
   }
 
-  // 2. 기존 장바구니 담기 로직 보존
+  // 2. 장바구니 담기 (선택 옵션·추가 구매 상품 반영)
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
     if (!isActive) {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
-    addToCart({
-      id: 'baekdohwa-report',
-      slug: 'baekdohwa-report',
-      name: '선천코드 연애 리포트',
-      price: livePrice.effectivePrice,
-      image: '/image/love-code-bg.png',
-      type: 'digital_report',
-      category: 'PREMIUM REPORT'
-    }, 1)
-    alert("장바구니에 담았습니다.")
+    const ok = purchase.handleAddToCart()
+    if (ok) {
+      alert('장바구니에 담았습니다.')
+    } else {
+      document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
   }
 
   // 3. 리포트 샘플 미리보기 스크롤 보조 함수
@@ -256,7 +266,7 @@ export default function BaekdohwaReportPage() {
                 </div>
 
                 {/* 4. 좌측 독립 상품 이미지 + 우측 기존 스타일 구매 카드 */}
-                <div className="mb-36 md:mb-48 lg:mb-52">
+                <div id="purchase-section" className="mb-36 md:mb-48 lg:mb-52">
                   <ProductPurchaseSection
                     cardClassName="relative rounded-[32px] md:rounded-[40px] p-7 sm:p-10 lg:p-12 border border-[#D5AFAD]/35 overflow-hidden shadow-2xl text-left"
                     cardStyle={{
@@ -318,7 +328,7 @@ export default function BaekdohwaReportPage() {
                         </p>
                       </div>
                     }
-                    optionNode={null}
+                    optionNode={<ProductOptionsAddonsPanel purchase={purchase} theme="dark" />}
                     buttonsNode={
                       <div className="flex flex-col sm:flex-row gap-3.5 pt-2 items-stretch sm:items-center">
                         <button
@@ -989,7 +999,7 @@ export default function BaekdohwaReportPage() {
 
         {/* 📱 모바일 화면 하단 고정 구매 바 (모바일 전용, PC에서는 숨김) */}
         <MobileStickyBuyBar
-          price={39000}
+          price={purchase.totalPrice}
           onPurchase={handlePurchase}
           disabled={!isActive}
           buttonText="리포트 신청하기 →"

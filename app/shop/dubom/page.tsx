@@ -14,6 +14,8 @@ import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import { addToCart } from '@/hooks/useCart'
 import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
 import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
+import { useProductPurchaseConfig } from '@/hooks/useProductPurchaseConfig'
+import ProductOptionsAddonsPanel from '@/components/ProductOptionsAddonsPanel'
 import PhysicalPriceShippingText from '@/components/PhysicalPriceShippingText'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
 import ProductPurchaseSection from '@/components/ProductPurchaseSection'
@@ -65,6 +67,15 @@ export default function DubomProductPage() {
   // DB 연동 상태
   const { isActive } = useProductActiveStatus(productId)
   const livePrice = useLiveProductPrice(productId, 89000)
+  const purchase = useProductPurchaseConfig({
+    slug: productId,
+    fallbackName: title,
+    fallbackPrice: livePrice.effectivePrice,
+    fallbackImage: heroImage,
+    fallbackType: 'physical',
+    fallbackCategory: 'PHYSICAL CARE',
+    isActive,
+  })
   const [dbPrice, setDbPrice] = useState<number | string>('89,000')
   const [dbOptions, setDbOptions] = useState<any[]>([])
   const [selectedOption, setSelectedOption] = useState<string>('')
@@ -101,9 +112,20 @@ export default function DubomProductPage() {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
+    if (purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0) {
+      const ok = purchase.handleBuyNow()
+      if (!ok) {
+        document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+      return
+    }
     if (dbOptions.length > 0 && !selectedOption) {
       setShowError(true)
       alert('옵션을 선택해주세요.')
+      return
+    }
+    if (!selectedOption) {
+      purchase.handleBuyNow()
       return
     }
     let url = `/checkout?productId=${productId}`
@@ -117,6 +139,15 @@ export default function DubomProductPage() {
     e.preventDefault()
     if (!isActive) {
       alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
+    if (purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0) {
+      const ok = purchase.handleAddToCart()
+      if (ok) {
+        alert('장바구니에 담았습니다.')
+      } else {
+        document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
       return
     }
     if (dbOptions.length > 0 && !selectedOption) {
@@ -341,7 +372,7 @@ Golden Age가 아닌,
                 </div>
 
                 {/* CTA 버튼 & 가격 (좌측 독립 3:4 이미지 + 우측 실물 상품 전용 로즈플럼 공통 카드) */}
-                <div className="mt-10 text-left">
+                <div id="purchase-section" className="mt-10 text-left">
                   <ProductPurchaseSection
                     cardClassName={PHYSICAL_CARD_CLASS}
                     cardStyle={PHYSICAL_CARD_STYLE}
@@ -381,7 +412,9 @@ Golden Age가 아닌,
                       />
                     }
                     optionNode={
-                      dbOptions && dbOptions.length > 0 ? (
+                      purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0 ? (
+                        <ProductOptionsAddonsPanel purchase={purchase} theme="dark" showQuantity />
+                      ) : dbOptions && dbOptions.length > 0 ? (
                         <ProductOptionDropdown
                           label="옵션 선택"
                           options={dbOptions.map((opt: any): UnifiedProductOption => ({

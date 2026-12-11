@@ -20,6 +20,8 @@ import RecommendedForCards from '@/components/RecommendedForCards'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
 import ProductPurchaseSection from '@/components/ProductPurchaseSection'
 import ProductOptionDropdown, { UnifiedProductOption } from '@/components/ProductOptionDropdown'
+import { useProductPurchaseConfig } from '@/hooks/useProductPurchaseConfig'
+import ProductOptionsAddonsPanel from '@/components/ProductOptionsAddonsPanel'
 import {
   PHYSICAL_CARD_CLASS,
   PHYSICAL_CARD_STYLE,
@@ -159,8 +161,20 @@ export default function PhysicalProductDetail({
     fetchProductData()
   }, [productId, initialOptions])
 
+  const purchase = useProductPurchaseConfig({
+    slug: productId,
+    fallbackName: title,
+    fallbackPrice: livePrice.effectivePrice,
+    fallbackImage: dbMainImage || heroImage,
+    fallbackType: 'physical',
+  })
+
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0) {
+      purchase.handleBuyNow()
+      return
+    }
     if (!isActive) {
       alert("현재 판매하지 않는 상품입니다.")
       return
@@ -180,6 +194,12 @@ export default function PhysicalProductDetail({
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
+    if (purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0) {
+      if (purchase.handleAddToCart()) {
+        alert("장바구니에 담았습니다.")
+      }
+      return
+    }
     if (!isActive) {
       alert("현재 판매하지 않는 상품입니다.")
       return
@@ -315,28 +335,31 @@ export default function PhysicalProductDetail({
                     }
                     priceNode={<PhysicalPriceDisplay livePrice={livePrice} />}
                     optionNode={
-                      activeOptions && activeOptions.values && activeOptions.values.length > 0 ? (
-                        <ProductOptionDropdown
-                          label={`${activeOptions.name} 선택`}
-                          options={activeOptions.values.map((val: string): UnifiedProductOption => ({
-                            id: val,
-                            slug: productId,
-                            name: val,
-                            kind: 'physical_option',
-                            price: livePrice.effectivePrice,
-                            available: true,
-                            optionValue: val,
-                          }))}
-                          selectedId={selectedOption}
-                          placeholder="옵션을 선택하세요"
-                          errorMessage={showError && !selectedOption ? '필수 선택입니다' : undefined}
-                          onSelect={(opt) => {
-                            setSelectedOption(opt.optionValue || opt.id)
-                            setShowError(false)
-                          }}
-                          theme={PHYSICAL_DROPDOWN_THEME}
-                        />
-                      ) : null
+                      <div className="space-y-3">
+                        {!purchase.hasConfiguredOptions && activeOptions && activeOptions.values && activeOptions.values.length > 0 && (
+                          <ProductOptionDropdown
+                            label={`${activeOptions.name} 선택`}
+                            options={activeOptions.values.map((val: string): UnifiedProductOption => ({
+                              id: val,
+                              slug: productId,
+                              name: val,
+                              kind: 'physical_option',
+                              price: livePrice.effectivePrice,
+                              available: true,
+                              optionValue: val,
+                            }))}
+                            selectedId={selectedOption}
+                            placeholder="옵션을 선택하세요"
+                            errorMessage={showError && !selectedOption ? '필수 선택입니다' : undefined}
+                            onSelect={(opt) => {
+                              setSelectedOption(opt.optionValue || opt.id)
+                              setShowError(false)
+                            }}
+                            theme={PHYSICAL_DROPDOWN_THEME}
+                          />
+                        )}
+                        <ProductOptionsAddonsPanel purchase={purchase} theme="dark" showQuantity />
+                      </div>
                     }
                     buttonsNode={
                       <div className="flex flex-col sm:flex-row gap-3 pt-1 items-stretch sm:items-center">

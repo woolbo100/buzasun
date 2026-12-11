@@ -8,14 +8,23 @@ import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import Reveal from '@/components/Reveal'
 import { hanjiFiberSvg } from '@/components/RecommendedForCards'
-import { useCart } from '@/hooks/useCart'
+import { useCart, isCartItemSelected, buildCartLineKey } from '@/hooks/useCart'
 import { supabase } from '@/lib/supabase'
 import { calculateShippingFee, DEFAULT_SHIPPING_POLICY, type ShippingPolicy } from '@/lib/pricing'
 import { Plus, Minus, Trash2, ShoppingBag, ArrowRight, AlertCircle } from 'lucide-react'
 
 export default function CartPage() {
   const router = useRouter()
-  const { cartItems, removeFromCart, updateCartQuantity, totalPrice } = useCart()
+  const {
+    cartItems,
+    selectedItems,
+    allSelected,
+    removeFromCart,
+    updateCartQuantity,
+    toggleCartItemSelection,
+    setAllCartSelection,
+    selectedTotalPrice,
+  } = useCart()
   const [mounted, setMounted] = useState(false)
   const [inactiveSlugs, setInactiveSlugs] = useState<string[]>([])
   const [availabilityWarning, setAvailabilityWarning] = useState<string | null>(null)
@@ -30,13 +39,15 @@ export default function CartPage() {
     setMounted(true)
   }, [])
 
-  // 장바구니 상품의 판매 가능 여부 및 최신 서버 가격 재검증
+  // 선택된 장바구니 상품의 판매 가능 여부 및 최신 서버 가격 재검증
+  // (미선택 상품의 품절/비활성 상태가 정상 선택 상품 결제를 막지 않도록 선택 상품만 검증)
   useEffect(() => {
-    if (!mounted || cartItems.length === 0) {
+    if (!mounted || selectedItems.length === 0) {
       setInactiveSlugs([])
       setAvailabilityWarning(null)
       setPriceChangedNotice(null)
-      setServerVerifiedSubtotal(null)
+      setServerVerifiedSubtotal(0)
+      setServerPhysicalSubtotal(0)
       return
     }
     let cancelled = false
@@ -46,8 +57,8 @@ export default function CartPage() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            productIds: cartItems.map((item) => item.id || item.slug || ''),
-            cartItems: cartItems.map((item) => ({
+            productIds: selectedItems.map((item) => item.id || item.slug || ''),
+            cartItems: selectedItems.map((item) => ({
               productId: item.id || item.slug || '',
               quantity: item.quantity,
               optionId: item.optionId ?? null,
@@ -68,7 +79,7 @@ export default function CartPage() {
         let calcPhysicalSubtotal = 0
         let anyPriceChanged = false
 
-        cartItems.forEach((item, idx) => {
+        selectedItems.forEach((item, idx) => {
           const check = checkedItems[idx]
           if (!check || !check.available) {
             blocked.push(item.slug || item.id)
@@ -105,7 +116,7 @@ export default function CartPage() {
     return () => {
       cancelled = true
     }
-  }, [mounted, cartItems])
+  }, [mounted, selectedItems])
 
   const hasInactiveItems = inactiveSlugs.length > 0
 
@@ -131,15 +142,15 @@ export default function CartPage() {
     )
   }
 
-  // 실물 상품이 포함되어 있는지 여부 체크
-  const hasPhysicalProduct = cartItems.some(item => item.type === 'physical')
+  // 선택된 상품 기준으로 실물 여부·합계·배송비 계산
+  const hasPhysicalProduct = selectedItems.some(item => item.type === 'physical')
+  const noSelectedItems = selectedItems.length === 0
 
-  // 배송비 계산: 실물 상품 소계(할인 반영 후)만을 기준으로 서버 배송 정책에 따라 계산
-  const effectiveSubtotal = serverVerifiedSubtotal ?? totalPrice
-  const localPhysicalSubtotal = cartItems
+  const effectiveSubtotal = noSelectedItems ? 0 : (serverVerifiedSubtotal ?? selectedTotalPrice)
+  const localPhysicalSubtotal = selectedItems
     .filter(item => item.type === 'physical')
     .reduce((sum, item) => sum + item.price * item.quantity, 0)
-  const effectivePhysicalSubtotal = serverPhysicalSubtotal ?? localPhysicalSubtotal
+  const effectivePhysicalSubtotal = noSelectedItems ? 0 : (serverPhysicalSubtotal ?? localPhysicalSubtotal)
   const shippingFee = hasPhysicalProduct ? calculateShippingFee(effectivePhysicalSubtotal, shippingPolicy) : 0
   const finalPrice = effectiveSubtotal + shippingFee
 
@@ -193,14 +204,62 @@ export default function CartPage() {
             <div className="grid grid-cols-1 lg:grid-cols-[65fr_35fr] gap-8 items-start">
               {/* 왼쪽: 상품 리스트 (약 65%) */}
               <div className="space-y-4">
+                {/* 전체 선택 / 해제 바 */}
+                <div className="bg-[#FCFBF8] border border-[#C7A97A]/75 px-5 py-3.5 rounded-2xl flex items-center justify-between gap-3 shadow-[0_2px_8px_rgba(43,33,30,0.03)]">
+                  <label className="inline-flex items-center gap-3 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={(e) => {
+                        setAddonRemovedNotice(null)
+                        setAllCartSelection(e.target.checked)
+                      }}
+                      className="w-5 h-5 rounded accent-[#6E2334] cursor-pointer"
+                    />
+                    <span className="text-[15px] font-bold text-[#2B211E]">
+                      전체 선택 ({selectedItems.length}/{cartItems.length})
+                    </span>
+                  </label>
+                  <span className="text-[13px] text-[#6F6259]">
+                    선택한 상품만 결제되며, 미선택 상품은 장바구니에 유지됩니다.
+                  </span>
+                </div>
+
                 {addonRemovedNotice && (
                   <div className="p-3.5 rounded-xl bg-[#FAF5EC] border border-[#C7A97A] text-xs text-[#6E2334] font-semibold">
                     {addonRemovedNotice}
                   </div>
                 )}
-                {cartItems.map((item, idx) => (
-                  <Reveal key={item.cartLineKey || `${item.slug}-${item.optionId || item.option || 'none'}-${item.isAddon ? item.parentProductId : 'base'}`} delayMs={idx * 50}>
-                    <div className="bg-[#FCFBF8] border border-[#C7A97A]/75 p-5 sm:p-6 flex flex-col sm:flex-row gap-5 items-start sm:items-center rounded-2xl shadow-[0_2px_12px_rgba(43,33,30,0.04)]">
+                {cartItems.map((item, idx) => {
+                  const lineKey = item.cartLineKey || buildCartLineKey(item)
+                  const isChecked = isCartItemSelected(item)
+                  return (
+                  <Reveal key={lineKey} delayMs={idx * 50}>
+                    <div className={`bg-[#FCFBF8] border p-5 sm:p-6 flex flex-col sm:flex-row gap-5 items-start sm:items-center rounded-2xl shadow-[0_2px_12px_rgba(43,33,30,0.04)] transition-opacity ${
+                      isChecked ? 'border-[#C7A97A]/75 opacity-100' : 'border-[#DED5C5] opacity-65'
+                    }`}>
+                      {/* 개별 선택 체크박스 */}
+                      <div className="flex items-center self-start sm:self-center shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          aria-label={`${item.name} 선택`}
+                          onChange={(e) => {
+                            const res = toggleCartItemSelection(lineKey, e.target.checked)
+                            if (res.blockedReason) {
+                              setAddonRemovedNotice(res.blockedReason)
+                            } else if (res.autoDeselectedAddonCount > 0) {
+                              setAddonRemovedNotice(
+                                `기본 상품(${item.name}) 선택 해제로 연결된 추가 구매 상품 ${res.autoDeselectedAddonCount}건도 결제 대상에서 제외되었습니다.`
+                              )
+                            } else {
+                              setAddonRemovedNotice(null)
+                            }
+                          }}
+                          className="w-5 h-5 rounded accent-[#6E2334] cursor-pointer"
+                        />
+                      </div>
+
                       {/* 확대된 상품 이미지 */}
                       <div className="relative w-28 h-32 sm:w-32 sm:h-36 rounded-xl overflow-hidden shrink-0 border border-[#DED5C5] bg-[#F7F3EB]">
                         <Image
@@ -302,7 +361,8 @@ export default function CartPage() {
                       </div>
                     </div>
                   </Reveal>
-                ))}
+                  )
+                })}
               </div>
 
               {/* 오른쪽: 결제 요약 및 주문 버튼 (약 35%) */}
@@ -357,22 +417,30 @@ export default function CartPage() {
                       )}
                       <button
                         type="button"
-                        disabled={hasInactiveItems}
+                        disabled={noSelectedItems || hasInactiveItems || Boolean(availabilityWarning)}
                         onClick={() => {
-                          if (hasInactiveItems) {
-                            alert('판매 중지된 상품을 장바구니에서 삭제한 후 주문해 주세요.')
+                          if (noSelectedItems) {
+                            alert('결제할 상품을 1개 이상 선택해 주세요.')
+                            return
+                          }
+                          if (hasInactiveItems || availabilityWarning) {
+                            alert(availabilityWarning || '판매 중지된 상품을 선택 해제하거나 삭제한 후 주문해 주세요.')
                             return
                           }
                           router.push('/checkout')
                         }}
                         className={`w-full min-h-[54px] py-4 font-bold rounded-xl text-[17px] transition-all flex items-center justify-center gap-2 ${
-                          hasInactiveItems
+                          noSelectedItems || hasInactiveItems || Boolean(availabilityWarning)
                             ? 'bg-[#DED5C5] text-[#9A8D84] cursor-not-allowed'
                             : 'bg-[#6E2334] text-[#FAF8F3] border border-[#C7A97A] hover:bg-[#5A1B29] shadow-sm'
                         }`}
                       >
-                        {hasInactiveItems ? '판매 중지 상품 포함 (주문 불가)' : '주문하기'}
-                        {!hasInactiveItems && <ArrowRight className="w-4 h-4" />}
+                        {noSelectedItems
+                          ? '선택된 상품이 없습니다'
+                          : hasInactiveItems || availabilityWarning
+                          ? '구매 불가 상품 포함 (주문 불가)'
+                          : `선택 상품 주문하기 (${selectedItems.length}건)`}
+                        {!noSelectedItems && !hasInactiveItems && !availabilityWarning && <ArrowRight className="w-4 h-4" />}
                       </button>
                       <button
                         type="button"

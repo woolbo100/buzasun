@@ -42,6 +42,8 @@ import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
 import ProductPurchaseSection from '@/components/ProductPurchaseSection'
 import ProductOptionDropdown from '@/components/ProductOptionDropdown'
 import { useEbookPurchaseOptions } from '@/hooks/useEbookPurchaseOptions'
+import { useProductPurchaseConfig } from '@/hooks/useProductPurchaseConfig'
+import ProductOptionsAddonsPanel from '@/components/ProductOptionsAddonsPanel'
 import { seoncheonCodeAssets } from './assets'
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -578,8 +580,18 @@ export default function SeoncheonCodeBigiPage() {
   }
 
   const { isActive } = useProductActiveStatus(productData.productId)
+  const activePurchaseSlug = ebookOptions.activeRaw.slug || ebookOptions.activeRaw.id || productData.productId
+  const purchase = useProductPurchaseConfig({
+    slug: activePurchaseSlug,
+    fallbackName: ebookOptions.activeRaw.name || productData.title + ' 3종 올인원 세트',
+    fallbackPrice: ebookOptions.activeOption.price || livePrice.effectivePrice,
+    fallbackImage: ebookOptions.activeRaw.mainImage || productData.heroImage,
+    fallbackType: ebookOptions.activeRaw.type || productData.type,
+    fallbackCategory: 'SECRET METHOD',
+    isActive: isActive && ebookOptions.activeRaw.available,
+  })
 
-  // 구매 버튼 클릭 핸들러 (선택된 단품 또는 번들 SKU 전달)
+  // 구매 버튼 클릭 핸들러 (선택된 단품·번들 + 옵션·추가 구매 상품 반영, 기존 장바구니 보존)
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
     if (!isActive) {
@@ -590,11 +602,13 @@ export default function SeoncheonCodeBigiPage() {
       alert(ebookOptions.activeRaw.reasonMessage || '현재 구매할 수 없는 상품입니다.')
       return
     }
-    const targetSlug = ebookOptions.activeRaw.slug || ebookOptions.activeRaw.id || productData.productId
-    router.push(`/checkout?productId=${encodeURIComponent(targetSlug)}`)
+    const ok = purchase.handleBuyNow()
+    if (!ok) {
+      document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
   }
 
-  // 장바구니 추가 핸들러 (선택된 단품 또는 번들 SKU 전달)
+  // 장바구니 추가 핸들러 (선택된 단품·번들 + 옵션·추가 구매 상품 반영)
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
     if (!isActive) {
@@ -605,17 +619,12 @@ export default function SeoncheonCodeBigiPage() {
       alert(ebookOptions.activeRaw.reasonMessage || '현재 장바구니에 담을 수 없는 상품입니다.')
       return
     }
-    const opt = ebookOptions.activeRaw
-    addToCart({
-      id: opt.id || productData.productId,
-      slug: opt.slug || productData.slug,
-      name: opt.name || productData.title + ' 3종 올인원 세트',
-      price: opt.price || livePrice.effectivePrice,
-      image: opt.mainImage || productData.heroImage,
-      type: opt.type || productData.type,
-      category: 'SECRET METHOD'
-    }, 1)
-    alert(`[${opt.name}] 상품이 장바구니에 담겼습니다.`)
+    const ok = purchase.handleAddToCart()
+    if (ok) {
+      alert(`[${ebookOptions.activeRaw.name || productData.title}] 상품이 장바구니에 담겼습니다.`)
+    } else {
+      document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
   }
 
   // 구매/상세 안내 영역으로 부드럽게 스크롤 이동
@@ -833,30 +842,33 @@ export default function SeoncheonCodeBigiPage() {
                     </div>
                   }
                   optionNode={
-                    ebookOptions.showDropdown ? (
-                      <ProductOptionDropdown
-                        label="상품 구성 선택"
-                        loading={ebookOptions.loading}
-                        options={ebookOptions.dropdownOptions}
-                        selectedId={ebookOptions.selectedId}
-                        onSelect={(opt) => ebookOptions.setSelectedId(opt.id)}
-                        theme={{
-                          triggerBg: 'rgba(255, 255, 255, 0.04)',
-                          triggerBorder: 'rgba(183, 161, 138, 0.4)',
-                          menuBg: '#1E1820',
-                          selectedBg: 'rgba(73, 55, 64, 0.45)',
-                          selectedBorder: 'rgba(183, 161, 138, 0.7)',
-                          accentText: '#B7A18A',
-                          textPrimary: '#FAF7F2',
-                          textMuted: 'rgba(237, 230, 218, 0.65)',
-                          badgeBg: 'rgba(73, 55, 64, 0.65)',
-                          badgeText: '#FAF7F2',
-                          badgeBorder: 'rgba(183, 161, 138, 0.45)',
-                          radioSelectedBg: '#B7A18A',
-                          radioBorder: 'rgba(183, 161, 138, 0.55)',
-                        }}
-                      />
-                    ) : null
+                    <div id="purchase-section" className="space-y-3">
+                      {ebookOptions.showDropdown ? (
+                        <ProductOptionDropdown
+                          label="상품 구성 선택"
+                          loading={ebookOptions.loading}
+                          options={ebookOptions.dropdownOptions}
+                          selectedId={ebookOptions.selectedId}
+                          onSelect={(opt) => ebookOptions.setSelectedId(opt.id)}
+                          theme={{
+                            triggerBg: 'rgba(255, 255, 255, 0.04)',
+                            triggerBorder: 'rgba(183, 161, 138, 0.4)',
+                            menuBg: '#1E1820',
+                            selectedBg: 'rgba(73, 55, 64, 0.45)',
+                            selectedBorder: 'rgba(183, 161, 138, 0.7)',
+                            accentText: '#B7A18A',
+                            textPrimary: '#FAF7F2',
+                            textMuted: 'rgba(237, 230, 218, 0.65)',
+                            badgeBg: 'rgba(73, 55, 64, 0.65)',
+                            badgeText: '#FAF7F2',
+                            badgeBorder: 'rgba(183, 161, 138, 0.45)',
+                            radioSelectedBg: '#B7A18A',
+                            radioBorder: 'rgba(183, 161, 138, 0.55)',
+                          }}
+                        />
+                      ) : null}
+                      <ProductOptionsAddonsPanel purchase={purchase} theme="dark" />
+                    </div>
                   }
                   bundleNoticeNode={
                     ebookOptions.showDropdown ? (
@@ -4251,7 +4263,7 @@ export default function SeoncheonCodeBigiPage() {
 
         {/* 📱 모바일 화면 하단 고정 구매 바 */}
         <MobileStickyBuyBar
-          price={ebookOptions.activeOption.price}
+          price={purchase.totalPrice}
           onPurchase={handlePurchase}
           disabled={!isActive || !ebookOptions.activeRaw.available}
           buttonText="선천코드 비기 구매하기 →"

@@ -7,7 +7,7 @@ import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import { supabase } from '@/lib/supabase'
 import { Check, ShieldCheck, Landmark, Copy, CheckCircle, AlertCircle, BookOpen, Home } from 'lucide-react'
-import { clearCart } from '@/hooks/useCart'
+import { finalizeCartAfterVerifiedOrder } from '@/hooks/useCart'
 import { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import { copyTextToClipboard } from '@/lib/client/copy-text'
 
@@ -38,6 +38,7 @@ function SuccessContent() {
   const searchParams = useSearchParams()
   const merchantUid = (searchParams.get('merchant_uid') || '').trim()
   const fromCart = searchParams.get('from_cart') === '1'
+  const directBuy = searchParams.get('direct_buy') === '1'
   const impUid = (searchParams.get('imp_uid') || '').trim()
   const impSuccessParam = (searchParams.get('imp_success') || searchParams.get('success') || '').trim().toLowerCase()
   const errorMsgParam = (searchParams.get('error_msg') || '').trim()
@@ -102,7 +103,7 @@ function SuccessContent() {
                 '결제 승인 확인 중 오류가 발생했습니다. 잠시 후 마이페이지 또는 비회원 주문 조회에서 상태를 확인해 주세요.'
             } else if (typeof window !== 'undefined') {
               // 새로고침 시 중복 검증 요청을 줄이기 위해 일회성 PG 쿼리 파라미터만 정리
-              const cleanUrl = `/order-success?merchant_uid=${encodeURIComponent(merchantUid)}${fromCart ? '&from_cart=1' : ''}`
+              const cleanUrl = `/order-success?merchant_uid=${encodeURIComponent(merchantUid)}${directBuy ? '&direct_buy=1' : fromCart ? '&from_cart=1' : ''}`
               window.history.replaceState(null, '', cleanUrl)
             }
           } catch {
@@ -125,11 +126,21 @@ function SuccessContent() {
           if (res.ok && json?.ok && json.order) {
             const verifiedOrder = json.order as VerifiedOrderSummary
             const alreadyPaid = verifiedOrder.order_status === 'paid' || verifiedOrder.payment_status === '결제완료'
+            const isAcceptedBankTransfer =
+              verifiedOrder.payment_method === 'bank_transfer' &&
+              verifiedOrder.order_status === 'pending_deposit'
             if (completeFailureMessage && !alreadyPaid) {
               setErrorMessage(completeFailureMessage)
             } else {
               setOrder(verifiedOrder)
-              if (fromCart) clearCart()
+              // 서버에서 결제가 완료되었거나 무통장 주문이 정상 접수(입금 대기)된 경우에만 장바구니/직접구매 항목 정리
+              if (alreadyPaid || isAcceptedBankTransfer) {
+                if (directBuy) {
+                  finalizeCartAfterVerifiedOrder(verifiedOrder.merchant_uid, { mode: 'direct' })
+                } else if (fromCart) {
+                  finalizeCartAfterVerifiedOrder(verifiedOrder.merchant_uid, { mode: 'cart' })
+                }
+              }
             }
           } else {
             setErrorMessage(
@@ -152,7 +163,7 @@ function SuccessContent() {
     return () => {
       cancelled = true
     }
-  }, [merchantUid, fromCart, impUid, impSuccessParam, errorMsgParam, errorCodeParam, router])
+  }, [merchantUid, fromCart, directBuy, impUid, impSuccessParam, errorMsgParam, errorCodeParam, router])
 
   const handleCopyAccount = async () => {
     if (!order?.bank_snapshot?.bankAccount) return

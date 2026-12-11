@@ -7,7 +7,11 @@ import Footer from '@/components/Footer'
 import { supabase } from '@/lib/supabase'
 import Image from 'next/image'
 import Script from 'next/script'
-import { getCartItems } from '@/hooks/useCart'
+import {
+  getSelectedCartItems,
+  getDirectCheckoutItems,
+  recordPendingCartCheckout,
+} from '@/hooks/useCart'
 import { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import PaymentMethodModal from '@/components/checkout/PaymentMethodModal'
 import { ChevronDown, ShieldCheck, Lock, Minus, Plus, Info, Search } from 'lucide-react'
@@ -30,6 +34,8 @@ function CheckoutContent() {
   const router = useRouter()
   const productId = searchParams.get('productId')
   const selectedOption = searchParams.get('option')
+  const checkoutMode = searchParams.get('mode')
+  const isDirectMode = checkoutMode === 'direct'
   const [product, setProduct] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [availabilityError, setAvailabilityError] = useState<string | null>(null)
@@ -207,10 +213,10 @@ function CheckoutContent() {
 
         // 2. 서버 기반 상품 판매 가능 여부 및 가격 조회 (하드코딩 우회 차단)
         if (!productId) {
-          const cart = getCartItems()
+          const cart = isDirectMode ? getDirectCheckoutItems() : getSelectedCartItems()
           if (cart.length === 0) {
-            alert("장바구니가 비어 있습니다.")
-            router.push('/shop')
+            alert(isDirectMode ? '직접 구매할 상품 정보를 찾을 수 없습니다. 상세페이지에서 다시 시도해 주세요.' : '결제할 선택 상품이 없습니다. 장바구니에서 상품을 선택해 주세요.')
+            router.push(isDirectMode ? '/shop' : '/cart')
             return
           }
           setCartItems(cart)
@@ -745,7 +751,10 @@ const PAYMENT_MAINTENANCE_MODE = false;
           window.sessionStorage.setItem(`bdh_guest_token_${serverUid}`, String(json.order.guestAccessToken));
         }
 
-        router.push(`/order-success?merchant_uid=${encodeURIComponent(serverUid)}${isCart ? '&from_cart=1' : ''}`);
+        if (isCart && !isDirectMode) {
+          recordPendingCartCheckout(serverUid, cartItems);
+        }
+        router.push(`/order-success?merchant_uid=${encodeURIComponent(serverUid)}${isCart ? (isDirectMode ? '&direct_buy=1' : '&from_cart=1') : ''}`);
       } catch (err: any) {
         alert(err?.message || '무통장 입금 주문 접수 중 오류가 발생했습니다.');
       } finally {
@@ -848,8 +857,12 @@ const PAYMENT_MAINTENANCE_MODE = false;
         buyer_email: formData.email.trim(),
         buyer_name: formData.name.trim(),
         buyer_tel: formData.phone.trim(),
-        m_redirect_url: `${window.location.origin}/order-success?merchant_uid=${encodeURIComponent(serverMerchantUid)}${isCart ? '&from_cart=1' : ''}`,
+        m_redirect_url: `${window.location.origin}/order-success?merchant_uid=${encodeURIComponent(serverMerchantUid)}${isCart ? (isDirectMode ? '&direct_buy=1' : '&from_cart=1') : ''}`,
       };
+
+      if (isCart && !isDirectMode) {
+        recordPendingCartCheckout(serverMerchantUid, cartItems);
+      }
 
       window.IMP.request_pay(paymentData, async (rsp: any) => {
         try {
@@ -881,7 +894,7 @@ const PAYMENT_MAINTENANCE_MODE = false;
             return;
           }
 
-          router.push(`/order-success?merchant_uid=${encodeURIComponent(serverMerchantUid)}${isCart ? '&from_cart=1' : ''}`);
+          router.push(`/order-success?merchant_uid=${encodeURIComponent(serverMerchantUid)}${isCart ? (isDirectMode ? '&direct_buy=1' : '&from_cart=1') : ''}`);
         } catch {
           alert('결제 검증 요청 중 네트워크 오류가 발생했습니다. 잠시 후 주문 조회 화면에서 확인해 주세요.');
         } finally {

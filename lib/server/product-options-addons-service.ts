@@ -1,5 +1,6 @@
 import { resolveEffectiveProductPricing } from '../pricing'
 import { createSupabaseAdminClient } from './supabase-admin'
+import { isMultiReportPurchaseActive } from './report-fulfillment-service'
 
 if (typeof window !== 'undefined') {
   throw new Error('lib/server/product-options-addons-service must only be used on the server')
@@ -459,6 +460,7 @@ export async function getPublicProductPurchaseConfig(slugOrId: string) {
   if (!baseProduct) return null
 
   const basePricing = resolveEffectiveProductPricing(baseProduct)
+  const multiReportEnabled = await isMultiReportPurchaseActive()
 
   // 원본 상품 자체가 비활성 상태이면 공개 API에서도 옵션·추가 구매 정보를 노출하지 않음
   if (!baseProduct.is_active) {
@@ -592,9 +594,11 @@ export async function getPublicProductPurchaseConfig(slugOrId: string) {
     legacyOptions: allBaseOptions.length === 0 && Array.isArray(baseProduct.options) ? baseProduct.options : [],
     addons,
     reportPurchasePolicy: {
-      maxReportsPerOrder: 1,
-      multiReportNote:
-        '현재 시스템은 주문당 리포트 1건 제작 구조로 운영되며, 서로 다른 리포트 복수 주문은 별도 확장 후 활성화됩니다.',
+      multiReportEnabled,
+      maxReportsPerOrder: multiReportEnabled ? null : 1,
+      multiReportNote: multiReportEnabled
+        ? '한 주문에 포함된 개별 리포트는 동일한 분의 출생정보를 기준으로 제작됩니다. 다른 분의 리포트를 구매하실 경우 별도로 주문해 주세요.'
+        : '현재 시스템은 주문당 리포트 1건 제작 구조로 운영되며, 서로 다른 리포트 복수 주문은 별도 승인 후 활성화됩니다.',
     },
   }
 }

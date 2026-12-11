@@ -14,6 +14,8 @@ import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import { addToCart } from '@/hooks/useCart'
 import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
 import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
+import { useProductPurchaseConfig } from '@/hooks/useProductPurchaseConfig'
+import ProductOptionsAddonsPanel from '@/components/ProductOptionsAddonsPanel'
 import PhysicalPriceShippingText from '@/components/PhysicalPriceShippingText'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
 import RecommendedForCards from '@/components/RecommendedForCards'
@@ -36,6 +38,15 @@ export default function PinkLadyDetailPage() {
   const router = useRouter()
   const { isActive } = useProductActiveStatus('pink-lady')
   const livePrice = useLiveProductPrice('pink-lady', 89000)
+  const purchase = useProductPurchaseConfig({
+    slug: 'pink-lady',
+    fallbackName: '핑크레이디',
+    fallbackPrice: livePrice.effectivePrice,
+    fallbackImage: '/image/pinklady/p7.webp',
+    fallbackType: 'physical',
+    fallbackCategory: 'women-balance-care',
+    isActive,
+  })
   const [dbOptions, setDbOptions] = useState<any[]>([])
   const [selectedOption, setSelectedOption] = useState<string>('')
   const [showError, setShowError] = useState(false)
@@ -66,9 +77,20 @@ export default function PinkLadyDetailPage() {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
+    if (purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0) {
+      const ok = purchase.handleBuyNow()
+      if (!ok) {
+        document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+      return
+    }
     if (activeOptions?.values?.length > 0 && !selectedOption) {
       setShowError(true)
       alert('옵션을 선택해주세요.')
+      return
+    }
+    if (!selectedOption) {
+      purchase.handleBuyNow()
       return
     }
     const url = selectedOption
@@ -81,6 +103,15 @@ export default function PinkLadyDetailPage() {
     e.preventDefault()
     if (!isActive) {
       alert('현재 판매하지 않는 상품입니다.')
+      return
+    }
+    if (purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0) {
+      const ok = purchase.handleAddToCart()
+      if (ok) {
+        alert('장바구니에 담았습니다.')
+      } else {
+        document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
       return
     }
     if (activeOptions?.values?.length > 0 && !selectedOption) {
@@ -209,7 +240,7 @@ export default function PinkLadyDetailPage() {
                   </p>
                 </div>
 
-                <div className="mt-10 text-left">
+                <div id="purchase-section" className="mt-10 text-left">
                   <ProductPurchaseSection
                     cardClassName={PHYSICAL_CARD_CLASS}
                     cardStyle={PHYSICAL_CARD_STYLE}
@@ -242,7 +273,9 @@ export default function PinkLadyDetailPage() {
                     }
                     priceNode={<PhysicalPriceDisplay livePrice={livePrice} />}
                     optionNode={
-                      activeOptions && activeOptions.values && activeOptions.values.length > 0 ? (
+                      purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0 ? (
+                        <ProductOptionsAddonsPanel purchase={purchase} theme="dark" showQuantity />
+                      ) : activeOptions && activeOptions.values && activeOptions.values.length > 0 ? (
                         <ProductOptionDropdown
                           label={`${activeOptions.name} 선택`}
                           options={activeOptions.values.map((val: string): UnifiedProductOption => ({

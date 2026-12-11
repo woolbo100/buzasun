@@ -16,6 +16,8 @@ import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import RecommendedForCards from '@/components/RecommendedForCards'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
 import ProductPurchaseSection from '@/components/ProductPurchaseSection'
+import { useProductPurchaseConfig } from '@/hooks/useProductPurchaseConfig'
+import ProductOptionsAddonsPanel from '@/components/ProductOptionsAddonsPanel'
 import BrandSignatureEnding from '@/components/reports/common/BrandSignatureEnding'
 
 // 새로 추가된 풍요 리포트 전용 18개 설득 블록 독립 컴포넌트들
@@ -76,33 +78,42 @@ export default function AbundanceReportPage() {
   const livePrice = useLiveProductPrice('abundance-report', 39000)
   useScrollAnimation()
   const { isActive } = useProductActiveStatus('abundance-report')
+  const purchase = useProductPurchaseConfig({
+    slug: 'abundance-report',
+    fallbackName: '선천코드 풍요 리포트',
+    fallbackPrice: livePrice.effectivePrice,
+    fallbackImage: '/image/baekdohwa-wealth-destiny.webp',
+    fallbackType: 'digital_report',
+    fallbackCategory: 'PREMIUM REPORT',
+    isActive,
+  })
 
-  // 1. 바로 신청하기 로직 (풍요 리포트 결제 페이지 이동)
+  // 1. 바로 신청하기 (선택 옵션·추가 구매 상품 반영, 기존 장바구니 보존)
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
     if (!isActive) {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
-    router.push('/checkout?productId=abundance-report')
+    const ok = purchase.handleBuyNow()
+    if (!ok) {
+      document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
   }
 
-  // 2. 장바구니 담기 로직
+  // 2. 장바구니 담기 (선택 옵션·추가 구매 상품 반영)
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
     if (!isActive) {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
-    addToCart({
-      id: 'abundance-report',
-      slug: 'abundance-report',
-      name: '선천코드 풍요 리포트',
-      price: 39000,
-      image: '/image/baekdohwa-wealth-destiny.webp',
-      type: 'digital_report',
-      category: 'PREMIUM REPORT'
-    }, 1)
+    const ok = purchase.handleAddToCart()
+    if (ok) {
+      alert('장바구니에 담았습니다.')
+    } else {
+      document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
   }
 
   // 리포트 샘플 미리보기 스크롤 보조 함수
@@ -217,7 +228,7 @@ export default function AbundanceReportPage() {
                 </div>
 
                 {/* 4. 메인 프리미엄 상품 소개 & 구매 CTA 상자 (좌측 독립 3:4 이미지 + 우측 기존 테마 카드) */}
-                <div className="mb-36 md:mb-48 lg:mb-52">
+                <div id="purchase-section" className="mb-36 md:mb-48 lg:mb-52">
                   <ProductPurchaseSection
                     cardClassName="relative rounded-[32px] md:rounded-[40px] p-7 sm:p-10 lg:p-12 border border-[#608F82]/35 shadow-2xl"
                     cardStyle={{
@@ -269,7 +280,7 @@ export default function AbundanceReportPage() {
                         </p>
                       </div>
                     }
-                    optionNode={null}
+                    optionNode={<ProductOptionsAddonsPanel purchase={purchase} theme="dark" />}
                     buttonsNode={
                       <div className="flex flex-col sm:flex-row gap-3.5 pt-2 items-stretch sm:items-center">
                         <button
@@ -1051,7 +1062,7 @@ export default function AbundanceReportPage() {
 
         {/* 📱 모바일 화면 하단 고정 구매 바 (모바일 전용, PC에서는 숨김) */}
         <MobileStickyBuyBar
-          price={39000}
+          price={purchase.totalPrice}
           onPurchase={handlePurchase}
           disabled={!isActive}
           buttonText="리포트 신청하기 →"

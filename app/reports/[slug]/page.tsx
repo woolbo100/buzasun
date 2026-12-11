@@ -17,6 +17,8 @@ import ProductPurchaseSection from '@/components/ProductPurchaseSection'
 import ProductOptionDropdown, { UnifiedProductOption } from '@/components/ProductOptionDropdown'
 import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
 import { useEbookPurchaseOptions } from '@/hooks/useEbookPurchaseOptions'
+import { useProductPurchaseConfig } from '@/hooks/useProductPurchaseConfig'
+import ProductOptionsAddonsPanel from '@/components/ProductOptionsAddonsPanel'
 import {
   PHYSICAL_CARD_CLASS,
   PHYSICAL_CARD_STYLE,
@@ -44,6 +46,30 @@ export default function DynamicReportPage() {
     product?.name || '선천코드 리포트',
     livePrice.effectivePrice
   )
+  const activePurchaseSlug =
+    (isDigitalEbook && ebookOptions.showDropdown ? ebookOptions.activeRaw.slug || ebookOptions.activeRaw.id : null) ||
+    product?.product_id ||
+    slug
+  const purchase = useProductPurchaseConfig({
+    slug: activePurchaseSlug,
+    fallbackName:
+      (isDigitalEbook && ebookOptions.showDropdown ? ebookOptions.activeRaw.name : null) ||
+      product?.name ||
+      '선천코드 리포트',
+    fallbackPrice:
+      isDigitalEbook && ebookOptions.showDropdown ? ebookOptions.activeOption.price : livePrice.effectivePrice,
+    fallbackImage:
+      (isDigitalEbook && ebookOptions.showDropdown ? ebookOptions.activeRaw.mainImage : null) ||
+      product?.main_image ||
+      product?.image ||
+      ((slug === 'love-code' || slug === 'love-code-report') ? '/image/love-code-bg.png' : '/image/main.png'),
+    fallbackType:
+      (isDigitalEbook && ebookOptions.showDropdown ? ebookOptions.activeRaw.type : null) ||
+      product?.type ||
+      (slug.includes('secret') ? 'digital_ebook' : 'digital_report'),
+    fallbackCategory: slug.includes('secret') ? 'SECRET METHOD' : 'PREMIUM REPORT',
+    isActive: isActive && (!isDigitalEbook || !ebookOptions.showDropdown || ebookOptions.activeRaw.available),
+  })
 
   useScrollAnimation()
 
@@ -53,22 +79,17 @@ export default function DynamicReportPage() {
       alert("현재 판매하지 않는 상품입니다.")
       return
     }
-    if (isDigitalEbook && ebookOptions.showDropdown) {
-      if (!ebookOptions.activeRaw.available) {
-        alert(ebookOptions.activeRaw.reasonMessage || "현재 장바구니에 담을 수 없는 상품입니다.")
-        return
+    if (isDigitalEbook && ebookOptions.showDropdown && !ebookOptions.activeRaw.available) {
+      alert(ebookOptions.activeRaw.reasonMessage || "현재 장바구니에 담을 수 없는 상품입니다.")
+      return
+    }
+    if (purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0 || (isDigitalEbook && ebookOptions.showDropdown)) {
+      const ok = purchase.handleAddToCart()
+      if (ok) {
+        alert('장바구니에 담았습니다.')
+      } else {
+        document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       }
-      const opt = ebookOptions.activeRaw
-      addToCart({
-        id: opt.id || displayData.slug || slug,
-        slug: opt.slug || displayData.slug || slug,
-        name: opt.name || displayData.name,
-        price: opt.price || livePrice.effectivePrice,
-        image: opt.mainImage || product?.main_image || ((slug === 'love-code' || slug === 'love-code-report') ? "/image/love-code-bg.png" : "/image/main.png"),
-        type: opt.type || product?.type || 'digital_ebook',
-        category: 'SECRET METHOD'
-      }, 1)
-      alert(`[${opt.name}] 상품이 장바구니에 담겼습니다.`)
       return
     }
 
@@ -171,18 +192,24 @@ export default function DynamicReportPage() {
       alert("현재 판매하지 않는 상품입니다.")
       return
     }
-    if (isDigitalEbook && ebookOptions.showDropdown) {
-      if (!ebookOptions.activeRaw.available) {
-        alert(ebookOptions.activeRaw.reasonMessage || "현재 구매할 수 없는 상품입니다.")
-        return
+    if (isDigitalEbook && ebookOptions.showDropdown && !ebookOptions.activeRaw.available) {
+      alert(ebookOptions.activeRaw.reasonMessage || "현재 구매할 수 없는 상품입니다.")
+      return
+    }
+    if (purchase.hasConfiguredOptions || purchase.visibleAddons.length > 0 || (isDigitalEbook && ebookOptions.showDropdown)) {
+      const ok = purchase.handleBuyNow()
+      if (!ok) {
+        document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       }
-      const targetSlug = ebookOptions.activeRaw.slug || ebookOptions.activeRaw.id || displayData.slug || slug
-      router.push(`/checkout?productId=${encodeURIComponent(targetSlug)}`)
       return
     }
     if (displayData.options && displayData.options.length > 0 && !selectedOption) {
       setShowError(true)
       alert("옵션을 선택해주세요.")
+      return
+    }
+    if (!selectedOption) {
+      purchase.handleBuyNow()
       return
     }
     
@@ -324,61 +351,68 @@ export default function DynamicReportPage() {
                       )
                     }
                     optionNode={
-                      isDigitalEbook && ebookOptions.showDropdown ? (
-                        <ProductOptionDropdown
-                          label="상품 구성 선택"
-                          loading={ebookOptions.loading}
-                          options={ebookOptions.dropdownOptions}
-                          selectedId={ebookOptions.selectedId}
-                          onSelect={(opt) => ebookOptions.setSelectedId(opt.id)}
-                          theme={{
-                            triggerBg: 'rgba(255, 255, 255, 0.04)',
-                            triggerBorder: 'rgba(216, 191, 163, 0.35)',
-                            menuBg: '#160A1E',
-                            selectedBg: 'rgba(230, 190, 138, 0.16)',
-                            selectedBorder: 'rgba(230, 190, 138, 0.65)',
-                            accentText: '#E6BE8A',
-                            textPrimary: '#FAF7F2',
-                            textMuted: 'rgba(237, 230, 218, 0.65)',
-                            badgeBg: 'rgba(59, 15, 27, 0.8)',
-                            badgeText: '#E6BE8A',
-                            badgeBorder: 'rgba(216, 191, 163, 0.4)',
-                            radioSelectedBg: '#E6BE8A',
-                            radioBorder: 'rgba(216, 191, 163, 0.5)',
-                          }}
+                      <div id="purchase-section" className="space-y-3">
+                        {isDigitalEbook && ebookOptions.showDropdown ? (
+                          <ProductOptionDropdown
+                            label="상품 구성 선택"
+                            loading={ebookOptions.loading}
+                            options={ebookOptions.dropdownOptions}
+                            selectedId={ebookOptions.selectedId}
+                            onSelect={(opt) => ebookOptions.setSelectedId(opt.id)}
+                            theme={{
+                              triggerBg: 'rgba(255, 255, 255, 0.04)',
+                              triggerBorder: 'rgba(216, 191, 163, 0.35)',
+                              menuBg: '#160A1E',
+                              selectedBg: 'rgba(230, 190, 138, 0.16)',
+                              selectedBorder: 'rgba(230, 190, 138, 0.65)',
+                              accentText: '#E6BE8A',
+                              textPrimary: '#FAF7F2',
+                              textMuted: 'rgba(237, 230, 218, 0.65)',
+                              badgeBg: 'rgba(59, 15, 27, 0.8)',
+                              badgeText: '#E6BE8A',
+                              badgeBorder: 'rgba(216, 191, 163, 0.4)',
+                              radioSelectedBg: '#E6BE8A',
+                              radioBorder: 'rgba(216, 191, 163, 0.5)',
+                            }}
+                          />
+                        ) : !purchase.hasConfiguredOptions && physicalOptionItems.length > 0 ? (
+                          <ProductOptionDropdown
+                            label={`${activeOptions.name} 선택`}
+                            options={physicalOptionItems}
+                            selectedId={selectedOption}
+                            placeholder="옵션을 선택하세요"
+                            errorMessage={showError && !selectedOption ? '필수 선택' : undefined}
+                            onSelect={(opt) => {
+                              setSelectedOption(opt.optionValue || opt.id)
+                              setShowError(false)
+                            }}
+                            theme={
+                              product?.type === 'physical'
+                                ? PHYSICAL_DROPDOWN_THEME
+                                : {
+                                    triggerBg: 'rgba(255, 255, 255, 0.04)',
+                                    triggerBorder: 'rgba(216, 191, 163, 0.35)',
+                                    menuBg: '#160A1E',
+                                    selectedBg: 'rgba(230, 190, 138, 0.16)',
+                                    selectedBorder: 'rgba(230, 190, 138, 0.65)',
+                                    accentText: '#E6BE8A',
+                                    textPrimary: '#FAF7F2',
+                                    textMuted: 'rgba(237, 230, 218, 0.65)',
+                                    badgeBg: 'rgba(59, 15, 27, 0.8)',
+                                    badgeText: '#E6BE8A',
+                                    badgeBorder: 'rgba(216, 191, 163, 0.4)',
+                                    radioSelectedBg: '#E6BE8A',
+                                    radioBorder: 'rgba(216, 191, 163, 0.5)',
+                                  }
+                            }
+                          />
+                        ) : null}
+                        <ProductOptionsAddonsPanel
+                          purchase={purchase}
+                          theme="dark"
+                          showQuantity={product?.type === 'physical'}
                         />
-                      ) : physicalOptionItems.length > 0 ? (
-                        <ProductOptionDropdown
-                          label={`${activeOptions.name} 선택`}
-                          options={physicalOptionItems}
-                          selectedId={selectedOption}
-                          placeholder="옵션을 선택하세요"
-                          errorMessage={showError && !selectedOption ? '필수 선택' : undefined}
-                          onSelect={(opt) => {
-                            setSelectedOption(opt.optionValue || opt.id)
-                            setShowError(false)
-                          }}
-                          theme={
-                            product?.type === 'physical'
-                              ? PHYSICAL_DROPDOWN_THEME
-                              : {
-                                  triggerBg: 'rgba(255, 255, 255, 0.04)',
-                                  triggerBorder: 'rgba(216, 191, 163, 0.35)',
-                                  menuBg: '#160A1E',
-                                  selectedBg: 'rgba(230, 190, 138, 0.16)',
-                                  selectedBorder: 'rgba(230, 190, 138, 0.65)',
-                                  accentText: '#E6BE8A',
-                                  textPrimary: '#FAF7F2',
-                                  textMuted: 'rgba(237, 230, 218, 0.65)',
-                                  badgeBg: 'rgba(59, 15, 27, 0.8)',
-                                  badgeText: '#E6BE8A',
-                                  badgeBorder: 'rgba(216, 191, 163, 0.4)',
-                                  radioSelectedBg: '#E6BE8A',
-                                  radioBorder: 'rgba(216, 191, 163, 0.5)',
-                                }
-                          }
-                        />
-                      ) : null
+                      </div>
                     }
                     bundleNoticeNode={
                       isDigitalEbook && ebookOptions.showDropdown ? (

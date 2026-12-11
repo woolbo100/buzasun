@@ -18,6 +18,8 @@ import BrandSignatureEnding from '@/components/reports/common/BrandSignatureEndi
 import BaekdohwaDivider from '@/components/reports/baekdohwa-report/BaekdohwaDivider'
 import MobileStickyBuyBar from '@/components/MobileStickyBuyBar'
 import ProductPurchaseSection from '@/components/ProductPurchaseSection'
+import { useProductPurchaseConfig } from '@/hooks/useProductPurchaseConfig'
+import ProductOptionsAddonsPanel from '@/components/ProductOptionsAddonsPanel'
 
 // ══════════════════════════════════════════════════════════════════════
 // 풍요 리포트 마스터 템플릿 1:1 매핑 궁합 전용 컴포넌트 목록
@@ -107,34 +109,42 @@ export default function PremiumCompatibilityReportPage() {
   const router = useRouter()
   const livePrice = useLiveProductPrice('premium-compatibility-report', 59000)
   const { isActive } = useProductActiveStatus('premium-compatibility-report')
+  const purchase = useProductPurchaseConfig({
+    slug: 'premium-compatibility-report',
+    fallbackName: '선천코드 프리미엄 궁합 리포트',
+    fallbackPrice: livePrice.effectivePrice,
+    fallbackImage: '/image/premium_compatibility_bg.png',
+    fallbackType: 'digital_report',
+    fallbackCategory: 'PREMIUM REPORT',
+    isActive,
+  })
 
-  // 1. 기존 바로 결제 로직 보존 (59,000원 상품 결제 연결)
+  // 1. 바로 결제 (선택 옵션·추가 구매 상품 반영, 기존 장바구니 보존)
   const handlePurchase = (e: React.MouseEvent) => {
     e.preventDefault()
     if (!isActive) {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
-    router.push('/checkout?productId=premium-compatibility-report')
+    const ok = purchase.handleBuyNow()
+    if (!ok) {
+      document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
   }
 
-  // 2. 기존 장바구니 담기 로직 보존
+  // 2. 장바구니 담기 (선택 옵션·추가 구매 상품 반영)
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
     if (!isActive) {
       alert('현재 판매하지 않는 상품입니다.')
       return
     }
-    addToCart({
-      id: 'premium-compatibility-report',
-      slug: 'premium-compatibility-report',
-      name: '선천코드 프리미엄 궁합 리포트',
-      price: 59000,
-      image: '/image/premium_compatibility_bg.png',
-      type: 'digital_report',
-      category: 'PREMIUM REPORT'
-    }, 1)
-    alert("장바구니에 담았습니다.")
+    const ok = purchase.handleAddToCart()
+    if (ok) {
+      alert('장바구니에 담았습니다.')
+    } else {
+      document.getElementById('purchase-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
   }
 
   return (
@@ -256,7 +266,7 @@ export default function PremiumCompatibilityReportPage() {
                 </div>
 
                 {/* 메인 프리미엄 상품 소개 & 구매 CTA 상자 (좌측 독립 3:4 이미지 + 우측 와인/골드 테마 카드) */}
-                <div className="mb-36 md:mb-48 lg:mb-52">
+                <div id="purchase-section" className="mb-36 md:mb-48 lg:mb-52">
                   <ProductPurchaseSection
                     cardClassName="relative rounded-[32px] md:rounded-[40px] p-7 sm:p-10 lg:p-12 border border-[#B78C86]/35 shadow-2xl"
                     cardStyle={{
@@ -308,7 +318,7 @@ export default function PremiumCompatibilityReportPage() {
                         </p>
                       </div>
                     }
-                    optionNode={null}
+                    optionNode={<ProductOptionsAddonsPanel purchase={purchase} theme="dark" />}
                     buttonsNode={
                       <div className="flex flex-col sm:flex-row gap-3.5 pt-2 items-stretch sm:items-center">
                         <button
@@ -1016,7 +1026,7 @@ export default function PremiumCompatibilityReportPage() {
 
         {/* 📱 모바일 화면 하단 고정 구매 바 (모바일 전용, PC에서는 숨김) */}
         <MobileStickyBuyBar
-          price={59000}
+          price={purchase.totalPrice}
           onPurchase={handlePurchase}
           disabled={!isActive}
           buttonText="리포트 신청하기 →"
