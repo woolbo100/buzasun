@@ -43,8 +43,6 @@ function CheckoutContent() {
   const [user, setUser] = useState<any>(null)
   const [profile, setProfile] = useState<any>(null)
   const [buyerType, setBuyerType] = useState<'member' | 'guest'>('guest')
-  const [sameAsMember, setSameAsMember] = useState(false)
-  const [sameAsOrderer, setSameAsOrderer] = useState(false)
   const [paymentMethod, setPaymentMethod] = useState<'card' | 'bank_transfer_manual'>('card')
   const [cartItems, setCartItems] = useState<any[]>([])
   const [isCart, setIsCart] = useState(false)
@@ -335,33 +333,6 @@ function CheckoutContent() {
     }
     checkUserAndFetchProduct()
   }, [productId])
-
-  // "회원정보와 동일" 체크 로직
-  useEffect(() => {
-    if (sameAsMember && profile) {
-      setFormData(prev => ({
-        ...prev,
-        name: profile.name || '',
-        email: user?.email || '',
-        phone: profile.phone || ''
-      }))
-    }
-  }, [sameAsMember, profile, user])
-
-  // "주문자 정보와 배송지 동일" 체크 로직 (고객이 이미 입력한 주소는 덮어쓰지 않음)
-  useEffect(() => {
-    if (sameAsOrderer) {
-      setFormData(prev => ({
-        ...prev,
-        receiverName: prev.name,
-        receiverPhone: prev.phone,
-        zipcode: prev.zipcode || profile?.zipcode || '',
-        address: prev.address || profile?.address || '',
-        detailAddress: prev.detailAddress || profile?.detail_address || '',
-        deliveryNote: prev.deliveryNote || profile?.default_delivery_note || '',
-      }))
-    }
-  }, [sameAsOrderer, formData.name, formData.phone, profile])
 
   const [saveAsDefaultShipping, setSaveAsDefaultShipping] = useState(false)
 
@@ -1308,17 +1279,6 @@ const PAYMENT_MAINTENANCE_MODE = false;
                 <span className="text-[14px] font-bold tracking-widest text-[#C7A97A]">02</span>
                 <h2 className="text-[22px] lg:text-[24px] font-bold text-[#2B211E]">주문자 정보</h2>
               </div>
-              {buyerType === 'member' && user && (
-                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={sameAsMember}
-                    onChange={(e) => setSameAsMember(e.target.checked)}
-                    className="w-4 h-4 accent-[#6E2334] rounded cursor-pointer"
-                  />
-                  <span className="text-[14px] font-medium text-[#6F6259]">회원정보와 동일</span>
-                </label>
-              )}
             </div>
 
             <div className="space-y-5">
@@ -1603,15 +1563,6 @@ const PAYMENT_MAINTENANCE_MODE = false;
                       <span className="text-[14px] font-bold tracking-widest text-[#C7A97A]">03</span>
                       <h2 className="text-[22px] lg:text-[24px] font-bold text-[#2B211E]">배송지 정보</h2>
                     </div>
-                    <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={sameAsOrderer}
-                        onChange={(e) => setSameAsOrderer(e.target.checked)}
-                        className="w-4 h-4 accent-[#6E2334] rounded cursor-pointer"
-                      />
-                      <span className="text-[14px] font-medium text-[#6F6259]">주문자 정보와 동일</span>
-                    </label>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
