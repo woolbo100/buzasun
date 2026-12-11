@@ -503,6 +503,7 @@ export async function triggerOrderEmailSafe(input: {
   emailType: OrderEmailType
   paymentId?: string | null
   reportVersionNo?: number | null
+  fulfillmentId?: string | null
   claimId?: string | null
 }): Promise<SafeOrderEmailTriggerResult> {
   try {

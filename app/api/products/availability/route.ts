@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { resolveEffectiveProductPricing, type ShippingPolicy } from '@/lib/pricing'
 import { getShippingPolicy } from '@/lib/server/shipping-policy-repo'
+import { isMultiReportPurchaseActive } from '@/lib/server/report-fulfillment-service'
 import {
   listProductAddonsByBaseIds,
   listProductOptionsByProductIds,
@@ -29,6 +30,7 @@ export interface ProductAvailabilityView {
   is_active: boolean
   options: unknown
   requires_shipping: boolean
+  requires_partner_info?: boolean | null
   category: string | null
   main_image: string | null
 }
@@ -47,6 +49,8 @@ async function checkSingleProductAvailability(identifier: string, shippingPolicy
 
   const admin = createSupabaseAdminClient()
   let product: ProductAvailabilityView | null = null
+  const colsWithPartner =
+    'id, slug, product_id, name, type, price, sale_price, is_sale_active, sale_start_at, sale_end_at, is_active, options, requires_shipping, requires_partner_info, category, main_image'
   const colsWithSale =
     'id, slug, product_id, name, type, price, sale_price, is_sale_active, sale_start_at, sale_end_at, is_active, options, requires_shipping, category, main_image'
   const colsBase =
@@ -66,7 +70,10 @@ async function checkSingleProductAvailability(identifier: string, shippingPolicy
       .maybeSingle()
   }
 
-  let res = await queryProduct(colsWithSale)
+  let res = await queryProduct(colsWithPartner)
+  if (res.error && res.error.message.includes('does not exist')) {
+    res = await queryProduct(colsWithSale)
+  }
   if (res.error && res.error.message.includes('does not exist')) {
     res = await queryProduct(colsBase)
   }
@@ -101,6 +108,7 @@ async function checkSingleProductAvailability(identifier: string, shippingPolicy
     is_active: Boolean(product.is_active),
     options: Array.isArray(product.options) ? product.options : [],
     requires_shipping: Boolean(product.requires_shipping),
+    requires_partner_info: Boolean(product.requires_partner_info),
     category: product.category,
     main_image: product.main_image,
   }
@@ -422,14 +430,37 @@ export async function POST(request: Request) {
     })
 
     const firstBlocked = items.find((item) => !item.available)
-    const reportCount = items.filter((item) => item.product?.type === 'digital_report').length
-    const hasMultipleReports = reportCount > 1
+    const reportItems = items.filter((item) => item.product?.type === 'digital_report')
+    const reportCount = reportItems.length
+    const multiReportEnabled = await isMultiReportPurchaseActive()
+    const seenReportIds = new Set<string>()
+    let hasDuplicateReport = false
+    for (const r of reportItems) {
+      if (r.product?.id) {
+        if (seenReportIds.has(r.product.id)) {
+          hasDuplicateReport = true
+          break
+        }
+        seenReportIds.add(r.product.id)
+      }
+    }
+    const hasDisallowedMultipleReports = reportCount > 1 && !multiReportEnabled
 
-    const available = !firstBlocked && !hasMultipleReports
-    const reasonCode = firstBlocked?.reasonCode || (hasMultipleReports ? 'MULTIPLE_REPORTS_NOT_SUPPORTED' : null)
+    const available = !firstBlocked && !hasDuplicateReport && !hasDisallowedMultipleReports
+    const reasonCode =
+      firstBlocked?.reasonCode ||
+      (hasDuplicateReport
+        ? 'DUPLICATE_REPORT_IN_ORDER'
+        : hasDisallowedMultipleReports
+        ? 'MULTIPLE_REPORTS_NOT_SUPPORTED'
+        : null)
     const reasonMessage =
       firstBlocked?.reasonMessage ||
-      (hasMultipleReports ? '맞춤형 리포트는 주문당 1종만 구매하실 수 있습니다.' : null)
+      (hasDuplicateReport
+        ? '동일한 리포트는 한 주문에 중복 선택할 수 없습니다. 다른 분의 리포트는 별도로 주문해 주세요.'
+        : hasDisallowedMultipleReports
+        ? '맞춤형 리포트는 주문당 1종만 구매하실 수 있습니다.'
+        : null)
 
     return NextResponse.json(
       {
@@ -439,6 +470,7 @@ export async function POST(request: Request) {
         reasonMessage,
         items,
         shippingPolicy,
+        multiReportEnabled,
       },
       { headers: { 'Cache-Control': 'no-store' } }
     )

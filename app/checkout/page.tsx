@@ -257,6 +257,7 @@ function CheckoutContent() {
               ...item,
               price: verifiedPrice,
               type: verifiedItems[idx]?.product?.type || item.type || 'digital_report',
+              requires_partner_info: Boolean(verifiedItems[idx]?.product?.requires_partner_info),
             }
           })
           if (anyCartPriceChanged) {
@@ -457,12 +458,23 @@ const PAYMENT_MAINTENANCE_MODE = false;
       return;
     }
 
-    if (productType === 'digital_report') {
+    const orderRequiresPartnerInfo =
+      Boolean(product?.requires_partner_info) ||
+      productId === 'premium-compatibility-report' ||
+      (isCart &&
+        cartItems.some(
+          (i: any) =>
+            Boolean(i.requires_partner_info) ||
+            i.slug === 'premium-compatibility-report' ||
+            i.id === 'premium-compatibility-report'
+        ))
+
+    if (productType === 'digital_report' || (isCart && cartItems.some((i: any) => i.type === 'digital_report'))) {
       if (!/^\d{4}-?\d{2}-?\d{2}$/.test(formData.birthDate.trim())) {
         alert("맞춤 리포트 분석을 위해 본인 생년월일 8자리를 정확히 입력해주세요.");
         return;
       }
-      if (productId === 'premium-compatibility-report') {
+      if (orderRequiresPartnerInfo) {
         if (!formData.partnerName.trim() || !/^\d{4}-?\d{2}-?\d{2}$/.test(formData.partnerBirthDate.trim())) {
           alert("궁합 리포트 분석을 위해 상대방 이름과 생년월일 8자리를 정확히 입력해주세요.");
           return;
@@ -585,14 +597,26 @@ const PAYMENT_MAINTENANCE_MODE = false;
     const reportCartItem = isCart ? cartItems.find((i: any) => i.type === 'digital_report') : null
     const reportProductSlug = reportCartItem?.slug || reportCartItem?.id || product.slug || productId
 
+    const orderNeedsPartnerInfo =
+      Boolean(product?.requires_partner_info) ||
+      reportProductSlug === 'premium-compatibility-report' ||
+      (isCart &&
+        cartItems.some(
+          (i: any) =>
+            Boolean(i.requires_partner_info) ||
+            i.slug === 'premium-compatibility-report' ||
+            i.id === 'premium-compatibility-report'
+        ))
+
     const partnerInfoPayload =
       hasReportProduct
         ? {
             calendar_type: formData.calendarType,
             is_leap_month: formData.calendarType === 'lunar' ? formData.isLeapMonth : false,
-            ...(reportProductSlug === 'premium-compatibility-report'
+            ...(orderNeedsPartnerInfo
               ? {
                   name: formData.partnerName.trim(),
+                  birthDate: formData.partnerBirthDate.trim(),
                   birth_date: formData.partnerBirthDate.trim(),
                   birth_time: formData.partnerBirthTime.trim() || null,
                   gender: formData.partnerGender,
@@ -1411,7 +1435,21 @@ const PAYMENT_MAINTENANCE_MODE = false;
                 </div>
 
                 {/* 궁합 리포트일 경우 상대방 정보 추가 */}
-                {productId === 'premium-compatibility-report' && (
+                {(isCart && cartItems.filter((i: any) => i.type === 'digital_report').length > 1) && (
+                  <div className="p-4 rounded-xl bg-[#FAF6EC] border border-[#C7A97A]/60 text-[#5C4426] text-[13px] leading-relaxed">
+                    한 주문에 포함된 개별 리포트는 동일한 분의 출생정보를 기준으로 제작됩니다. 다른 분의 리포트를 구매하실 경우 별도로 주문해 주세요. 궁합 리포트는 상대방의 출생정보를 추가로 입력합니다.
+                  </div>
+                )}
+
+                {(Boolean(product?.requires_partner_info) ||
+                  productId === 'premium-compatibility-report' ||
+                  (isCart &&
+                    cartItems.some(
+                      (i: any) =>
+                        Boolean(i.requires_partner_info) ||
+                        i.slug === 'premium-compatibility-report' ||
+                        i.id === 'premium-compatibility-report'
+                    ))) && (
                   <div className="mt-8 pt-7 border-t border-[#DED5C5] space-y-5">
                     <h3 className="text-[19px] font-bold text-[#6E2334]">상대방 정보 (궁합 분석용)</h3>
                     <div className="space-y-2">

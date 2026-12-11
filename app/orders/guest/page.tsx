@@ -157,6 +157,7 @@ function GuestOrderLookupContent() {
         body: JSON.stringify({
           orderId: order.id,
           ebookId: isEbook ? ent.ebook_id : undefined,
+          fulfillmentId: !isEbook ? ent.fulfillment_id || undefined : undefined,
           assetId: asset?.id || undefined,
           merchantUid: order.merchant_uid,
           accessToken,

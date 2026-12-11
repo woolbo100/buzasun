@@ -231,47 +231,68 @@ export async function POST(request: Request) {
 
     const validItemIds = new Set(((order.order_items as Array<{ id: string }>) || []).map((i) => i.id))
     const sanitizedTargetItemIds = targetItemIds.filter((id) => validItemIds.has(id))
+    const rawTargetOrderItemId =
+      typeof (body as Record<string, unknown>)?.targetOrderItemId === 'string'
+        ? String((body as Record<string, unknown>).targetOrderItemId).trim()
+        : ''
+    if (rawTargetOrderItemId && !validItemIds.has(rawTargetOrderItemId)) {
+      return NextResponse.json(
+        { ok: false, code: 'INVALID_TARGET_ORDER_ITEM', message: '해당 주문에 포함되지 않은 상품은 환불 신청할 수 없습니다.' },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      )
+    }
+    const targetOrderItemId =
+      rawTargetOrderItemId || (sanitizedTargetItemIds.length === 1 ? sanitizedTargetItemIds[0] : null)
 
-    const { data: inserted, error: insertErr } = await admin
-      .from('order_claim_requests')
-      .insert({
-        claim_number: claimNumber,
-        order_id: order.id,
-        actor_type: actorType,
-        requester_user_id: requesterUserId,
-        request_type: eligibility.requestType,
-        status: 'requested',
-        reason_category: reasonCategory,
-        is_seller_fault: isSellerFault,
-        reason_detail: reasonDetail || null,
-        target_item_ids: sanitizedTargetItemIds,
-        order_state_snapshot: {
-          payment_status: order.payment_status,
-          order_status: order.order_status,
-          shipping_status: order.shipping_status,
-          report_status: order.report_status,
-          report_review_status: order.report_review_status,
-          download_link_issued_count: downloadIssuedCount,
-        },
-        policy_snapshot: {
-          policy_version: 'step04-v1',
-          round_trip_shipping_fee: roundTripFee,
-          custom_made_consent_recorded: false,
-          digital_preview_notice_recorded: false,
-        },
-        requested_amount: calc.expectedRefundAmount,
-        deducted_shipping_fee: calc.deductedShippingFee,
-        refund_bank_name: refundBankName,
-        refund_bank_account: refundBankAccount,
-        refund_account_holder: refundAccountHolder,
-        refund_bank_account_masked: refundBankAccountMasked,
-        due_at: dueAt,
-      })
-      .select('*')
-      .single()
+    const insertPayload: Record<string, unknown> = {
+      claim_number: claimNumber,
+      order_id: order.id,
+      target_order_item_id: targetOrderItemId,
+      actor_type: actorType,
+      requester_user_id: requesterUserId,
+      request_type: eligibility.requestType,
+      status: 'requested',
+      reason_category: reasonCategory,
+      is_seller_fault: isSellerFault,
+      reason_detail: reasonDetail || null,
+      target_item_ids: sanitizedTargetItemIds,
+      order_state_snapshot: {
+        payment_status: order.payment_status,
+        order_status: order.order_status,
+        shipping_status: order.shipping_status,
+        report_status: order.report_status,
+        report_review_status: order.report_review_status,
+        download_link_issued_count: downloadIssuedCount,
+      },
+      policy_snapshot: {
+        policy_version: 'step04-v1',
+        round_trip_shipping_fee: roundTripFee,
+        custom_made_consent_recorded: false,
+        digital_preview_notice_recorded: false,
+      },
+      requested_amount: calc.expectedRefundAmount,
+      deducted_shipping_fee: calc.deductedShippingFee,
+      refund_bank_name: refundBankName,
+      refund_bank_account: refundBankAccount,
+      refund_account_holder: refundAccountHolder,
+      refund_bank_account_masked: refundBankAccountMasked,
+      due_at: dueAt,
+    }
+
+    let insertRes = await admin.from('order_claim_requests').insert(insertPayload).select('*').single()
+    if (insertRes.error && insertRes.error.message.includes('target_order_item_id')) {
+      delete insertPayload.target_order_item_id
+      insertRes = await admin.from('order_claim_requests').insert(insertPayload).select('*').single()
+    }
+    const inserted = insertRes.data
+    const insertErr = insertRes.error
 
     if (insertErr) {
-      if (insertErr.code === '23505' || insertErr.message.includes('uq_order_claim_requests_active_order')) {
+      if (
+        insertErr.code === '23505' ||
+        insertErr.message.includes('uq_order_claim_requests_active') ||
+        insertErr.message.includes('CONFLICTING_ACTIVE_')
+      ) {
         return NextResponse.json(
           { ok: false, code: 'ACTIVE_CLAIM_EXISTS', message: '이미 진행 중인 취소·반품·환불 신청이 있습니다.' },
           { status: 409, headers: NO_CACHE_HEADERS }

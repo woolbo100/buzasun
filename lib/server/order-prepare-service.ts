@@ -29,6 +29,7 @@ export interface ProductRecord {
   type: string
   is_active: boolean
   options?: unknown
+  requires_partner_info?: boolean | null
 }
 
 export interface EbookRecord {
@@ -177,6 +178,7 @@ export interface OrderPrepareRepo {
   findActiveProductAddon?(baseProductId: string, addonProductId: string): Promise<ProductAddonRecord | null>
   getShippingPolicy?(): Promise<ShippingPolicy>
   getPhysicalShippingFeePolicy?(): Promise<number | null>
+  isMultiReportPurchaseEnabled?(): Promise<boolean>
   createOrderAtomic(params: AtomicCreateOrderParams): Promise<AtomicCreateOrderResult>
 }
 
@@ -350,6 +352,11 @@ export async function prepareOrder(
   const preparedItems: PreparedOrderItemSnapshot[] = []
   let hasPhysicalProduct = false
   let reportItemCount = 0
+  const reportProductIds = new Set<string>()
+  let requiresPartnerInfoAny = false
+  const multiReportEnabled = repo.isMultiReportPurchaseEnabled
+    ? await repo.isMultiReportPurchaseEnabled()
+    : false
   const addonCumulativeQty = new Map<string, number>()
 
   for (const rawItem of input.items) {
@@ -391,16 +398,27 @@ export async function prepareOrder(
         throw new OrderPrepareError(
           422,
           'INVALID_REPORT_QUANTITY',
-          '맞춤형 리포트는 주문당 1개만 구매할 수 있습니다.'
+          '맞춤형 리포트는 항목당 1개만 구매할 수 있습니다.'
         )
       }
+      if (reportProductIds.has(product.id)) {
+        throw new OrderPrepareError(
+          422,
+          'DUPLICATE_REPORT_IN_ORDER',
+          `동일한 리포트(${product.name.trim()})는 한 주문에 중복 선택할 수 없습니다. 다른 분의 리포트는 별도로 주문해 주세요.`
+        )
+      }
+      reportProductIds.add(product.id)
       reportItemCount += 1
-      if (reportItemCount > 1) {
+      if (reportItemCount > 1 && !multiReportEnabled) {
         throw new OrderPrepareError(
           422,
           'MULTIPLE_REPORTS_NOT_SUPPORTED',
           '맞춤형 리포트는 주문당 1종만 구매할 수 있습니다. 전자책과의 혼합 구매는 가능합니다.'
         )
+      }
+      if (product.requires_partner_info) {
+        requiresPartnerInfoAny = true
       }
     }
 
@@ -590,6 +608,25 @@ export async function prepareOrder(
       line_total: lineTotal,
       bundle_snapshot: bundleSnapshot,
     })
+  }
+
+  // 상대방 출생정보가 필요한 리포트(궁합 등)가 포함된 경우 상대방 출생정보 필수 검증
+  if (requiresPartnerInfoAny) {
+    const partnerObj =
+      input.partnerInfo && typeof input.partnerInfo === 'object'
+        ? (input.partnerInfo as Record<string, unknown>)
+        : null
+    const partnerBirth =
+      (typeof partnerObj?.birthDate === 'string' && partnerObj.birthDate.trim()) ||
+      (typeof partnerObj?.partnerBirthDate === 'string' && partnerObj.partnerBirthDate.trim()) ||
+      ''
+    if (!partnerBirth) {
+      throw new OrderPrepareError(
+        400,
+        'MISSING_PARTNER_INFO',
+        '상대방 출생정보가 필요한 리포트가 포함되어 있습니다. 상대방 생년월일을 입력해 주세요.'
+      )
+    }
   }
 
   const subtotalAmount = preparedItems.reduce((sum, item) => sum + item.line_total, 0)

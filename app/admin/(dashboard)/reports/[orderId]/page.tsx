@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/auth-fetch'
 import DeliveryAssetsManager from '@/components/admin/DeliveryAssetsManager'
@@ -58,8 +58,13 @@ function getStatusBadge(order: any) {
 
 export default function ReportDetailPage() {
   const params = useParams()
+  const searchParams = useSearchParams()
   const orderId = String(params?.orderId || '')
   const router = useRouter()
+  const [selectedFulfillmentId, setSelectedFulfillmentId] = useState<string | null>(
+    () => searchParams.get('fulfillmentId') || null
+  )
+  const [fulfillments, setFulfillments] = useState<any[]>([])
 
   const [order, setOrder] = useState<any>(null)
   const [orderItems, setOrderItems] = useState<any[]>([])
@@ -110,13 +115,18 @@ export default function ReportDetailPage() {
   const fetchDetail = useCallback(async () => {
     try {
       setLoading(true)
-      const res = await authFetch(`/api/admin/reports/${encodeURIComponent(orderId)}`, { cache: 'no-store' })
+      const q = selectedFulfillmentId ? `?fulfillmentId=${encodeURIComponent(selectedFulfillmentId)}` : ''
+      const res = await authFetch(`/api/admin/reports/${encodeURIComponent(orderId)}${q}`, { cache: 'no-store' })
       const json = await res.json()
       if (!res.ok || !json.ok) {
         throw new Error(json?.message || '리포트 주문 정보를 불러오지 못했습니다.')
       }
       setOrder(json.order)
       setOrderItems(json.orderItems || [])
+      setFulfillments(json.fulfillments || [])
+      if (json.activeFulfillment?.id && !selectedFulfillmentId) {
+        setSelectedFulfillmentId(json.activeFulfillment.id)
+      }
       setVersions(json.versions || [])
       setActiveClaim(json.activeClaim || null)
 
@@ -130,7 +140,7 @@ export default function ReportDetailPage() {
     } finally {
       setLoading(false)
     }
-  }, [orderId, calculateManseryeok])
+  }, [orderId, selectedFulfillmentId, calculateManseryeok])
 
   useEffect(() => {
     if (orderId) fetchDetail()
@@ -188,7 +198,11 @@ export default function ReportDetailPage() {
     try {
       setStarting(true)
       setFeedback(null)
-      const res = await authFetch(`/api/admin/reports/${encodeURIComponent(orderId)}/start`, { method: 'POST' })
+      const res = await authFetch(`/api/admin/reports/${encodeURIComponent(orderId)}/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fulfillmentId: selectedFulfillmentId }),
+      })
       const json = await res.json()
       if (!res.ok || !json.ok) throw new Error(json?.message || '제작 시작 처리 실패')
       setFeedback({ type: 'success', text: '제작중 상태로 전환되었습니다.' })
@@ -209,6 +223,7 @@ export default function ReportDetailPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          fulfillmentId: selectedFulfillmentId,
           raw_result: manseryeok,
           year_pillar: `${manseryeok.nyeonju.gan.hangeul}${manseryeok.nyeonju.ji.hangeul}`,
           month_pillar: `${manseryeok.wolju.gan.hangeul}${manseryeok.wolju.ji.hangeul}`,
@@ -253,6 +268,7 @@ export default function ReportDetailPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          fulfillmentId: selectedFulfillmentId,
           fileName: selectedFile.name,
           mimeType: selectedFile.type || 'application/pdf',
           fileSizeBytes: selectedFile.size,
@@ -283,6 +299,7 @@ export default function ReportDetailPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          fulfillmentId: selectedFulfillmentId,
           storagePath: urlData.storagePath,
           nextVersionNumber: urlData.nextVersionNumber,
           expectedVersionNo: urlData.expectedVersionNo,
@@ -340,6 +357,7 @@ export default function ReportDetailPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          fulfillmentId: selectedFulfillmentId,
           decision,
           expectedVersion: order.report_file_version,
           rejectedReason: decision === 'reject' ? rejectedReason.trim() : null,
@@ -403,6 +421,38 @@ export default function ReportDetailPage() {
           )}
         </div>
       </nav>
+
+      {fulfillments.length > 1 && (
+        <div className="p-4 rounded-2xl border border-purple-500/30 bg-purple-950/20 space-y-2">
+          <p className="text-[11px] font-bold text-purple-200/80 tracking-wider">
+            동일 주문 내 복수 리포트 ({fulfillments.length}종) — 각 리포트를 독립적으로 제작·검수·승인할 수 있습니다.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {fulfillments.map((f: any) => {
+              const isSelected = f.id === selectedFulfillmentId
+              const fBadge = getStatusBadge({ report_status: f.report_status, report_review_status: f.review_status })
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    setFeedback(null)
+                    setSelectedFulfillmentId(f.id)
+                  }}
+                  className={`px-3.5 py-2 rounded-xl border text-xs font-bold transition-all flex items-center gap-2 ${
+                    isSelected
+                      ? 'bg-accent-gold/20 border-accent-gold text-accent-gold'
+                      : 'bg-white/[0.03] border-white/10 text-white/70 hover:border-white/25'
+                  }`}
+                >
+                  <span>{f.product_name}</span>
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full border ${fBadge.cls}`}>{fBadge.label}</span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {activeClaim && (
         <div className="p-4 rounded-2xl border border-red-500/50 bg-red-500/15 text-red-200 text-xs flex flex-wrap items-center justify-between gap-3">

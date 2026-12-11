@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { isServerPaymentEnabled, getPaymentMaintenanceResponse } from '@/lib/server/payment-config'
 import { createSupabaseAdminClient, getAuthenticatedServerUser } from '@/lib/server/supabase-admin'
 import { getShippingPolicy } from '@/lib/server/shipping-policy-repo'
+import { isMultiReportPurchaseActive } from '@/lib/server/report-fulfillment-service'
 import {
   listProductOptionsByProductIds,
   type ProductAddonRecord,
@@ -24,6 +25,7 @@ function createSupabaseOrderPrepareRepo(): OrderPrepareRepo {
 
   return {
     async findProductByIdentifier(identifier: string): Promise<ProductRecord | null> {
+      const colsWithPartner = 'id, product_id, slug, name, price, sale_price, is_sale_active, sale_start_at, sale_end_at, type, is_active, options, requires_partner_info'
       const colsWithSale = 'id, product_id, slug, name, price, sale_price, is_sale_active, sale_start_at, sale_end_at, type, is_active, options'
       const colsBase = 'id, product_id, slug, name, price, type, is_active, options'
 
@@ -41,7 +43,10 @@ function createSupabaseOrderPrepareRepo(): OrderPrepareRepo {
           .maybeSingle()
       }
 
-      let res = await runQuery(colsWithSale)
+      let res = await runQuery(colsWithPartner)
+      if (res.error && res.error.message.includes('does not exist')) {
+        res = await runQuery(colsWithSale)
+      }
       if (res.error && res.error.message.includes('does not exist')) {
         res = await runQuery(colsBase)
       }
@@ -105,6 +110,10 @@ function createSupabaseOrderPrepareRepo(): OrderPrepareRepo {
 
     async getShippingPolicy() {
       return await getShippingPolicy()
+    },
+
+    async isMultiReportPurchaseEnabled() {
+      return await isMultiReportPurchaseActive()
     },
 
     async createOrderAtomic(params: AtomicCreateOrderParams): Promise<AtomicCreateOrderResult> {

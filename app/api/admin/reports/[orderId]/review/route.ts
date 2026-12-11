@@ -23,22 +23,35 @@ export async function POST(
     if (!decision) {
       return NextResponse.json({ ok: false, code: 'INVALID_DECISION', message: 'approve 또는 reject만 허용됩니다.' }, { status: 400 })
     }
+    const fulfillmentId =
+      typeof body?.fulfillmentId === 'string' && body.fulfillmentId.trim() ? body.fulfillmentId.trim() : null
 
     const repo = createSupabaseAdminReportRepo()
-    const result = await reviewReportPdf(repo, {
-      adminUserId: adminUser.id,
-      orderId,
-      decision,
-      expectedVersion: Number(body?.expectedVersion),
-      rejectedReason: typeof body?.rejectedReason === 'string' ? body.rejectedReason : null,
-      serverIsTest: getServerPaymentTestMode(),
-    })
+    const result = fulfillmentId
+      ? await repo.reviewAndApproveReport({
+          adminUserId: adminUser.id,
+          orderId,
+          decision,
+          expectedVersion: Number(body?.expectedVersion),
+          rejectedReason: typeof body?.rejectedReason === 'string' ? body.rejectedReason : null,
+          serverIsTest: getServerPaymentTestMode(),
+          fulfillmentId,
+        })
+      : await reviewReportPdf(repo, {
+          adminUserId: adminUser.id,
+          orderId,
+          decision,
+          expectedVersion: Number(body?.expectedVersion),
+          rejectedReason: typeof body?.rejectedReason === 'string' ? body.rejectedReason : null,
+          serverIsTest: getServerPaymentTestMode(),
+        })
 
     if (decision === 'approve' && result.report_review_status === 'approved') {
       await triggerOrderEmailSafe({
         orderId,
         emailType: 'report_ready',
         reportVersionNo: result.version_no,
+        fulfillmentId: result.fulfillment_id ?? fulfillmentId ?? null,
       })
     }
 

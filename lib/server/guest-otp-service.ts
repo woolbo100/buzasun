@@ -2,6 +2,7 @@ import crypto from 'crypto'
 import type { EmailSender } from './email-sender'
 import { createSupabaseAdminClient } from './supabase-admin'
 import { isMultiFileEnabled } from './feature-flags'
+import { listReportFulfillmentsByOrderIds, type ReportFulfillmentRecord } from './report-fulfillment-service'
 import {
   determineCustomerClaimEligibility,
   getReturnRoundTripShippingFee,
@@ -312,7 +313,7 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
     const isReportApproved = order.report_review_status === 'approved' && (order.report_file_version || 0) > 0
 
     const multiFileOn = isMultiFileEnabled()
-    const [ebookRowsRes, ebookAssetsRes, reportAssetsRes, claimsMap, dlCountRes, returnRoundTripShippingFee] =
+    const [ebookRowsRes, ebookAssetsRes, reportAssetsRes, claimsMap, dlCountRes, returnRoundTripShippingFee, fulfillmentsMap] =
       await Promise.all([
         ebookIds.length > 0
           ? this.admin.from('ebooks').select('id, title').in('id', ebookIds)
@@ -327,10 +328,10 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
               .order('sort_order', { ascending: true })
               .order('created_at', { ascending: true })
           : Promise.resolve({ data: [] as any[], error: null }),
-        multiFileOn && hasReportEntitlement && isReportApproved
+        multiFileOn && hasReportEntitlement
           ? this.admin
               .from('delivery_assets')
-              .select('id, display_name, file_ext, file_size_bytes, current_version_no, sort_order')
+              .select('id, fulfillment_id, display_name, file_ext, file_size_bytes, current_version_no, sort_order')
               .eq('owner_type', 'report')
               .eq('order_id', order.id)
               .eq('is_active', true)
@@ -344,6 +345,7 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
           .eq('order_id', order.id)
           .eq('status', 'issued'),
         getReturnRoundTripShippingFee(),
+        hasReportEntitlement ? listReportFulfillmentsByOrderIds([String(order.id)]) : Promise.resolve(new Map()),
       ])
 
     const orderClaims = (claimsMap.get(String(order.id)) || []).map(sanitizeClaimForCustomer)
@@ -384,6 +386,7 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
     if (!reportAssetsRes.error) {
       reportAssets = (reportAssetsRes.data || []).map((a: any) => ({
         id: a.id,
+        fulfillment_id: a.fulfillment_id ?? null,
         display_name: a.display_name,
         file_ext: a.file_ext,
         file_size_bytes: a.file_size_bytes,
@@ -392,18 +395,33 @@ export class SupabaseGuestOtpRepo implements GuestOtpRepo {
       }))
     }
 
-    const enrichedEntitlements: GuestOrderEntitlementView[] = activeEntitlements.map((e) => ({
-      ...e,
-      ebook_title: e.ebook_id ? ebookTitleMap.get(e.ebook_id) ?? null : null,
-      additional_files:
-        e.entitlement_type === 'ebook'
-          ? e.ebook_id
-            ? ebookAssetsMap.get(e.ebook_id) || []
-            : []
-          : isReportApproved
-          ? reportAssets
-          : [],
-    }))
+    const orderFulfillments: ReportFulfillmentRecord[] = fulfillmentsMap.get(String(order.id)) || []
+    const enrichedEntitlements: GuestOrderEntitlementView[] = activeEntitlements.map((e) => {
+      if (e.entitlement_type === 'ebook') {
+        return {
+          ...e,
+          ebook_title: e.ebook_id ? ebookTitleMap.get(e.ebook_id) ?? null : null,
+          additional_files: e.ebook_id ? ebookAssetsMap.get(e.ebook_id) || [] : [],
+        }
+      }
+      const entItemId = (e as { order_item_id?: string | null }).order_item_id ?? null
+      const matchedF =
+        (entItemId ? orderFulfillments.find((f: ReportFulfillmentRecord) => f.order_item_id === entItemId) : null) ||
+        (orderFulfillments.length === 1 ? orderFulfillments[0] : null)
+      const fApproved = matchedF ? matchedF.review_status === 'approved' && matchedF.file_version > 0 : isReportApproved
+      const scopedAssets = matchedF
+        ? reportAssets.filter((a: any) => !a.fulfillment_id || a.fulfillment_id === matchedF.id)
+        : reportAssets
+      return {
+        ...e,
+        ebook_title: matchedF?.product_name ?? null,
+        fulfillment_id: matchedF?.id ?? null,
+        report_status: matchedF?.report_status ?? order.report_status,
+        report_review_status: matchedF?.review_status ?? order.report_review_status,
+        report_file_version: matchedF?.file_version ?? order.report_file_version,
+        additional_files: fApproved ? scopedAssets : [],
+      } as GuestOrderEntitlementView
+    })
 
     return {
       id: order.id,

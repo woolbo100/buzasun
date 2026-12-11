@@ -236,8 +236,12 @@ function AdminReportsContent() {
             const reportItemName = report.order_items?.[0]?.product_name || report.product_name
             const hasPdf = Boolean(report.report_file_path)
 
+            const detailHref = report.fulfillment_id
+              ? `/admin/reports/${report.id}?fulfillmentId=${encodeURIComponent(report.fulfillment_id)}`
+              : `/admin/reports/${report.id}`
+
             return (
-              <Link key={report.id} href={`/admin/reports/${report.id}`} className="group">
+              <Link key={report.fulfillment_id || report.id} href={detailHref} className="group">
                 <div className="gungjung-glass p-6 border border-white/5 rounded-[1.75rem] hover:border-accent-gold/30 transition-all flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
                   <div className="flex items-start gap-5">
                     <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-accent-gold/20 to-purple-500/20 flex items-center justify-center border border-white/10 shrink-0">

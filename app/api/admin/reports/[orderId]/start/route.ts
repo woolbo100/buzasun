@@ -15,12 +15,16 @@ export async function POST(
   try {
     const adminUser = await requireAdminUser(request)
     const orderId = String(params?.orderId || '').trim()
+    const body = await request.json().catch(() => ({}))
+    const fulfillmentId =
+      typeof body?.fulfillmentId === 'string' && body.fulfillmentId.trim() ? body.fulfillmentId.trim() : null
     const repo = createSupabaseAdminReportRepo()
 
     const result = await repo.startReportWriting({
       orderId,
       adminUserId: adminUser.id,
       serverIsTest: getServerPaymentTestMode(),
+      fulfillmentId,
     })
 
     return NextResponse.json({ ok: true, result })

@@ -157,37 +157,43 @@ export function createSupabaseAdminReportRepo(): AdminReportRepository {
     },
 
     async startReportWriting(params) {
-      const { data, error } = await admin.rpc('start_report_writing', {
+      const rpcArgs: Record<string, unknown> = {
         p_order_id: params.orderId,
         p_admin_user_id: params.adminUserId,
         p_server_is_test: params.serverIsTest,
-      })
+      }
+      if (params.fulfillmentId) rpcArgs.p_fulfillment_id = params.fulfillmentId
+      const { data, error } = await admin.rpc('start_report_writing', rpcArgs)
       if (error) throw new Error(error.message)
       return data
     },
 
     async recordReportPdfUpload(params) {
-      const { data, error } = await admin.rpc('record_report_pdf_upload', {
+      const rpcArgs: Record<string, unknown> = {
         p_order_id: params.orderId,
         p_admin_user_id: params.adminUserId,
         p_storage_path: params.storagePath,
         p_server_is_test: params.serverIsTest,
         p_file_sha256: params.fileSha256,
         p_file_size_bytes: params.fileSizeBytes,
-      })
+      }
+      if (params.fulfillmentId) rpcArgs.p_fulfillment_id = params.fulfillmentId
+      const { data, error } = await admin.rpc('record_report_pdf_upload', rpcArgs)
       if (error) throw new Error(error.message)
       return data
     },
 
     async reviewAndApproveReport(params) {
-      const { data, error } = await admin.rpc('review_and_approve_report', {
+      const rpcArgs: Record<string, unknown> = {
         p_order_id: params.orderId,
         p_admin_user_id: params.adminUserId,
         p_decision: params.decision,
         p_expected_version: params.expectedVersion,
         p_server_is_test: params.serverIsTest,
         p_rejected_reason: params.rejectedReason,
-      })
+      }
+      if (params.fulfillmentId) rpcArgs.p_fulfillment_id = params.fulfillmentId
+      const { data, error } = await admin.rpc('review_and_approve_report', rpcArgs)
       if (error) throw new Error(error.message)
       return data
     },

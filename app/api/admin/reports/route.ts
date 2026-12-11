@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { requireAdminUser, AdminAuthError } from '@/lib/server/admin-auth'
+import { listReportFulfillmentsByOrderIds } from '@/lib/server/report-fulfillment-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -83,7 +84,42 @@ export async function GET(request: Request) {
 
     if (error) throw new Error(error.message)
 
-    const allReports = (data || []) as ReportRow[]
+    const rawOrders = (data || []) as Array<ReportRow & { id: string; product_name?: string | null; product_title?: string | null }>
+    const orderIds = rawOrders.map((o) => String(o.id))
+    const fulfillmentsByOrder = await listReportFulfillmentsByOrderIds(orderIds)
+
+    // report_fulfillments가 존재하면 리포트 1건 = 1행으로 전개 (복수 리포트 독립 관리), 없으면 기존 단일 주문 행 유지
+    const allReports: ReportRow[] = []
+    for (const order of rawOrders) {
+      const fList = fulfillmentsByOrder.get(String(order.id)) || []
+      if (fList.length > 0) {
+        for (const f of fList) {
+          allReports.push({
+            ...order,
+            fulfillment_id: f.id,
+            order_item_id: f.order_item_id,
+            product_name: f.product_name,
+            product_title: f.product_name,
+            product_slug: f.product_slug,
+            requires_partner_info: f.requires_partner_info,
+            report_status: f.report_status,
+            report_review_status: f.review_status,
+            report_file_version: f.file_version,
+            report_file_path: f.file_path,
+            report_delivered_at: f.delivered_at,
+            is_multi_report_order: fList.length > 1,
+            order_report_count: fList.length,
+          })
+        }
+      } else {
+        allReports.push({
+          ...order,
+          fulfillment_id: null,
+          is_multi_report_order: false,
+          order_report_count: 1,
+        })
+      }
+    }
 
     const counts: Record<ReportFilterKey, number> = {
       all: allReports.length,

@@ -64,6 +64,7 @@ interface LibraryEbook {
 
 interface LibraryReport {
   entitlementId: string
+  fulfillmentId?: string | null
   orderId: string
   merchantUid: string
   title: string
@@ -644,7 +645,7 @@ function MyPageContent() {
                                   triggerDownload({
                                     key: dlKey,
                                     endpoint: '/api/downloads/report',
-                                    payload: { orderId: rep.orderId },
+                                    payload: { orderId: rep.orderId, fulfillmentId: rep.fulfillmentId || undefined },
                                   })
                                 }
                                 className="w-full py-3 rounded-xl bg-[#6B1D2F] hover:bg-[#551423] text-[#FAF5EC] text-sm font-bold flex items-center justify-center gap-2 transition-colors disabled:opacity-40"
@@ -683,7 +684,7 @@ function MyPageContent() {
                                       triggerDownload({
                                         key: dlKey,
                                         endpoint: '/api/downloads/report',
-                                        payload: { orderId: rep.orderId },
+                                        payload: { orderId: rep.orderId, fulfillmentId: rep.fulfillmentId || undefined },
                                       })
                                     }
                                     className="px-3 py-1.5 rounded-lg bg-[#6B1D2F] text-[#FAF5EC] font-bold"
@@ -718,7 +719,7 @@ function MyPageContent() {
                                             triggerDownload({
                                               key: assetKey,
                                               endpoint: '/api/downloads/report',
-                                              payload: { orderId: rep.orderId, assetId: file.id },
+                                              payload: { orderId: rep.orderId, fulfillmentId: rep.fulfillmentId || undefined, assetId: file.id },
                                             })
                                           }
                                           className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F1E5] hover:bg-[#EFE5D3] border border-[#D8C7AE] text-[#3B151E] text-xs font-bold flex items-center justify-between gap-2 transition-colors disabled:opacity-40"

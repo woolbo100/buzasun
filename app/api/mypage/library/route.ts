@@ -4,6 +4,7 @@ import { getServerPaymentTestMode } from '@/lib/server/admin-report-repo'
 import { NO_CACHE_HEADERS } from '@/lib/server/customer-download-repo'
 import { extractReportBirthSummary } from '@/lib/report-birth-info'
 import { isMultiFileEnabled } from '@/lib/server/feature-flags'
+import { listReportFulfillmentsByOrderIds } from '@/lib/server/report-fulfillment-service'
 import {
   determineCustomerClaimEligibility,
   getReturnRoundTripShippingFee,
@@ -119,6 +120,7 @@ export async function GET(request: Request) {
       claimsByOrderMap,
       downloadLogsRes,
       returnRoundTripShippingFee,
+      fulfillmentsByOrderMap,
     ] = await Promise.all([
       ebookIds.size > 0
         ? admin
@@ -161,6 +163,7 @@ export async function GET(request: Request) {
             .eq('status', 'issued')
         : Promise.resolve({ data: [] as any[], error: null }),
       getReturnRoundTripShippingFee(),
+      listReportFulfillmentsByOrderIds(orderIds),
     ])
 
     const downloadCountByOrder = new Map<string, number>()
@@ -251,21 +254,44 @@ export async function GET(request: Request) {
             })
           } else if (ent.entitlement_type === 'report') {
             const orderItem = (o.order_items || []).find((i: any) => i.id === ent.order_item_id)
-            const stageInfo = mapCustomerReportStage(o)
-            const canDownload = o.report_review_status === 'approved' && (o.report_file_version || 0) > 0
+            const orderFulfillments = fulfillmentsByOrderMap.get(String(o.id)) || []
+            const matchedFulfillment =
+              orderFulfillments.find((f) => f.order_item_id === ent.order_item_id) ||
+              (orderFulfillments.length === 1 ? orderFulfillments[0] : null)
+
+            const stageSource = matchedFulfillment
+              ? {
+                  report_status: matchedFulfillment.report_status,
+                  report_review_status: matchedFulfillment.review_status,
+                }
+              : o
+            const stageInfo = mapCustomerReportStage(stageSource)
+            const effVersion = matchedFulfillment ? matchedFulfillment.file_version : o.report_file_version
+            const effApproved = matchedFulfillment
+              ? matchedFulfillment.review_status === 'approved'
+              : o.report_review_status === 'approved'
+            const effDeliveredAt = matchedFulfillment ? matchedFulfillment.delivered_at : o.report_delivered_at
+            const canDownload = Boolean(effApproved && (effVersion || 0) > 0)
+
+            const allOrderAssets = reportAssetsMap.get(o.id) || []
+            const scopedAssets = matchedFulfillment
+              ? allOrderAssets.filter((a: any) => !a.fulfillmentId || a.fulfillmentId === matchedFulfillment.id)
+              : allOrderAssets
 
             libraryReports.push({
               entitlementId: ent.id,
+              fulfillmentId: matchedFulfillment?.id || null,
+              orderItemId: ent.order_item_id || null,
               orderId: o.id,
               merchantUid: o.merchant_uid,
-              title: orderItem?.product_name || o.product_name,
+              title: matchedFulfillment?.product_name || orderItem?.product_name || o.product_name,
               purchasedAt: o.created_at,
               stage: stageInfo.stage,
               stageLabel: stageInfo.label,
-              version: o.report_file_version ? `v${o.report_file_version}` : null,
-              deliveredAt: o.report_delivered_at,
+              version: effVersion ? `v${effVersion}` : null,
+              deliveredAt: effDeliveredAt,
               canDownload,
-              additionalFiles: canDownload ? reportAssetsMap.get(o.id) || [] : [],
+              additionalFiles: canDownload ? scopedAssets : [],
             })
           }
         }

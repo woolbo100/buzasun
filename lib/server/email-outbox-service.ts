@@ -185,6 +185,7 @@ export function buildEmailIdempotencyKey(params: {
   userId?: string | null
   paymentId?: string | null
   reportVersionNo?: number | null
+  fulfillmentId?: string | null
   claimId?: string | null
 }): string {
   switch (params.emailType) {
@@ -193,6 +194,9 @@ export function buildEmailIdempotencyKey(params: {
     case 'bank_deposit_guide':
       return `bank_deposit_guide:${params.orderId}`
     case 'report_ready':
+      if (params.fulfillmentId) {
+        return `report_ready:${params.orderId}:${params.fulfillmentId}:v${params.reportVersionNo ?? 1}`
+      }
       return `report_ready:${params.orderId}:v${params.reportVersionNo ?? 1}`
     case 'order_cancelled':
       return `order_cancelled:${params.orderId}`
@@ -392,6 +396,7 @@ export async function enqueueOrderEmail(
     emailType: OrderEmailType
     paymentId?: string | null
     reportVersionNo?: number | null
+    fulfillmentId?: string | null
     claimId?: string | null
   }
 ): Promise<{ enqueued: boolean; job?: EmailOutboxJob; deduplicated?: boolean; reason?: string }> {
@@ -417,6 +422,7 @@ export async function enqueueOrderEmail(
     orderId: input.orderId,
     paymentId: effectivePaymentId,
     reportVersionNo: effectiveVersion,
+    fulfillmentId: input.fulfillmentId ?? null,
     claimId: effectiveClaimId,
   })
 

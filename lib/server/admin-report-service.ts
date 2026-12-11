@@ -84,7 +84,12 @@ export interface AdminReportRepository {
   inspectStoragePdf(bucket: string, path: string, maxBytes: number): Promise<InspectedPdfResult>
   removeStorageFile(bucket: string, path: string): Promise<void>
   createSignedReadUrl(bucket: string, path: string, expiresInSeconds: number): Promise<string>
-  startReportWriting(params: { orderId: string; adminUserId: string; serverIsTest: boolean }): Promise<any>
+  startReportWriting(params: {
+    orderId: string
+    adminUserId: string
+    serverIsTest: boolean
+    fulfillmentId?: string | null
+  }): Promise<any>
   recordReportPdfUpload(params: {
     orderId: string
     adminUserId: string
@@ -92,6 +97,7 @@ export interface AdminReportRepository {
     serverIsTest: boolean
     fileSha256: string
     fileSizeBytes: number
+    fulfillmentId?: string | null
   }): Promise<any>
   reviewAndApproveReport(params: {
     orderId: string
@@ -100,6 +106,7 @@ export interface AdminReportRepository {
     expectedVersion: number
     serverIsTest: boolean
     rejectedReason: string | null
+    fulfillmentId?: string | null
   }): Promise<any>
   insertAuditLog(params: {
     adminUserId: string

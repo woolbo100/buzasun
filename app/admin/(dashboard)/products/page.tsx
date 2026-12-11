@@ -44,6 +44,7 @@ export default function AdminProductsPage() {
     is_active: true,
     featured: false,
     requires_shipping: false,
+    requires_partner_info: false,
     in_stock: true,
     sort_order: 0,
     detail_path: "",
@@ -140,6 +141,7 @@ export default function AdminProductsPage() {
         is_active: formData.is_active,
         featured: formData.featured,
         requires_shipping: formData.requires_shipping,
+        requires_partner_info: formData.type === 'digital_report' ? Boolean(formData.requires_partner_info) : false,
         in_stock: formData.in_stock,
         sort_order: formData.sort_order,
         detail_path: formData.detail_path,
@@ -201,6 +203,7 @@ export default function AdminProductsPage() {
       is_active: true,
       featured: false,
       requires_shipping: false,
+    requires_partner_info: false,
       in_stock: true,
       sort_order: 0,
       detail_path: "",
@@ -310,6 +313,7 @@ export default function AdminProductsPage() {
       is_active: product.is_active,
       featured: product.featured,
       requires_shipping: product.requires_shipping || false,
+      requires_partner_info: Boolean((product as { requires_partner_info?: boolean }).requires_partner_info),
       in_stock: product.in_stock ?? true,
       sort_order: product.sort_order || 0,
       detail_path: product.detail_path || `${(product.type || 'physical') === 'physical' ? '/shop' : '/reports'}/${product.slug}`,
@@ -895,6 +899,21 @@ export default function AdminProductsPage() {
                         </div>
                         <input type="checkbox" className="w-6 h-6 rounded-lg accent-blue-400" checked={formData.requires_shipping} onChange={e => setFormData({...formData, requires_shipping: e.target.checked})} />
                       </div>
+
+                      {formData.type === 'digital_report' && (
+                        <div className="flex items-center justify-between p-4 rounded-2xl bg-white/[0.02] border border-white/5">
+                          <div className="space-y-0.5">
+                            <p className="text-sm font-bold">상대방 출생정보가 필요한 리포트</p>
+                            <p className="text-[10px] text-white/30">궁합 등 상대방 생년월일이 필요한 리포트일 경우 체크하세요.</p>
+                          </div>
+                          <input
+                            type="checkbox"
+                            className="w-6 h-6 rounded-lg accent-purple-400"
+                            checked={Boolean(formData.requires_partner_info)}
+                            onChange={e => setFormData({ ...formData, requires_partner_info: e.target.checked })}
+                          />
+                        </div>
+                      )}
                       
                       <div className="space-y-4 p-4 rounded-2xl bg-accent-gold/5 border border-accent-gold/10">
                         <div className="space-y-2">
