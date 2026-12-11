@@ -1,4 +1,8 @@
 import { resolveEffectiveProductPricing, DEFAULT_SHIPPING_POLICY, type ShippingPolicy } from '../pricing'
+import {
+  resolveCustomerIdentity,
+  resolveValidLivePurchaseTimestampMs,
+} from './admin-orders-service'
 
 if (typeof window !== 'undefined') {
   throw new Error('lib/server/admin-dashboard-service must only be used on the server')
@@ -37,6 +41,7 @@ export interface DashboardOrderRow {
   merchant_uid: string | null
   user_id: string | null
   buyer_type: string | null
+  customer_email?: string | null
   product_name: string | null
   product_title: string | null
   payment_method: string | null
@@ -104,6 +109,25 @@ export interface DashboardDownloadLogRow {
   status: string
 }
 
+export interface DashboardClaimRow {
+  id: string
+  order_id: string
+  request_type: string
+  status: string
+  actual_refunded_amount?: number | null
+  completed_at?: string | null
+  created_at: string
+}
+
+export interface DashboardReportFulfillmentRow {
+  id: string
+  order_id: string
+  order_item_id?: string | null
+  report_status: string | null
+  report_review_status: string | null
+  report_delivered_at: string | null
+}
+
 export interface DashboardRawInput {
   orders: DashboardOrderRow[]
   orderItems: DashboardOrderItemRow[]
@@ -114,6 +138,8 @@ export interface DashboardRawInput {
   profiles: DashboardProfileRow[]
   emailOutbox: DashboardEmailOutboxRow[]
   downloadLogs: DashboardDownloadLogRow[]
+  claims?: DashboardClaimRow[]
+  reportFulfillments?: DashboardReportFulfillmentRow[]
   shippingPolicy: ShippingPolicy
 }
 
@@ -166,6 +192,7 @@ export interface AdminDashboardResult {
     totalMemberCount: number
     newMemberCount: number
     shippingFeeTotal: number
+    fullRefundAmount: number
     partialRefundOrderCount: number
     partialRefundAmount: number
   }
@@ -205,11 +232,21 @@ export interface AdminDashboardResult {
     unpaidPhysicalCount: number
     totalShippable: number
   }
+  claims: {
+    requested: number
+    reviewing: number
+    returnWaiting: number
+    approvedWaitingRefund: number
+    completed: number
+    activeTotal: number
+  }
   catalogAndCustomers: {
     totalMembers: number
     newMembers: number
     memberOrders: number
     guestOrders: number
+    firstPurchaseCustomers: number
+    repeatPurchaseCustomers: number
     activeProducts: number
     inactiveProducts: number
     saleActiveProducts: number
@@ -402,6 +439,54 @@ export function computeAdminDashboardData(
     paymentsByOrderId.set(p.order_id, arr)
   }
 
+  const fulfillmentsByOrderId = new Map<string, DashboardReportFulfillmentRow[]>()
+  for (const rf of raw.reportFulfillments || []) {
+    const arr = fulfillmentsByOrderId.get(rf.order_id) || []
+    arr.push(rf)
+    fulfillmentsByOrderId.set(rf.order_id, arr)
+  }
+
+  const scopedOrderIds = new Set(scopedOrders.map((o) => o.id))
+  const scopedClaims = (raw.claims || []).filter((c) => scopedOrderIds.has(c.order_id))
+  const completedRefundClaimsByOrderId = new Map<string, DashboardClaimRow[]>()
+  for (const c of scopedClaims) {
+    if (
+      c.status === 'completed' &&
+      typeof c.actual_refunded_amount === 'number' &&
+      c.actual_refunded_amount > 0
+    ) {
+      const arr = completedRefundClaimsByOrderId.get(c.order_id) || []
+      arr.push(c)
+      completedRefundClaimsByOrderId.set(c.order_id, arr)
+    }
+  }
+
+  let claimRequested = 0
+  let claimReviewing = 0
+  let claimReturnWaiting = 0
+  let claimApprovedWaitingRefund = 0
+  let claimCompleted = 0
+  const activeClaimOrderIds = new Set<string>()
+  for (const c of scopedClaims) {
+    if (c.status === 'requested') {
+      claimRequested++
+      activeClaimOrderIds.add(c.order_id)
+    } else if (c.status === 'reviewing') {
+      claimReviewing++
+      activeClaimOrderIds.add(c.order_id)
+    } else if (c.status === 'return_requested' || c.status === 'return_received') {
+      claimReturnWaiting++
+      activeClaimOrderIds.add(c.order_id)
+    } else if (c.status === 'approved') {
+      claimApprovedWaitingRefund++
+      activeClaimOrderIds.add(c.order_id)
+    } else if (c.status === 'completed') {
+      claimCompleted++
+    }
+  }
+  const claimActiveTotal =
+    claimRequested + claimReviewing + claimReturnWaiting + claimApprovedWaitingRefund
+
   // 일별 매출 추이 버킷 초기화 (최근 30일)
   const dailyMap = new Map<string, DailySalesPoint>()
   for (const d of keys30d) {
@@ -425,6 +510,7 @@ export function computeAdminDashboardData(
   let paidOrderCount = 0
   let awaitingDepositCount = 0
   let shippingFeeTotal = 0
+  let fullRefundAmount = 0
   let partialRefundOrderCount = 0
   let partialRefundAmount = 0
   let memberOrders = 0
@@ -451,7 +537,7 @@ export function computeAdminDashboardData(
   let shippingShipped = 0
   let shippingDelivered = 0
   let unpaidPhysicalCount = 0
-  let refundReviewNeeded = 0
+  const refundReviewOrderIds = new Set<string>(activeClaimOrderIds)
 
   for (const o of scopedOrders) {
     const orderItems = itemsByOrderId.get(o.id) || []
@@ -471,7 +557,7 @@ export function computeAdminDashboardData(
       o.refund_status &&
       ['requested', 'partial_review_required', 'failed_needs_review'].includes(o.refund_status)
     ) {
-      refundReviewNeeded++
+      refundReviewOrderIds.add(o.id)
     }
 
     const hasPhysical = orderItems.some((i) => i.product_type === 'physical')
@@ -557,71 +643,133 @@ export function computeAdminDashboardData(
           }
           productRankMap.set(pKey, existingProd)
         }
+      }
+    }
 
-        if (
-          o.refund_status === 'partial_refunded' ||
-          o.refund_status === 'partial_review_required'
-        ) {
-          partialRefundOrderCount += 1
-          partialRefundAmount += Number(
-            verifiedPay?.cancelled_amount || o.refund_amount || 0
-          )
+    // 확정 환불 금액 및 일자(KST) — 여러 차례 부분 환불이 발생해도 주문별 누적 환불액을 1회만 차감(중복 차감·결제액 초과 방지)
+    const paidCap = verifiedPay
+      ? Number(verifiedPay.amount || 0)
+      : Number(o.total_amount ?? o.amount ?? 0)
+    const hasConfirmedRefundStatus =
+      ['환불완료', '취소완료'].includes(o.payment_status) ||
+      ['completed', 'refunded', 'partial_refunded', 'partial_review_required'].includes(
+        o.refund_status || ''
+      )
+    const rawCancelledAmt = verifiedPay
+      ? Math.max(
+          Number(verifiedPay.cancelled_amount || 0),
+          hasConfirmedRefundStatus ? Number(o.refund_amount || 0) : 0
+        )
+      : hasConfirmedRefundStatus
+      ? Number(o.refund_amount || 0)
+      : 0
+    const cancelledAmt = Math.min(Math.max(0, paidCap), Math.max(0, rawCancelledAmt))
+
+    if (cancelledAmt > 0 && isVerifiedPaidRecord) {
+      const isPartialRefundOrder =
+        o.refund_status === 'partial_refunded' ||
+        o.refund_status === 'partial_review_required' ||
+        (paidCap > 0 && cancelledAmt < paidCap)
+      const fallbackRefundDateKey = toKstDateKey(
+        o.refund_completed_at || o.refunded_at || verifiedPay?.updated_at || o.updated_at || o.created_at
+      )
+
+      // 회차별 실제 환불 이력(order_claim_requests.actual_refunded_amount + completed_at)이 존재하면 각 확정일별로 분할 집계
+      const completedClaims = completedRefundClaimsByOrderId.get(o.id) || []
+      const refundEvents: Array<{ dateKey: string | null; amount: number }> = []
+      let remainingCap = cancelledAmt
+      for (const cl of completedClaims) {
+        if (remainingCap <= 0) break
+        const amt = Math.min(remainingCap, Math.max(0, Number(cl.actual_refunded_amount || 0)))
+        if (amt <= 0) continue
+        remainingCap -= amt
+        refundEvents.push({
+          dateKey: toKstDateKey(cl.completed_at || cl.created_at) || fallbackRefundDateKey,
+          amount: amt,
+        })
+      }
+      // 클레임 이력이 없거나(관리자 직접 수동 환불) 클레임 합계 외 잔여 환불액이 있으면 주문 확정일 기준으로 1회 반영 (임의 추정 분할 없음)
+      if (remainingCap > 0) {
+        refundEvents.push({
+          dateKey: fallbackRefundDateKey,
+          amount: remainingCap,
+        })
+      }
+
+      let countedPartialOrderInPeriod = false
+      for (const ev of refundEvents) {
+        if (ev.dateKey === todayKey) {
+          todayRefundedAmount += ev.amount
+          todayRefundCount += 1
+        }
+        if (ev.dateKey && ev.dateKey.slice(0, 7) === monthKey) {
+          monthRefundedAmount += ev.amount
+        }
+        if (ev.dateKey && dailyMap.has(ev.dateKey)) {
+          const pt = dailyMap.get(ev.dateKey)!
+          pt.refundedAmount += ev.amount
+        }
+        if (isDateInPeriod(ev.dateKey, period, todayKey, start7d, start30d)) {
+          periodRefundedAmount += ev.amount
+          if (isPartialRefundOrder) {
+            if (!countedPartialOrderInPeriod) {
+              partialRefundOrderCount += 1
+              countedPartialOrderInPeriod = true
+            }
+            partialRefundAmount += ev.amount
+          } else {
+            fullRefundAmount += ev.amount
+          }
         }
       }
     }
 
-    // 확정 환불 금액 및 일자(KST)
-    const cancelledAmt = verifiedPay
-      ? Number(verifiedPay.cancelled_amount || 0)
-      : ['환불완료', '취소완료'].includes(o.payment_status) ||
-        o.refund_status === 'refunded' ||
-        o.refund_status === 'partial_refunded'
-      ? Number(o.refund_amount || 0)
-      : 0
-
-    if (cancelledAmt > 0 && isVerifiedPaidRecord) {
-      const refundDateKey = toKstDateKey(
-        o.refund_completed_at || o.refunded_at || verifiedPay?.updated_at || o.updated_at || o.created_at
-      )
-      if (refundDateKey === todayKey) {
-        todayRefundedAmount += cancelledAmt
-        todayRefundCount += 1
-      }
-      if (refundDateKey && refundDateKey.slice(0, 7) === monthKey) {
-        monthRefundedAmount += cancelledAmt
-      }
-      if (refundDateKey && dailyMap.has(refundDateKey)) {
-        const pt = dailyMap.get(refundDateKey)!
-        pt.refundedAmount += cancelledAmt
-      }
-      if (isDateInPeriod(refundDateKey, period, todayKey, start7d, start30d)) {
-        periodRefundedAmount += cancelledAmt
-      }
-    }
-
-    // 리포트 제작 관리 현황 (결제완료 & 미환불 건만, 상호배타적 6단계)
+    // 리포트 제작 관리 현황 (결제완료 & 미환불/부분환불 건, 복수 리포트는 report_fulfillments 개별 건수 기준)
     const isActivePaidFulfillable =
       o.payment_status === '결제완료' &&
       ['paid', 'preparing', 'shipped', 'delivered'].includes(o.order_status || 'paid') &&
-      (o.refund_status || 'none') === 'none'
+      ['none', 'partial_refunded'].includes(o.refund_status || 'none')
 
     if (isActivePaidFulfillable && hasReport) {
-      if (
-        o.report_review_status === 'delivered' ||
-        o.report_status === '발송완료' ||
-        Boolean(o.report_delivered_at)
-      ) {
-        reportDelivered++
-      } else if (o.report_review_status === 'approved') {
-        reportApproved++
-      } else if (o.report_review_status === 'rejected') {
-        reportRejected++
-      } else if (o.report_review_status === 'pending_review') {
-        reportPendingReview++
-      } else if (o.report_review_status === 'writing' || o.report_status === '작성중') {
-        reportWriting++
+      const orderFulfillments = fulfillmentsByOrderId.get(o.id) || []
+      if (orderFulfillments.length > 0) {
+        for (const rf of orderFulfillments) {
+          if (
+            rf.report_review_status === 'delivered' ||
+            rf.report_status === '발송완료' ||
+            Boolean(rf.report_delivered_at)
+          ) {
+            reportDelivered++
+          } else if (rf.report_review_status === 'approved') {
+            reportApproved++
+          } else if (rf.report_review_status === 'rejected') {
+            reportRejected++
+          } else if (rf.report_review_status === 'pending_review') {
+            reportPendingReview++
+          } else if (rf.report_review_status === 'writing' || rf.report_status === '작성중') {
+            reportWriting++
+          } else {
+            reportReceived++
+          }
+        }
       } else {
-        reportReceived++
+        if (
+          o.report_review_status === 'delivered' ||
+          o.report_status === '발송완료' ||
+          Boolean(o.report_delivered_at)
+        ) {
+          reportDelivered++
+        } else if (o.report_review_status === 'approved') {
+          reportApproved++
+        } else if (o.report_review_status === 'rejected') {
+          reportRejected++
+        } else if (o.report_review_status === 'pending_review') {
+          reportPendingReview++
+        } else if (o.report_review_status === 'writing' || o.report_status === '작성중') {
+          reportWriting++
+        } else {
+          reportReceived++
+        }
       }
     }
 
@@ -647,6 +795,31 @@ export function computeAdminDashboardData(
   const newMembers = memberProfiles.filter((p) =>
     isDateInPeriod(toKstDateKey(p.created_at), period, todayKey, start7d, start30d)
   ).length
+
+  // 첫 구매 / 재구매 고객 집계 (STEP 06 유효 구매·고객 식별 로직 재사용 — 실제 운영 데이터 기준)
+  const customerValidPurchaseCounts = new Map<string, number>()
+  for (const o of raw.orders) {
+    const orderForRule = {
+      ...o,
+      payments: paymentsByOrderId.get(o.id) || [],
+    }
+    const validTs = resolveValidLivePurchaseTimestampMs(orderForRule)
+    if (validTs === null) continue
+    const identity = resolveCustomerIdentity(orderForRule)
+    if (!identity) continue
+    customerValidPurchaseCounts.set(
+      identity.key,
+      (customerValidPurchaseCounts.get(identity.key) || 0) + 1
+    )
+  }
+  let firstPurchaseCustomers = 0
+  let repeatPurchaseCustomers = 0
+  for (const cnt of customerValidPurchaseCounts.values()) {
+    if (cnt === 1) firstPurchaseCustomers++
+    else if (cnt >= 2) repeatPurchaseCustomers++
+  }
+
+  const refundReviewNeeded = refundReviewOrderIds.size
 
   // 상품/전자책/할인/판매준비 상태
   const activeEbookByProductId = new Map<string, DashboardEbookRow>()
@@ -762,6 +935,7 @@ export function computeAdminDashboardData(
       totalMemberCount: totalMembers,
       newMemberCount: newMembers,
       shippingFeeTotal,
+      fullRefundAmount,
       partialRefundOrderCount,
       partialRefundAmount,
     },
@@ -804,11 +978,21 @@ export function computeAdminDashboardData(
       unpaidPhysicalCount,
       totalShippable: shippingPending + shippingPreparing + shippingShipped + shippingDelivered,
     },
+    claims: {
+      requested: claimRequested,
+      reviewing: claimReviewing,
+      returnWaiting: claimReturnWaiting,
+      approvedWaitingRefund: claimApprovedWaitingRefund,
+      completed: claimCompleted,
+      activeTotal: claimActiveTotal,
+    },
     catalogAndCustomers: {
       totalMembers,
       newMembers,
       memberOrders,
       guestOrders,
+      firstPurchaseCustomers,
+      repeatPurchaseCustomers,
       activeProducts,
       inactiveProducts,
       saleActiveProducts,

@@ -15,6 +15,8 @@ import {
   type DashboardProfileRow,
   type DashboardEmailOutboxRow,
   type DashboardDownloadLogRow,
+  type DashboardClaimRow,
+  type DashboardReportFulfillmentRow,
 } from '@/lib/server/admin-dashboard-service'
 
 export const dynamic = 'force-dynamic'
@@ -60,12 +62,14 @@ export async function GET(request: Request) {
       profilesRes,
       emailOutboxRes,
       downloadLogsRes,
+      claimsRes,
+      reportFulfillmentsRes,
       shippingPolicy,
     ] = await Promise.all([
       admin
         .from('orders')
         .select(
-          'id, merchant_uid, user_id, buyer_type, product_name, product_title, payment_method, payment_status, order_status, refund_status, refund_amount, subtotal_amount, shipping_fee, total_amount, amount, is_test, is_legacy, deposit_confirmed_at, refund_completed_at, report_status, report_review_status, report_delivered_at, shipping_status, created_at, updated_at'
+          'id, merchant_uid, user_id, buyer_type, customer_email, product_name, product_title, payment_method, payment_status, order_status, refund_status, refund_amount, subtotal_amount, shipping_fee, total_amount, amount, is_test, is_legacy, deposit_confirmed_at, refund_completed_at, report_status, report_review_status, report_delivered_at, shipping_status, created_at, updated_at'
         )
         .order('created_at', { ascending: false })
         .limit(5000),
@@ -85,6 +89,14 @@ export async function GET(request: Request) {
       admin.from('profiles').select('id, role, created_at'),
       admin.from('email_outbox').select('id, status, is_test').limit(5000),
       admin.from('download_link_logs').select('id, status').limit(5000),
+      admin
+        .from('order_claim_requests')
+        .select('id, order_id, request_type, status, actual_refunded_amount, completed_at, created_at')
+        .limit(5000),
+      admin
+        .from('report_fulfillments')
+        .select('id, order_id, order_item_id, report_status, report_review_status, report_delivered_at')
+        .limit(5000),
       getShippingPolicy(),
     ])
 
@@ -98,6 +110,8 @@ export async function GET(request: Request) {
       profilesRes.error,
       emailOutboxRes.error,
       downloadLogsRes.error,
+      claimsRes.error,
+      reportFulfillmentsRes.error,
     ].filter(Boolean)
 
     if (errors.length > 0) {
@@ -115,6 +129,8 @@ export async function GET(request: Request) {
         profiles: (profilesRes.data || []) as DashboardProfileRow[],
         emailOutbox: (emailOutboxRes.data || []) as DashboardEmailOutboxRow[],
         downloadLogs: (downloadLogsRes.data || []) as DashboardDownloadLogRow[],
+        claims: (claimsRes.data || []) as DashboardClaimRow[],
+        reportFulfillments: (reportFulfillmentsRes.data || []) as DashboardReportFulfillmentRow[],
         shippingPolicy,
       },
       { period: rawPeriod, mode: rawMode }

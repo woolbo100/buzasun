@@ -125,7 +125,9 @@ function AdminOrdersContent() {
   const [productTypeCounts, setProductTypeCounts] = useState<Record<string, number>>({});
   const [purchaseTypeCounts, setPurchaseTypeCounts] = useState<Record<string, number>>({});
   const [pendingClaimCount, setPendingClaimCount] = useState(0);
-  const [claimOnly, setClaimOnly] = useState(false);
+  const [claimOnly, setClaimOnly] = useState(
+    () => (searchParams.get('claimStatus') || '').trim().toUpperCase() === 'PENDING'
+  );
   const [truncated, setTruncated] = useState(false);
 
   const [loading, setLoading] = useState(true);

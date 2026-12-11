@@ -131,6 +131,9 @@ export default function AdminDashboardPage() {
             <p className="mt-2 text-sm text-[#FAF8F3]/70">
               검증된 결제·환불·리포트·배송·이메일 실데이터를 한국 시간(KST) 기준으로 실시간 집계합니다.
             </p>
+            <p className="mt-1 text-[11px] text-[#FAF8F3]/50">
+              ※ 순결제매출 기준: 현금흐름 기준(결제일 기준 승인금액 − 환불 확정일 기준 환불액) · PG 수수료·세금·원가 차감 전
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
@@ -256,16 +259,19 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* 2행 — 주문 및 회원 현황 */}
-          <div className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl">
+          <Link
+            href={`/admin/orders?filter=PAID${modeQuery}`}
+            className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl hover:bg-white/10 transition-all"
+          >
             <div className="flex items-center justify-between text-xs text-[#FAF8F3]/60">
               <span>결제 승인 주문 수 ({PERIOD_OPTIONS.find((o) => o.id === period)?.label})</span>
               <CreditCard className="w-4 h-4 text-[var(--accent-gold)]" />
             </div>
             <h2 className="mt-2 text-2xl font-bold">{d.kpi.paidOrderCount.toLocaleString()}건</h2>
             <p className="mt-2 text-[11px] text-[#FAF8F3]/50">
-              기간 순매출 {formatWon(d.kpi.periodNetSales)} · 승인 이력 기준(환불 주문 포함)
+              기간 순결제매출 {formatWon(d.kpi.periodNetSales)} · 전액 {formatWon(d.kpi.fullRefundAmount)} / 부분 {formatWon(d.kpi.partialRefundAmount)} (클릭 시 전체 결제완료 목록)
             </p>
-          </div>
+          </Link>
 
           <Link
             href={`/admin/orders?filter=CANCELLED_REFUNDED${modeQuery}`}
@@ -283,23 +289,29 @@ export default function AdminDashboardPage() {
             </p>
           </Link>
 
-          <div className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl">
+          <Link
+            href="/admin/members"
+            className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl hover:bg-white/10 transition-all"
+          >
             <div className="flex items-center justify-between text-xs text-[#FAF8F3]/60">
               <span>전체 회원 수</span>
               <Users className="w-4 h-4 text-[var(--accent-gold)]" />
             </div>
             <h2 className="mt-2 text-2xl font-bold">{d.kpi.totalMemberCount.toLocaleString()}명</h2>
-            <p className="mt-2 text-[11px] text-[#FAF8F3]/50">관리자 제외 가입 회원 기준</p>
-          </div>
+            <p className="mt-2 text-[11px] text-[#FAF8F3]/50">관리자 제외 가입 회원 · 클릭 시 회원 관리 이동</p>
+          </Link>
 
-          <div className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl">
+          <Link
+            href="/admin/members"
+            className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl hover:bg-white/10 transition-all"
+          >
             <div className="flex items-center justify-between text-xs text-[#FAF8F3]/60">
               <span>신규 가입 회원 ({PERIOD_OPTIONS.find((o) => o.id === period)?.label})</span>
               <Users className="w-4 h-4 text-emerald-400" />
             </div>
             <h2 className="mt-2 text-2xl font-bold">{d.kpi.newMemberCount.toLocaleString()}명</h2>
-            <p className="mt-2 text-[11px] text-[#FAF8F3]/50">KST 가입일 기준</p>
-          </div>
+            <p className="mt-2 text-[11px] text-[#FAF8F3]/50">KST 가입일 기준 · 클릭 시 회원 관리 이동</p>
+          </Link>
 
           {/* 3행 — 운영 업무 현황 (기간 무관 현재 미처리 전체 건수) */}
           <Link
@@ -529,10 +541,13 @@ export default function AdminDashboardPage() {
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold flex items-center gap-2">
-                <FileText className="w-5 h-5 text-[var(--accent-gold)]" />
-                리포트 제작 관리 현황
-              </h2>
+              <div>
+                <h2 className="text-lg font-bold flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-[var(--accent-gold)]" />
+                  리포트 제작 관리 현황
+                </h2>
+                <p className="text-[11px] text-[#FAF8F3]/50 mt-0.5">개별 리포트 제작 건수 기준 (복수 리포트 주문 시 주문 수와 구분)</p>
+              </div>
               <Link href={`/admin/reports${modeOnlyQuery}`} className="text-xs text-[var(--accent-gold)] hover:underline">
                 리포트 제작소 →
               </Link>
@@ -597,23 +612,84 @@ export default function AdminDashboardPage() {
           </div>
         </section>
 
+        {/* 6-2. 취소·반품·환불 신청 현황 (실제 order_claim_requests DB 연동) */}
+        <section className="rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl space-y-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <h2 className="text-lg font-bold flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-rose-300" />
+              취소·반품·환불 신청 현황
+            </h2>
+            <Link
+              href={`/admin/orders?claimStatus=PENDING${modeQuery}`}
+              className="text-xs text-[var(--accent-gold)] hover:underline"
+            >
+              신청 대기 주문 보기 →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            {[
+              { label: '신규 신청 (검토 대기)', count: d.claims.requested, href: `/admin/orders?claimStatus=PENDING${modeQuery}`, highlight: d.claims.requested > 0 },
+              { label: '관리자 검토 중', count: d.claims.reviewing, href: `/admin/orders?claimStatus=PENDING${modeQuery}`, highlight: d.claims.reviewing > 0 },
+              { label: '반품 회수·검수 대기', count: d.claims.returnWaiting, href: `/admin/orders?claimStatus=PENDING${modeQuery}`, highlight: d.claims.returnWaiting > 0 },
+              { label: '환불 처리 대기', count: d.claims.approvedWaitingRefund, href: `/admin/orders?claimStatus=PENDING${modeQuery}`, highlight: d.claims.approvedWaitingRefund > 0 },
+              { label: '처리 완료', count: d.claims.completed, href: `/admin/orders?filter=CANCELLED_REFUNDED${modeQuery}`, highlight: false },
+            ].map((st) => (
+              <Link
+                key={st.label}
+                href={st.href}
+                className={`rounded-2xl border p-3.5 transition-all ${
+                  st.highlight
+                    ? 'border-rose-400/40 bg-rose-500/10 hover:bg-rose-500/20'
+                    : 'border-white/10 bg-white/5 hover:border-[var(--accent-gold)]/40'
+                }`}
+              >
+                <p className="text-xs text-[#FAF8F3]/65">{st.label}</p>
+                <p className={`mt-1 text-xl font-bold ${st.highlight ? 'text-rose-200' : 'text-[#FAF8F3]'}`}>
+                  {st.count}건
+                </p>
+              </Link>
+            ))}
+          </div>
+        </section>
+
         {/* 7. 고객·상품 관리 현황 & 8. 운영 알림 */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div className="lg:col-span-5 rounded-3xl border border-[var(--accent-gold)]/20 bg-white/5 p-6 backdrop-blur-xl space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">상품 · 고객 관리 현황</h2>
-              <Link href="/admin/products" className="text-xs text-[var(--accent-gold)] hover:underline">
-                상품 관리 →
-              </Link>
+              <div className="flex items-center gap-3 text-xs">
+                <Link href="/admin/members" className="text-[var(--accent-gold)] hover:underline">
+                  회원 관리 →
+                </Link>
+                <Link href="/admin/products" className="text-[var(--accent-gold)] hover:underline">
+                  상품 관리 →
+                </Link>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs">
+              <Link
+                href="/admin/orders?purchaseType=FIRST"
+                className="rounded-2xl bg-white/5 border border-white/10 p-3 hover:border-[var(--accent-gold)]/40 transition-all"
+              >
+                <span className="text-[#FAF8F3]/55">첫 구매 고객 (운영 유효)</span>
+                <p className="text-lg font-bold mt-0.5 text-[#FAF8F3]">
+                  {d.catalogAndCustomers.firstPurchaseCustomers.toLocaleString()}명
+                </p>
+              </Link>
+              <Link
+                href="/admin/orders?purchaseType=REPEAT"
+                className="rounded-2xl bg-white/5 border border-white/10 p-3 hover:border-[var(--accent-gold)]/40 transition-all"
+              >
+                <span className="text-[#FAF8F3]/55">재구매 고객 (2회 이상)</span>
+                <p className="text-lg font-bold mt-0.5 text-[var(--accent-gold)]">
+                  {d.catalogAndCustomers.repeatPurchaseCustomers.toLocaleString()}명
+                </p>
+              </Link>
               <div className="rounded-2xl bg-white/5 border border-white/10 p-3">
-                <span className="text-[#FAF8F3]/55">판매 활성 상품</span>
-                <p className="text-lg font-bold mt-0.5">{d.catalogAndCustomers.activeProducts}개</p>
-              </div>
-              <div className="rounded-2xl bg-white/5 border border-white/10 p-3">
-                <span className="text-[#FAF8F3]/55">판매 비활성 상품</span>
-                <p className="text-lg font-bold mt-0.5">{d.catalogAndCustomers.inactiveProducts}개</p>
+                <span className="text-[#FAF8F3]/55">판매 활성 / 비활성 상품</span>
+                <p className="text-lg font-bold mt-0.5">
+                  {d.catalogAndCustomers.activeProducts} / {d.catalogAndCustomers.inactiveProducts}개
+                </p>
               </div>
               <div className="rounded-2xl bg-white/5 border border-white/10 p-3">
                 <span className="text-[#FAF8F3]/55">할인 진행 / 예정</span>
@@ -621,15 +697,15 @@ export default function AdminDashboardPage() {
                   {d.catalogAndCustomers.saleActiveProducts} / {d.catalogAndCustomers.saleScheduledProducts}개
                 </p>
               </div>
-              <div className="rounded-2xl bg-white/5 border border-white/10 p-3">
-                <span className="text-[#FAF8F3]/55">PDF 미등록 / 준비 미완료</span>
-                <p className="text-lg font-bold mt-0.5 text-amber-300">
+              <div className="col-span-2 rounded-2xl bg-white/5 border border-white/10 p-3 flex items-center justify-between">
+                <span className="text-[#FAF8F3]/55">PDF 미등록 / 판매 준비 미완료</span>
+                <p className="text-base font-bold text-amber-300">
                   {d.catalogAndCustomers.missingPdfEbooks} / {d.catalogAndCustomers.notReadyProducts}개
                 </p>
               </div>
             </div>
             <p className="text-[11px] text-[#FAF8F3]/50">
-              ※ 비회원 주문({d.catalogAndCustomers.guestOrders}건)은 고유 고객 수가 아닌 주문 건수 기준입니다.
+              ※ 첫 구매·재구매 카드는 고유 고객 수(명) 기준이며, 클릭 시 해당 고객의 주문 목록(건)으로 이동합니다. 비회원은 주문 이메일 기준입니다.
             </p>
           </div>
 
@@ -644,7 +720,7 @@ export default function AdminDashboardPage() {
                 { label: '신규 리포트 제작 대기', count: d.alerts.reportReceived, href: `/admin/reports?status=received${modeQuery}` },
                 { label: '리포트 검수 대기', count: d.alerts.reportPendingReview, href: `/admin/reports?status=pending_review${modeQuery}` },
                 { label: '실물 배송 처리 대기', count: shippingPendingTotal, href: `/admin/orders?filter=SHIPPING_PENDING${modeQuery}` },
-                { label: '환불 요청·검토 필요', count: d.alerts.refundReviewNeeded, href: `/admin/orders?filter=CANCELLED_REFUNDED${modeQuery}` },
+                { label: '환불 요청·검토 필요', count: d.alerts.refundReviewNeeded, href: `/admin/orders?claimStatus=PENDING${modeQuery}` },
                 { label: '이메일 발송 실패', count: d.alerts.emailFailed, href: `/admin/orders${modeOnlyQuery}` },
                 { label: '이메일 재시도 대기', count: d.alerts.emailRetryWaiting, href: `/admin/orders${modeOnlyQuery}` },
                 { label: '다운로드 링크 발급 오류', count: d.alerts.downloadLinkFailed, href: `/admin/orders${modeOnlyQuery}` },
