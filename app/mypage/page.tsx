@@ -969,8 +969,12 @@ function MyPageContent() {
             {/* 4. 회원 정보 */}
             {activeTab === 'profile' && (
               <MemberProfileSection
+                key={user?.id || 'member-profile'}
                 onEmailSynced={(syncedEmail) => {
-                  setUser((prev: any) => (prev ? { ...prev, email: syncedEmail } : prev))
+                  setUser((prev: any) => {
+                    if (!prev || prev.email === syncedEmail) return prev
+                    return { ...prev, email: syncedEmail }
+                  })
                 }}
               />
             )}

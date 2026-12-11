@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import Link from 'next/link'
 import Script from 'next/script'
 import { supabase } from '@/lib/supabase'
@@ -101,23 +101,25 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
   const [changingPw, setChangingPw] = useState(false)
   const [pwMsg, setPwMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
-  const applyProfile = useCallback(
-    (p: ProfileData) => {
-      setProfile(p)
-      setName(p.name || '')
-      setPhone(p.phone || '')
-      setReceiverName(p.shippingAddress.receiverName || '')
-      setReceiverPhone(p.shippingAddress.receiverPhone || '')
-      setZipcode(p.shippingAddress.zipcode || '')
-      setAddress(p.shippingAddress.address || '')
-      setDetailAddress(p.shippingAddress.detailAddress || '')
-      setDeliveryNote(p.shippingAddress.deliveryNote || '')
-      if (onEmailSynced && p.email) {
-        onEmailSynced(p.email)
-      }
-    },
-    [onEmailSynced]
-  )
+  const onEmailSyncedRef = useRef(onEmailSynced)
+  useEffect(() => {
+    onEmailSyncedRef.current = onEmailSynced
+  }, [onEmailSynced])
+
+  const applyProfile = useCallback((p: ProfileData) => {
+    setProfile(p)
+    setName(p.name || '')
+    setPhone(p.phone || '')
+    setReceiverName(p.shippingAddress.receiverName || '')
+    setReceiverPhone(p.shippingAddress.receiverPhone || '')
+    setZipcode(p.shippingAddress.zipcode || '')
+    setAddress(p.shippingAddress.address || '')
+    setDetailAddress(p.shippingAddress.detailAddress || '')
+    setDeliveryNote(p.shippingAddress.deliveryNote || '')
+    if (onEmailSyncedRef.current && p.email) {
+      onEmailSyncedRef.current(p.email)
+    }
+  }, [])
 
   const loadProfileAndEligibility = useCallback(async () => {
     try {
