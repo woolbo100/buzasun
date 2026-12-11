@@ -4,9 +4,21 @@ import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { Search, ChevronRight, Loader2, Landmark, X, FlaskConical } from "lucide-react";
+import { Search, ChevronRight, Loader2, Landmark, X, FlaskConical, Archive, Info } from "lucide-react";
 
-const VALID_FILTERS = [
+type OrderScopeMode = 'live' | 'test' | 'legacy';
+type OrderStatusFilter =
+  | 'ALL'
+  | 'PAID'
+  | 'WAITING_DEPOSIT'
+  | 'SHIPPING_PENDING'
+  | 'SHIPPING_IN_PROGRESS'
+  | 'SHIPPING_DELIVERED'
+  | 'CANCELLED_REFUNDED';
+type OrderProductTypeFilter = 'ALL' | 'EBOOK' | 'REPORT' | 'PHYSICAL';
+type OrderPurchaseTypeFilter = 'ALL' | 'FIRST' | 'REPEAT';
+
+const VALID_STATUS_FILTERS: OrderStatusFilter[] = [
   'ALL',
   'PAID',
   'WAITING_DEPOSIT',
@@ -14,11 +26,57 @@ const VALID_FILTERS = [
   'SHIPPING_IN_PROGRESS',
   'SHIPPING_DELIVERED',
   'CANCELLED_REFUNDED',
-  'EBOOK',
-  'REPORT',
-  'TEST',
-  'LEGACY',
 ];
+const VALID_PRODUCT_TYPES: OrderProductTypeFilter[] = ['ALL', 'EBOOK', 'REPORT', 'PHYSICAL'];
+const VALID_PURCHASE_TYPES: OrderPurchaseTypeFilter[] = ['ALL', 'FIRST', 'REPEAT'];
+
+function parseOrdersUrlParams(searchParams: ReturnType<typeof useSearchParams>): {
+  mode: OrderScopeMode;
+  status: OrderStatusFilter;
+  productType: OrderProductTypeFilter;
+  purchaseType: OrderPurchaseTypeFilter;
+} {
+  const rawMode = (searchParams.get('mode') || '').trim().toLowerCase();
+  const rawFilter = (searchParams.get('filter') || '').trim().toUpperCase();
+  const rawStatus = (searchParams.get('status') || '').trim().toUpperCase();
+  const rawProductType = (searchParams.get('productType') || '').trim().toUpperCase();
+  const rawPurchaseType = (searchParams.get('purchaseType') || '').trim().toUpperCase();
+
+  let mode: OrderScopeMode =
+    rawMode === 'test' ? 'test' : rawMode === 'legacy' ? 'legacy' : 'live';
+  let status: OrderStatusFilter = 'ALL';
+  let productType: OrderProductTypeFilter = 'ALL';
+  let purchaseType: OrderPurchaseTypeFilter = 'ALL';
+
+  // 기존 대시보드·북마크의 단일 filter 파라미터 하위 호환
+  if (rawFilter) {
+    if (rawFilter === 'LEGACY') {
+      mode = 'legacy';
+    } else if (rawFilter === 'TEST') {
+      mode = 'test';
+    } else if (VALID_PRODUCT_TYPES.includes(rawFilter as OrderProductTypeFilter)) {
+      productType = rawFilter as OrderProductTypeFilter;
+    } else if (VALID_STATUS_FILTERS.includes(rawFilter as OrderStatusFilter)) {
+      status = rawFilter as OrderStatusFilter;
+    }
+  }
+
+  if (rawStatus && VALID_STATUS_FILTERS.includes(rawStatus as OrderStatusFilter)) {
+    status = rawStatus as OrderStatusFilter;
+  }
+  if (rawProductType && VALID_PRODUCT_TYPES.includes(rawProductType as OrderProductTypeFilter)) {
+    productType = rawProductType as OrderProductTypeFilter;
+  }
+  if (rawPurchaseType && VALID_PURCHASE_TYPES.includes(rawPurchaseType as OrderPurchaseTypeFilter)) {
+    purchaseType = rawPurchaseType as OrderPurchaseTypeFilter;
+  }
+
+  if (mode !== 'live') {
+    purchaseType = 'ALL';
+  }
+
+  return { mode, status, productType, purchaseType };
+}
 
 function getReportBadgeInfo(order: any): { label: string; cls: string } {
   const base = "text-[10px] px-2 py-0.5 rounded-full border font-bold tracking-tight ";
@@ -55,16 +113,25 @@ function getShippingBadgeInfo(order: any): { label: string; cls: string } {
 function AdminOrdersContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const urlFilter = searchParams.get('filter') || 'ALL';
-  const normalizedUrlFilter = VALID_FILTERS.includes(urlFilter) ? urlFilter : 'ALL';
-  const urlMode = searchParams.get('mode') === 'test' ? 'test' : 'live';
+  const parsedUrl = parseOrdersUrlParams(searchParams);
 
   const [orders, setOrders] = useState<any[]>([]);
-  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [modeCounts, setModeCounts] = useState<{ live: number; test: number; legacy: number }>({
+    live: 0,
+    test: 0,
+    legacy: 0,
+  });
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+  const [productTypeCounts, setProductTypeCounts] = useState<Record<string, number>>({});
+  const [purchaseTypeCounts, setPurchaseTypeCounts] = useState<Record<string, number>>({});
+  const [truncated, setTruncated] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState(normalizedUrlFilter);
-  const [mode, setMode] = useState<'live' | 'test'>(urlMode);
+  const [mode, setMode] = useState<OrderScopeMode>(parsedUrl.mode);
+  const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>(parsedUrl.status);
+  const [productTypeFilter, setProductTypeFilter] = useState<OrderProductTypeFilter>(parsedUrl.productType);
+  const [purchaseTypeFilter, setPurchaseTypeFilter] = useState<OrderPurchaseTypeFilter>(parsedUrl.purchaseType);
   const [searchTerm, setSearchTerm] = useState('');
 
   // 목록 내 입금 확인 모달 상태
@@ -76,14 +143,13 @@ function AdminOrdersContent() {
   const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {
-    setFilter(normalizedUrlFilter);
-  }, [normalizedUrlFilter]);
+    setMode(parsedUrl.mode);
+    setStatusFilter(parsedUrl.status);
+    setProductTypeFilter(parsedUrl.productType);
+    setPurchaseTypeFilter(parsedUrl.purchaseType);
+  }, [parsedUrl.mode, parsedUrl.status, parsedUrl.productType, parsedUrl.purchaseType]);
 
-  useEffect(() => {
-    setMode(urlMode);
-  }, [urlMode]);
-
-  const filters = [
+  const statusFilters: Array<{ id: OrderStatusFilter; label: string }> = [
     { id: 'ALL', label: '전체 주문' },
     { id: 'PAID', label: '결제 완료' },
     { id: 'WAITING_DEPOSIT', label: '무통장 입금 확인 대기' },
@@ -91,10 +157,19 @@ function AdminOrdersContent() {
     { id: 'SHIPPING_IN_PROGRESS', label: '배송 중' },
     { id: 'SHIPPING_DELIVERED', label: '배송 완료' },
     { id: 'CANCELLED_REFUNDED', label: '취소·환불' },
+  ];
+
+  const productTypeFilters: Array<{ id: OrderProductTypeFilter; label: string }> = [
+    { id: 'ALL', label: '전체' },
     { id: 'EBOOK', label: '전자책' },
     { id: 'REPORT', label: '리포트' },
-    { id: 'TEST', label: '테스트 주문' },
-    { id: 'LEGACY', label: '기존 레거시 주문' },
+    { id: 'PHYSICAL', label: '실물 상품' },
+  ];
+
+  const purchaseTypeFilters: Array<{ id: OrderPurchaseTypeFilter; label: string }> = [
+    { id: 'ALL', label: '전체' },
+    { id: 'FIRST', label: '첫 구매' },
+    { id: 'REPEAT', label: '재구매' },
   ];
 
   const fetchOrders = useCallback(async () => {
@@ -103,49 +178,115 @@ function AdminOrdersContent() {
       setError(null);
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
-      const res = await fetch(
-        `/api/admin/orders?filter=${encodeURIComponent(filter)}&mode=${encodeURIComponent(mode)}`,
-        {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-          cache: 'no-store',
-        }
-      );
+      const qs = new URLSearchParams({
+        mode,
+        status: statusFilter,
+        productType: productTypeFilter,
+        purchaseType: mode === 'live' ? purchaseTypeFilter : 'ALL',
+      });
+      const res = await fetch(`/api/admin/orders?${qs.toString()}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        cache: 'no-store',
+      });
       const json = await res.json();
       if (!res.ok || !json.ok) {
         throw new Error(json.message || '주문 목록을 불러오지 못했습니다.');
       }
       setOrders(json.orders || []);
-      if (json.counts) setCounts(json.counts);
+      if (json.modeCounts) setModeCounts(json.modeCounts);
+      if (json.statusCounts) setStatusCounts(json.statusCounts);
+      if (json.productTypeCounts) setProductTypeCounts(json.productTypeCounts);
+      if (json.purchaseTypeCounts) setPurchaseTypeCounts(json.purchaseTypeCounts);
+      setTruncated(Boolean(json.truncated));
     } catch (err: any) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [filter, mode]);
+  }, [mode, statusFilter, productTypeFilter, purchaseTypeFilter]);
 
   useEffect(() => {
     fetchOrders();
   }, [fetchOrders]);
 
-  const updateUrl = (nextFilter: string, nextMode: 'live' | 'test') => {
+  const updateUrl = (next: {
+    mode: OrderScopeMode;
+    status: OrderStatusFilter;
+    productType: OrderProductTypeFilter;
+    purchaseType: OrderPurchaseTypeFilter;
+  }) => {
     const params = new URLSearchParams();
-    if (nextFilter !== 'ALL') params.set('filter', nextFilter);
-    if (nextMode === 'test') params.set('mode', 'test');
+    if (next.mode !== 'live') params.set('mode', next.mode);
+    if (next.status !== 'ALL') params.set('status', next.status);
+    if (next.productType !== 'ALL') params.set('productType', next.productType);
+    if (next.mode === 'live' && next.purchaseType !== 'ALL') {
+      params.set('purchaseType', next.purchaseType);
+    }
     const qs = params.toString();
     router.replace(qs ? `/admin/orders?${qs}` : '/admin/orders');
   };
 
-  const handleSelectFilter = (nextFilter: string) => {
-    setFilter(nextFilter);
-    updateUrl(nextFilter, mode);
+  const handleSelectMode = (nextMode: OrderScopeMode) => {
+    const nextPurchaseType: OrderPurchaseTypeFilter = nextMode === 'live' ? purchaseTypeFilter : 'ALL';
+    setMode(nextMode);
+    setPurchaseTypeFilter(nextPurchaseType);
+    updateUrl({
+      mode: nextMode,
+      status: statusFilter,
+      productType: productTypeFilter,
+      purchaseType: nextPurchaseType,
+    });
   };
 
-  const handleSelectMode = (nextMode: 'live' | 'test') => {
-    setMode(nextMode);
-    const nextFilter = filter === 'TEST' && nextMode === 'live' ? 'ALL' : filter;
-    setFilter(nextFilter);
-    updateUrl(nextFilter, nextMode);
+  const handleSelectStatus = (nextStatus: OrderStatusFilter) => {
+    setStatusFilter(nextStatus);
+    updateUrl({
+      mode,
+      status: nextStatus,
+      productType: productTypeFilter,
+      purchaseType: purchaseTypeFilter,
+    });
   };
+
+  const handleSelectProductType = (nextType: OrderProductTypeFilter) => {
+    setProductTypeFilter(nextType);
+    updateUrl({
+      mode,
+      status: statusFilter,
+      productType: nextType,
+      purchaseType: purchaseTypeFilter,
+    });
+  };
+
+  const handleSelectPurchaseType = (nextPurchase: OrderPurchaseTypeFilter) => {
+    if (mode !== 'live') return;
+    setPurchaseTypeFilter(nextPurchase);
+    updateUrl({
+      mode,
+      status: statusFilter,
+      productType: productTypeFilter,
+      purchaseType: nextPurchase,
+    });
+  };
+
+  const handleResetFilters = () => {
+    setStatusFilter('ALL');
+    setProductTypeFilter('ALL');
+    setPurchaseTypeFilter('ALL');
+    setSearchTerm('');
+    updateUrl({
+      mode,
+      status: 'ALL',
+      productType: 'ALL',
+      purchaseType: 'ALL',
+    });
+  };
+
+  const hasSubFilterApplied =
+    statusFilter !== 'ALL' ||
+    productTypeFilter !== 'ALL' ||
+    (mode === 'live' && purchaseTypeFilter !== 'ALL') ||
+    searchTerm.trim().length > 0;
 
   const canConfirmOrderDeposit = (order: any) =>
     order?.payment_method === 'bank_transfer_manual' &&
@@ -277,15 +418,15 @@ function AdminOrdersContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {/* 실제 운영 / 테스트 모드 구분 */}
-          <div className="inline-flex rounded-xl border border-white/10 bg-white/5 p-1">
+          {/* 상단 오른쪽: 주문 운영 구분 (실제 운영 / 테스트 / 기존 레거시) */}
+          <div className="inline-flex flex-wrap rounded-xl border border-white/10 bg-white/5 p-1 gap-1">
             <button
               type="button"
               onClick={() => handleSelectMode('live')}
               className={`px-3 py-2 rounded-lg text-xs font-bold transition-all ${
                 mode === 'live'
                   ? 'bg-[#6E2334] text-[#FAF8F3] shadow'
-                  : 'text-white/50 hover:text-white'
+                  : 'text-white/55 hover:text-white'
               }`}
             >
               실제 운영
@@ -296,15 +437,27 @@ function AdminOrdersContent() {
               className={`px-3 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
                 mode === 'test'
                   ? 'bg-amber-500/30 text-amber-200 border border-amber-400/40'
-                  : 'text-white/50 hover:text-white'
+                  : 'text-white/55 hover:text-white'
               }`}
             >
               <FlaskConical className="w-3.5 h-3.5" />
-              테스트 ({counts.TEST ?? 0})
+              테스트 ({modeCounts.test.toLocaleString()})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectMode('legacy')}
+              className={`px-3 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
+                mode === 'legacy'
+                  ? 'bg-zinc-500/35 text-zinc-100 border border-zinc-400/40'
+                  : 'text-white/55 hover:text-white'
+              }`}
+            >
+              <Archive className="w-3.5 h-3.5" />
+              기존 레거시 ({modeCounts.legacy.toLocaleString()})
             </button>
           </div>
 
-          <div className="relative w-full md:w-72">
+          <div className="relative w-full sm:w-72">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
             <input
               type="text"
@@ -317,34 +470,156 @@ function AdminOrdersContent() {
         </div>
       </div>
 
-      {/* Filter Tabs (실제 전체 건수 표시) */}
-      <div className="flex flex-wrap gap-2 p-1.5 bg-white/5 rounded-xl w-fit border border-white/10">
-        {filters.map((f) => {
-          const count = counts[f.id];
-          return (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => handleSelectFilter(f.id)}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
-                filter === f.id
-                  ? 'bg-[var(--accent-gold)] text-[#1a0f2e] shadow-lg'
-                  : 'text-white/55 hover:text-white/85'
-              }`}
-            >
-              <span>{f.label}</span>
-              {typeof count === 'number' && (
-                <span
-                  className={`text-[11px] font-bold ${
-                    filter === f.id ? 'text-[#1a0f2e]/80' : 'text-[var(--accent-gold)]/80'
+      {/* 재구성된 2단 필터 메뉴 */}
+      <div className="space-y-3">
+        {/* 첫 번째 줄: 주문 상태 필터 */}
+        <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-white/5 rounded-xl border border-white/10">
+          {statusFilters.map((f) => {
+            const count = statusCounts[f.id];
+            const active = statusFilter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => handleSelectStatus(f.id)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-[var(--accent-gold)] text-[#1a0f2e] shadow-lg'
+                    : 'text-white/60 hover:text-white/90 hover:bg-white/5'
+                }`}
+              >
+                <span>{f.label}</span>
+                {typeof count === 'number' && (
+                  <span
+                    className={`text-[11px] font-bold ${
+                      active ? 'text-[#1a0f2e]/80' : 'text-[var(--accent-gold)]/80'
+                    }`}
+                  >
+                    ({count.toLocaleString()})
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 두 번째 줄: 왼쪽 상품 유형 필터 / 오른쪽 구매 구분 필터 */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          {/* 왼쪽: 상품 유형 */}
+          <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-white/5 rounded-xl border border-white/10 w-full lg:w-auto">
+            <span className="px-2 text-[11px] font-bold text-white/40 shrink-0">상품 유형</span>
+            {productTypeFilters.map((f) => {
+              const count = productTypeCounts[f.id];
+              const active = productTypeFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => handleSelectProductType(f.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-[var(--accent-gold)] text-[#1a0f2e] shadow'
+                      : 'text-white/60 hover:text-white/90 hover:bg-white/5'
                   }`}
                 >
-                  ({count.toLocaleString()})
+                  <span>{f.label}</span>
+                  {typeof count === 'number' && (
+                    <span
+                      className={`text-[11px] font-bold ${
+                        active ? 'text-[#1a0f2e]/80' : 'text-[var(--accent-gold)]/80'
+                      }`}
+                    >
+                      ({count.toLocaleString()})
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 오른쪽: 구매 구분 (첫 구매 / 재구매) */}
+          <div className="flex flex-wrap items-center gap-2 justify-between lg:justify-end">
+            <div
+              className={`flex flex-wrap items-center gap-1.5 p-1.5 bg-white/5 rounded-xl border border-white/10 ${
+                mode !== 'live' ? 'opacity-45' : ''
+              }`}
+            >
+              <span className="px-2 text-[11px] font-bold text-white/40 shrink-0 inline-flex items-center gap-1">
+                구매 구분
+                <span
+                  title="회원은 고유 회원 ID, 비회원은 주문 이메일 기준으로 실제 결제 완료 주문을 집계합니다."
+                  className="text-white/35 hover:text-white/70 cursor-help inline-flex"
+                >
+                  <Info className="w-3.5 h-3.5" />
                 </span>
+              </span>
+              {purchaseTypeFilters.map((f) => {
+                const count = purchaseTypeCounts[f.id];
+                const active = mode === 'live' && purchaseTypeFilter === f.id;
+                const disabled = mode !== 'live';
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => handleSelectPurchaseType(f.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1.5 ${
+                      disabled
+                        ? 'text-white/35 cursor-not-allowed'
+                        : active
+                        ? 'bg-[var(--accent-gold)] text-[#1a0f2e] shadow'
+                        : 'text-white/60 hover:text-white/90 hover:bg-white/5'
+                    }`}
+                  >
+                    <span>{f.label}</span>
+                    {mode === 'live' && typeof count === 'number' && (
+                      <span
+                        className={`text-[11px] font-bold ${
+                          active ? 'text-[#1a0f2e]/80' : 'text-[var(--accent-gold)]/80'
+                        }`}
+                      >
+                        ({count.toLocaleString()})
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* 현재 조회 결과 요약 + 비회원 이메일 집계 안내 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-white/50">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>
+              현재 조건 조회 결과{' '}
+              <strong className="text-[var(--accent-gold)]">{filteredOrders.length.toLocaleString()}건</strong>
+              {searchTerm.trim() && orders.length !== filteredOrders.length && (
+                <span className="text-white/35"> (필터 기준 {orders.length.toLocaleString()}건 중 검색 일치)</span>
               )}
-            </button>
-          );
-        })}
+            </span>
+            {hasSubFilterApplied && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="text-[11px] px-2 py-0.5 rounded-md bg-white/5 hover:bg-white/10 text-white/70 border border-white/10"
+              >
+                필터 초기화
+              </button>
+            )}
+          </div>
+          <p className="text-[11px] text-white/35">
+            {mode === 'live'
+              ? '※ 첫 구매·재구매는 실제 결제 완료 주문 기준이며, 비회원은 주문 이메일 기준으로 집계됩니다.'
+              : '※ 테스트·레거시 모드에서는 실제 운영 구매 구분 집계가 적용되지 않습니다.'}
+          </p>
+        </div>
+
+        {truncated && (
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
+            주문 건수가 최대 조회 한도(20,000건)를 초과하여 최근 20,000건 기준으로 표시되었습니다. 한도 초과 시 첫 구매·재구매 및 누적 구매 횟수 집계가 불완전할 수 있습니다.
+          </div>
+        )}
       </div>
 
       {error && (
@@ -414,9 +689,22 @@ function AdminOrdersContent() {
 
                 <div>
                   <p className="text-sm font-bold text-[#EDE6DA]">{order.product_title || order.product_name}</p>
-                  <p className="text-xs text-white/60 mt-1">
-                    {order.customer_name} ({order.buyer_type === 'member' ? '회원' : '비회원'}) · {translatePayMethod(order.payment_method)}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-white/60 mt-1">
+                    <span>
+                      {order.customer_name} ({order.buyer_type === 'member' ? '회원' : '비회원'})
+                    </span>
+                    {order.purchase_kind === 'first' && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
+                        첫 구매
+                      </span>
+                    )}
+                    {order.purchase_kind === 'repeat' && (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent-gold)]/15 text-[var(--accent-gold)] border border-[var(--accent-gold)]/35 font-bold">
+                        재구매 · 누적 {order.customer_purchase_count}회
+                      </span>
+                    )}
+                    <span>· {translatePayMethod(order.payment_method)}</span>
+                  </div>
                   {order.depositor_name && (
                     <p className="text-xs text-amber-300 font-semibold mt-1">
                       입금자명: {order.depositor_name}
@@ -525,11 +813,21 @@ function AdminOrdersContent() {
                         </div>
                       </td>
                       <td className="px-4 py-5">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <p className="text-sm font-bold text-white">{order.customer_name}</p>
                           <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${order.buyer_type === 'member' ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-white/10 text-white/50 border border-white/10'}`}>
                             {order.buyer_type === 'member' ? '회원' : '비회원'}
                           </span>
+                          {order.purchase_kind === 'first' && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                              첫 구매
+                            </span>
+                          )}
+                          {order.purchase_kind === 'repeat' && (
+                            <span className="text-[9px] px-1.5 py-0.5 rounded font-bold bg-[var(--accent-gold)]/15 text-[var(--accent-gold)] border border-[var(--accent-gold)]/35">
+                              재구매 · 누적 {order.customer_purchase_count}회
+                            </span>
+                          )}
                         </div>
                         <p className="text-[10px] text-white/30 mt-0.5">{order.customer_email}</p>
                       </td>
