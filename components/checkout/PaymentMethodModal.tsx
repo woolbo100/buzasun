@@ -14,17 +14,23 @@ import {
 } from 'lucide-react'
 
 export interface BankAccountOption {
-  id?: string
+  id: string
   bankName: string
   bankAccount: string
   accountHolder: string
   paymentNotice?: string
+  isDefault?: boolean
+  sortOrder?: number
 }
 
 interface PaymentMethodModalProps {
   isOpen: boolean
   onClose: () => void
-  onSelectMethod: (method: 'card' | 'bank_transfer_manual', depositorName?: string) => void
+  onSelectMethod: (
+    method: 'card' | 'bank_transfer_manual',
+    depositorName?: string,
+    selectedBankAccountId?: string
+  ) => void
   amount: number
   isProcessing: boolean
   defaultDepositorName?: string
@@ -46,13 +52,18 @@ export default function PaymentMethodModal({
   const [depositorName, setDepositorName] = useState('')
   const [depositorError, setDepositorError] = useState('')
 
-  // 향후 복수 계좌 확장 대비 배열 구조 (현재는 단일 계좌 설정 활용)
+  // 복수 계좌 지원: 활성 계좌 1개면 자동 선택, 2개 이상이면 기본 계좌 최초 선택 후 변경 가능
   const [bankAccounts, setBankAccounts] = useState<BankAccountOption[]>([])
+  const [selectedBankAccountId, setSelectedBankAccountId] = useState<string>('')
   const [bankLoading, setBankLoading] = useState(false)
   const [bankError, setBankError] = useState('')
   const [copiedAccount, setCopiedAccount] = useState(false)
 
-  const activeBankAccount = bankAccounts[0] ?? null
+  const activeBankAccount =
+    bankAccounts.find((a) => a.id === selectedBankAccountId) ??
+    bankAccounts.find((a) => a.isDefault) ??
+    bankAccounts[0] ??
+    null
 
   const fetchBankAccounts = async () => {
     try {
@@ -66,14 +77,19 @@ export default function PaymentMethodModal({
       const list: BankAccountOption[] = Array.isArray(json.bankAccounts)
         ? json.bankAccounts
         : json.bankInfo
-        ? [json.bankInfo]
+        ? [{ id: json.bankInfo.id || 'acct-primary', ...json.bankInfo }]
         : []
       if (list.length === 0) {
         throw new Error('현재 무통장 입금 계좌가 설정되지 않았습니다.')
       }
       setBankAccounts(list)
+      const defaultAcc = list.find((a) => a.isDefault) || list[0]
+      setSelectedBankAccountId((prev) =>
+        prev && list.some((a) => a.id === prev) ? prev : defaultAcc.id
+      )
     } catch (err: any) {
       setBankAccounts([])
+      setSelectedBankAccountId('')
       setBankError(err?.message || '입금 계좌 정보를 불러오는 중 오류가 발생했습니다.')
     } finally {
       setBankLoading(false)
@@ -173,7 +189,7 @@ export default function PaymentMethodModal({
       depositorInputRef.current?.focus()
       return
     }
-    onSelectMethod('bank_transfer_manual', trimmed)
+    onSelectMethod('bank_transfer_manual', trimmed, activeBankAccount.id)
   }
 
   return (
@@ -339,6 +355,33 @@ export default function PaymentMethodModal({
                     </div>
                   ) : (
                     <div className="space-y-2 text-[13px] sm:text-[14px]">
+                      {bankAccounts.length > 1 && (
+                        <div className="pb-2 mb-1 border-b border-[#DED5C5] space-y-1.5">
+                          <label
+                            htmlFor="modal-bank-account-select"
+                            className="block text-[12px] font-bold text-[#6E2334]"
+                          >
+                            입금하실 계좌 선택
+                          </label>
+                          <select
+                            id="modal-bank-account-select"
+                            value={activeBankAccount.id}
+                            onChange={(e) => {
+                              setSelectedBankAccountId(e.target.value)
+                              setCopiedAccount(false)
+                            }}
+                            className="w-full rounded-lg border border-[#C7A97A] bg-[#FAF8F3] px-3 py-2 text-[13px] font-semibold text-[#2B211E] focus:outline-none focus:border-[#6E2334]"
+                          >
+                            {bankAccounts.map((acc) => (
+                              <option key={acc.id} value={acc.id}>
+                                {acc.bankName} {acc.bankAccount} ({acc.accountHolder})
+                                {acc.isDefault ? ' · 기본' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[#6F6259] shrink-0">은행명</span>
                         <span className="font-bold text-[#2B211E] text-right">

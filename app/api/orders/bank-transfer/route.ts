@@ -2,7 +2,11 @@ import { NextResponse } from 'next/server'
 import { triggerOrderEmailSafe } from '@/lib/server/email-outbox-repo'
 import { isServerPaymentEnabled, getPaymentMaintenanceResponse } from '@/lib/server/payment-config'
 import { createSupabaseAdminClient, getAuthenticatedServerUser } from '@/lib/server/supabase-admin'
-import { getActiveBankTransferSettings } from '@/lib/server/bank-settings'
+import {
+  BankAccountValidationError,
+  getBankTransferConfig,
+  resolveOrderBankSnapshot,
+} from '@/lib/server/bank-settings'
 import { getShippingPolicy } from '@/lib/server/shipping-policy-repo'
 import { checkRateLimit } from '@/lib/server/rate-limit'
 import {
@@ -180,17 +184,10 @@ export async function POST(request: Request) {
   }
 
   try {
-    const bankSnapshot = await getActiveBankTransferSettings()
-    if (!bankSnapshot) {
-      return NextResponse.json(
-        {
-          ok: false,
-          code: 'BANK_TRANSFER_NOT_CONFIGURED',
-          message: '현재 무통장 입금 계좌가 설정되지 않아 주문을 생성할 수 없습니다.',
-        },
-        { status: 422 }
-      )
-    }
+    const selectedBankAccountId =
+      typeof body.selectedBankAccountId === 'string' ? body.selectedBankAccountId.trim() : null
+    const bankConfig = await getBankTransferConfig()
+    const bankSnapshot = resolveOrderBankSnapshot(bankConfig, selectedBankAccountId)
 
     const authenticatedUser = await getAuthenticatedServerUser(request)
     const repo = createBankTransferOrderRepo()
@@ -220,6 +217,7 @@ export async function POST(request: Request) {
       {
         ...result,
         bankTransfer: {
+          accountId: bankSnapshot.id,
           depositorName: typeof body.depositorName === 'string' ? body.depositorName.trim().slice(0, 60) : '',
           bankName: bankSnapshot.bankName,
           bankAccount: bankSnapshot.bankAccount,
@@ -230,6 +228,12 @@ export async function POST(request: Request) {
       { status: result.status }
     )
   } catch (err) {
+    if (err instanceof BankAccountValidationError) {
+      return NextResponse.json(
+        { ok: false, code: err.code, message: err.message },
+        { status: err.status }
+      )
+    }
     if (err instanceof OrderPrepareError) {
       return NextResponse.json(
         { ok: false, code: err.code, message: err.message },

@@ -475,7 +475,8 @@ const PAYMENT_MAINTENANCE_MODE = false;
   // 모달에서 결제수단 선택 시 상태 동기화 후 handlePayment 실행 (중복 요청 방지)
   const handleSelectPaymentMethod = (
     method: 'card' | 'bank_transfer_manual',
-    depositorName?: string
+    depositorName?: string,
+    selectedBankAccountId?: string
   ) => {
     if (PAYMENT_MAINTENANCE_MODE) {
       setIsPaymentModalOpen(false);
@@ -491,7 +492,7 @@ const PAYMENT_MAINTENANCE_MODE = false;
       }
       setPaymentMethod(method);
       setIsPaymentModalOpen(false);
-      handlePayment(method, cleanDepositor);
+      handlePayment(method, cleanDepositor, selectedBankAccountId);
       return;
     }
     setPaymentMethod(method);
@@ -501,7 +502,8 @@ const PAYMENT_MAINTENANCE_MODE = false;
 
   const handlePayment = async (
     selectedMethod?: 'card' | 'bank_transfer_manual',
-    depositorNameInput?: string
+    depositorNameInput?: string,
+    selectedBankAccountId?: string
   ) => {
     if (PAYMENT_MAINTENANCE_MODE) {
       alert("현재 결제 시스템 보안 점검 중으로 신규 결제가 일시 중단되었습니다.");
@@ -636,11 +638,21 @@ const PAYMENT_MAINTENANCE_MODE = false;
           body: JSON.stringify({
             ...baseOrderBody,
             depositorName: cleanDepositorName,
+            selectedBankAccountId: selectedBankAccountId || undefined,
           }),
           cache: 'no-store',
         });
         const json = await res.json().catch(() => null);
         if (!res.ok || !json?.ok || !json?.order?.merchantUid) {
+          if (
+            json?.code === 'BANK_ACCOUNT_INACTIVE' ||
+            json?.code === 'BANK_ACCOUNT_NOT_FOUND' ||
+            json?.code === 'BANK_ACCOUNT_SELECTION_REQUIRED'
+          ) {
+            alert(json?.message || '선택하신 입금 계좌가 변경되었거나 비활성화되었습니다. 입금 계좌를 다시 확인해 주세요.');
+            setIsPaymentModalOpen(true);
+            return;
+          }
           if (res.status === 409 || json?.code === 'PRICE_CHANGED' || String(json?.message || '').includes('price or total mismatch')) {
             if (isCart && cartItems.length > 0) {
               const refreshRes = await fetch('/api/products/availability', {

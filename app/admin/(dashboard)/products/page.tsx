@@ -18,6 +18,7 @@ export default function AdminProductsPage() {
   const [loading, setLoading] = useState(true);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [isDetailPathManual, setIsDetailPathManual] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [isGalleryUploading, setIsGalleryUploading] = useState(false);
@@ -73,17 +74,19 @@ export default function AdminProductsPage() {
     fetchProducts();
   }, []);
 
-  // 자동 경로 생성
+  // 신규 등록 시에만 상품 유형과 슬러그에 맞는 기본 경로 자동 생성 (기존 상품 수정·수동 지정 경로는 덮어쓰지 않음)
   useEffect(() => {
+    if (editingId || isDetailPathManual) return;
     const slug = formData.slug.trim();
     if (slug) {
+      const basePrefix = formData.type === 'physical' ? '/shop' : '/reports';
       setFormData(prev => ({
         ...prev,
-        detail_path: `/shop/${slug}`,
+        detail_path: `${basePrefix}/${slug}`,
         checkout_path: `/checkout?productId=${slug}`
       }));
     }
-  }, [formData.slug]);
+  }, [formData.slug, formData.type, editingId, isDetailPathManual]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -178,6 +181,7 @@ export default function AdminProductsPage() {
   const closeForm = () => {
     setIsFormOpen(false);
     setEditingId(null);
+    setIsDetailPathManual(false);
     setFormData({
       name: "",
       slug: "",
@@ -307,7 +311,7 @@ export default function AdminProductsPage() {
       requires_shipping: product.requires_shipping || false,
       in_stock: product.in_stock ?? true,
       sort_order: product.sort_order || 0,
-      detail_path: product.detail_path || `/shop/${product.slug}`,
+      detail_path: product.detail_path || `${(product.type || 'physical') === 'physical' ? '/shop' : '/reports'}/${product.slug}`,
       checkout_path: product.checkout_path || `/checkout?productId=${product.slug}`,
       use_options: Array.isArray(product.options) && product.options.length > 0,
       option_name: product.options?.[0]?.name || "",
@@ -315,6 +319,7 @@ export default function AdminProductsPage() {
       payment_name: product.payment_name || ""
     });
     setEditingId(product.id);
+    setIsDetailPathManual(true);
     setIsFormOpen(true);
   };
 
@@ -883,8 +888,18 @@ export default function AdminProductsPage() {
                       
                       <div className="space-y-4 p-4 rounded-2xl bg-accent-gold/5 border border-accent-gold/10">
                         <div className="space-y-2">
-                          <label className="text-[10px] text-accent-gold/60 uppercase font-bold tracking-tighter">예상 상세페이지 경로</label>
-                          <div className="bg-black/20 p-2 rounded-lg text-[11px] font-mono text-white/40 truncate">{formData.detail_path || "슬러그를 입력하세요"}</div>
+                          <label className="text-[10px] text-accent-gold/60 uppercase font-bold tracking-tighter">상세페이지 경로 (Detail Path)</label>
+                          <input
+                            type="text"
+                            value={formData.detail_path}
+                            onChange={(e) => {
+                              setIsDetailPathManual(true);
+                              setFormData({ ...formData, detail_path: e.target.value });
+                            }}
+                            placeholder="예: /shop/my-product 또는 /reports/my-report"
+                            className="w-full bg-black/25 border border-white/10 px-3 py-2 rounded-lg text-[11px] font-mono text-white/85 outline-none focus:border-accent-gold/50"
+                          />
+                          <p className="text-[9px] text-white/35">※ 기존 상품 수정 시 원래 경로가 유지되며, 필요 시 직접 수정할 수 있습니다.</p>
                         </div>
                         <div className="space-y-2">
                           <label className="text-[10px] text-accent-gold/60 uppercase font-bold tracking-tighter">예상 결제 연결 경로</label>

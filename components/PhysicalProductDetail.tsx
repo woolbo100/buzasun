@@ -9,6 +9,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { useScrollAnimation } from '@/hooks/useScrollAnimation'
 import { useLiveProductPrice } from '@/hooks/useLiveProductPrice'
+import { useProductActiveStatus } from '@/hooks/useProductActiveStatus'
 import PhysicalPriceShippingText from '@/components/PhysicalPriceShippingText'
 import { supabase } from '@/lib/supabase'
 import { useState, useEffect } from 'react'
@@ -127,8 +128,8 @@ export default function PhysicalProductDetail({
   const [showError, setShowError] = useState(false)
   const fallbackPriceNum = Number(String(price).replace(/[^0-9]/g, '')) || 0
   const livePrice = useLiveProductPrice(productId, fallbackPriceNum)
+  const { isActive } = useProductActiveStatus(productId)
   const [dbPrice, setDbPrice] = useState<string | number>(price)
-  const [isActive, setIsActive] = useState<boolean>(true)
   const [dbMainImage, setDbMainImage] = useState<string>("")
 
   useEffect(() => {
@@ -146,9 +147,6 @@ export default function PhysicalProductDetail({
           }
           if (data.options && !initialOptions) {
             setDbOptions(data.options)
-          }
-          if (data.is_active === false) {
-            setIsActive(false)
           }
           if (data.main_image) {
             setDbMainImage(data.main_image)

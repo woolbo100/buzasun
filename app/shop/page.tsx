@@ -81,25 +81,10 @@ export default function ShopPage() {
             const isSeoncheonCodeBigi = slug === 'seoncheon-code-bigi';
             const isPremiumBookmark = slug === 'premium-bookmark';
             
-            // 슬러그 보정 (사용자 지침 반영: 공백 및 표준 ID 유지)
-            let currentSlug = p.slug;
-            
-            let currentName = p.name?.trim();
-            let currentDescription = p.short_description || p.description;
-            if (isLoveReport) currentName = '선천코드 연애 리포트';
-            if (currentSlug.includes('wangbitna-cream') && !currentName?.includes('어디서나')) {
-              currentName = '어디서나 왕빛나 크림';
-            }
-            if (isPinkLady) {
-              currentName = '핑크레이디';
-            }
-            if (isDubom) {
-              currentName = '두봄';
-              currentDescription = '여성의 두 번째 봄을 위한 프리미엄 데일리 밸런스 케어';
-            }
-            if (isPremiumBookmark) {
-              currentName = '플라워 북마크 세트';
-            }
+            // 관리자 DB에 저장된 상품명·설명을 그대로 반영 (하드코딩 덮어쓰기 제거)
+            const currentSlug = p.slug;
+            const currentName = p.name?.trim() || '';
+            const currentDescription = p.short_description || p.description || '';
 
             return {
               ...p,
