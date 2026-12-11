@@ -330,7 +330,7 @@ export default function Navigation() {
             </Link>
 
             <Link href="/contact" className={menuLinkClass} style={menuLinkStyle}>
-              문의하기
+              고객센터
               <span
                 className="absolute bottom-0 left-1/2 h-[1px] w-0 bg-gradient-to-r from-transparent via-[var(--accent-gold)] to-transparent transition-all duration-500 ease-out -translate-x-1/2 group-hover:w-full"
                 style={{
@@ -472,7 +472,7 @@ export default function Navigation() {
                 className="block px-4 py-2 text-bd-gray hover:text-bd-ivory hover:bg-bd-bg3 transition-colors rounded-lg mx-2"
                 onClick={closeMobileMenu}
               >
-                문의하기
+                고객센터
               </Link>
               {showConsultMenu && (
                 <Link
