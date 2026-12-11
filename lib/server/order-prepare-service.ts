@@ -5,6 +5,12 @@ import {
   resolveEffectiveProductPricing,
   type ShippingPolicy,
 } from '../pricing'
+import {
+  ProductOptionAddonError,
+  resolveProductOptionChoice,
+  type ProductAddonRecord,
+  type ProductOptionRecord,
+} from './product-options-addons-service'
 
 if (typeof window !== 'undefined') {
   throw new Error('lib/server/order-prepare-service must only be used on the server')
@@ -45,7 +51,11 @@ export interface OrderItemInput {
   productId: string
   quantity: number
   optionName?: string
+  optionId?: string
   bundleProductId?: string
+  isAddon?: boolean
+  parentProductId?: string
+  addonId?: string
 }
 
 export interface ShippingAddressInput {
@@ -96,6 +106,12 @@ export interface PreparedOrderItemSnapshot {
   product_name: string
   product_type: string
   option_name: string | null
+  option_id?: string | null
+  option_price_delta?: number
+  is_addon?: boolean
+  parent_product_id?: string | null
+  addon_id?: string | null
+  original_unit_price?: number
   unit_price: number
   quantity: number
   line_total: number
@@ -157,6 +173,8 @@ export interface OrderPrepareRepo {
   findProductByIdentifier(identifier: string): Promise<ProductRecord | null>
   findActiveEbookByProductId(productId: string): Promise<EbookRecord | null>
   findBundleEbooksByProductId(bundleProductId: string): Promise<EbookRecord[]>
+  findProductOptionsByProductId?(productId: string): Promise<ProductOptionRecord[]>
+  findActiveProductAddon?(baseProductId: string, addonProductId: string): Promise<ProductAddonRecord | null>
   getShippingPolicy?(): Promise<ShippingPolicy>
   getPhysicalShippingFeePolicy?(): Promise<number | null>
   createOrderAtomic(params: AtomicCreateOrderParams): Promise<AtomicCreateOrderResult>
@@ -332,6 +350,7 @@ export async function prepareOrder(
   const preparedItems: PreparedOrderItemSnapshot[] = []
   let hasPhysicalProduct = false
   let reportItemCount = 0
+  const addonCumulativeQty = new Map<string, number>()
 
   for (const rawItem of input.items) {
     if (!rawItem || typeof rawItem !== 'object') {
@@ -432,43 +451,140 @@ export async function prepareOrder(
     }
 
     const pricing = resolveEffectiveProductPricing(product)
-    const unitPrice = pricing.effectivePrice
-    const lineTotal = unitPrice * quantity
-    const optionName =
-      typeof rawItem.optionName === 'string' && rawItem.optionName.trim()
-        ? rawItem.optionName.trim().slice(0, 120)
-        : null
+    const normalEffectivePrice = pricing.effectivePrice
+    const isAddon = Boolean(rawItem.isAddon)
+    let baseItemPrice = normalEffectivePrice
+    let resolvedParentProductId: string | null = null
+    let resolvedAddonId: string | null = null
 
-    if (Array.isArray(product.options) && product.options.length > 0) {
-      const allowedValues: string[] = []
-      for (const optGroup of product.options) {
-        if (!optGroup || typeof optGroup !== 'object') continue
-        const groupName = typeof (optGroup as { name?: unknown }).name === 'string' ? (optGroup as { name: string }).name.trim() : ''
-        const vals = (optGroup as { values?: unknown }).values
-        if (Array.isArray(vals)) {
-          for (const v of vals) {
-            if (typeof v === 'string' && v.trim()) {
-              allowedValues.push(v.trim())
-              if (groupName) allowedValues.push(`${groupName}: ${v.trim()}`)
-            }
-          }
-        }
-      }
-      if (allowedValues.length > 0 && (!optionName || !allowedValues.includes(optionName))) {
+    // 1) 추가 구매 상품 검증 (기본 상품 동반 필수, 자기 자신·연쇄 추가 구매 차단)
+    if (isAddon) {
+      const rawParentId = typeof rawItem.parentProductId === 'string' ? rawItem.parentProductId.trim() : ''
+      if (!rawParentId) {
         throw new OrderPrepareError(
           400,
-          'INVALID_PRODUCT_OPTION',
-          `${product.name} 상품의 옵션을 올바르게 선택해 주세요.`
+          'ADDON_REQUIRES_BASE_PRODUCT',
+          `${product.name.trim()} 상품은 기본 상품과 함께 추가 구매해야 합니다.`
         )
       }
+      const parentProduct = await repo.findProductByIdentifier(rawParentId)
+      if (!parentProduct || !parentProduct.is_active) {
+        throw new OrderPrepareError(
+          400,
+          'ADDON_BASE_PRODUCT_INVALID',
+          '추가 구매의 기준이 되는 기본 상품을 확인할 수 없습니다.'
+        )
+      }
+      if (parentProduct.id === product.id) {
+        throw new OrderPrepareError(
+          400,
+          'SELF_ADDON_FORBIDDEN',
+          '자기 자신을 추가 구매 상품으로 구매할 수 없습니다.'
+        )
+      }
+
+      // 동일 주문 내에 해당 기본 상품이 일반(비-추가구매) 상품으로 실제 포함되었는지 확인
+      let hasMatchingBaseInOrder = false
+      for (const candidate of input.items) {
+        if (candidate.isAddon) continue
+        const candId =
+          typeof candidate.bundleProductId === 'string' && candidate.bundleProductId.trim()
+            ? candidate.bundleProductId.trim()
+            : typeof candidate.productId === 'string'
+            ? candidate.productId.trim()
+            : ''
+        if (!candId) continue
+        if (
+          candId === parentProduct.id ||
+          candId === parentProduct.slug ||
+          candId === parentProduct.product_id?.trim()
+        ) {
+          hasMatchingBaseInOrder = true
+          break
+        }
+        const resolvedCand = await repo.findProductByIdentifier(candId)
+        if (resolvedCand && resolvedCand.id === parentProduct.id) {
+          hasMatchingBaseInOrder = true
+          break
+        }
+      }
+
+      if (!hasMatchingBaseInOrder) {
+        throw new OrderPrepareError(
+          400,
+          'ADDON_REQUIRES_BASE_PRODUCT',
+          `${product.name.trim()} 상품은 기본 상품(${parentProduct.name.trim()}) 없이 추가 구매 전용 가격으로 단독 결제할 수 없습니다.`
+        )
+      }
+
+      const addonMapping = repo.findActiveProductAddon
+        ? await repo.findActiveProductAddon(parentProduct.id, product.id)
+        : null
+      if (!addonMapping || !addonMapping.is_active) {
+        throw new OrderPrepareError(
+          422,
+          'ADDON_NOT_AVAILABLE',
+          `${product.name.trim()} 상품은 현재 추가 구매가 비활성화되었거나 연결이 해제되었습니다.`
+        )
+      }
+      const rawAddonId = typeof rawItem.addonId === 'string' && rawItem.addonId.trim() ? rawItem.addonId.trim() : null
+      if (rawAddonId && rawAddonId !== addonMapping.id) {
+        throw new OrderPrepareError(400, 'ADDON_ID_MISMATCH', '추가 구매 상품 설정이 일치하지 않습니다.')
+      }
+      const addonQtyKey = `${parentProduct.id}:${product.id}`
+      const nextAddonQty = (addonCumulativeQty.get(addonQtyKey) ?? 0) + quantity
+      if (nextAddonQty > addonMapping.max_quantity) {
+        throw new OrderPrepareError(
+          400,
+          'ADDON_MAX_QUANTITY_EXCEEDED',
+          `${product.name.trim()} 추가 구매는 최대 ${addonMapping.max_quantity}개까지 선택할 수 있습니다.`
+        )
+      }
+      addonCumulativeQty.set(addonQtyKey, nextAddonQty)
+
+      resolvedParentProductId = parentProduct.id
+      resolvedAddonId = addonMapping.id
+      baseItemPrice = addonMapping.addon_price
     }
+
+    // 2) 상품 옵션 검증 (기본 상품 및 추가 구매 상품 자체 옵션 모두 지원)
+    const productOptions = repo.findProductOptionsByProductId
+      ? await repo.findProductOptionsByProductId(product.id)
+      : []
+
+    let resolvedOption: { optionId: string | null; optionName: string | null; optionPriceDelta: number }
+    try {
+      resolvedOption = resolveProductOptionChoice({
+        productName: product.name.trim(),
+        productId: product.id,
+        productOptions,
+        legacyJsonbOptions: product.options,
+        selectedOptionId: rawItem.optionId ?? null,
+        selectedOptionName: rawItem.optionName ?? null,
+        quantity,
+      })
+    } catch (err) {
+      if (err instanceof ProductOptionAddonError) {
+        throw new OrderPrepareError(err.status, err.code, err.message)
+      }
+      throw err
+    }
+
+    const unitPrice = baseItemPrice + resolvedOption.optionPriceDelta
+    const lineTotal = unitPrice * quantity
 
     preparedItems.push({
       product_id: product.id,
       product_slug: (product.slug || product.product_id || product.id).trim(),
       product_name: product.name.trim(),
       product_type: product.type,
-      option_name: optionName,
+      option_name: resolvedOption.optionName,
+      option_id: resolvedOption.optionId,
+      option_price_delta: resolvedOption.optionPriceDelta,
+      is_addon: isAddon,
+      parent_product_id: resolvedParentProductId,
+      addon_id: resolvedAddonId,
+      original_unit_price: normalEffectivePrice + resolvedOption.optionPriceDelta,
       unit_price: unitPrice,
       quantity,
       line_total: lineTotal,

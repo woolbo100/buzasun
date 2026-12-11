@@ -10,9 +10,73 @@ export interface CartItem {
   price: number;
   quantity: number;
   option?: string;
+  optionId?: string;
+  optionPriceDelta?: number;
+  isAddon?: boolean;
+  parentProductId?: string;
+  parentCartLineKey?: string;
+  addonId?: string;
+  originalPrice?: number;
+  cartLineKey?: string;
   image?: string;
   type: string;
   category?: string;
+}
+
+export function buildCartLineKey(item: Pick<CartItem, 'slug' | 'option' | 'optionId' | 'isAddon' | 'parentProductId' | 'parentCartLineKey'>): string {
+  const optPart = item.optionId || item.option || ''
+  const addonPart = item.isAddon
+    ? `addon:${item.parentCartLineKey || item.parentProductId || ''}`
+    : 'base'
+  return `${item.slug}::${optPart}::${addonPart}`
+}
+
+export function removeCartItemWithLinkedAddons(
+  cart: CartItem[],
+  target: { slug: string; option?: string; cartLineKey?: string }
+): { nextItems: CartItem[]; removedLinkedAddonCount: number } {
+  const targetIdx = cart.findIndex((i) =>
+    target.cartLineKey
+      ? (i.cartLineKey || buildCartLineKey(i)) === target.cartLineKey
+      : i.slug === target.slug && i.option === target.option
+  )
+  if (targetIdx < 0) {
+    return { nextItems: cart, removedLinkedAddonCount: 0 }
+  }
+
+  const targetItem = cart[targetIdx]
+  const targetKey = targetItem.cartLineKey || buildCartLineKey(targetItem)
+  const remainingAfterTarget = cart.filter((_, idx) => idx !== targetIdx)
+
+  if (targetItem.isAddon) {
+    return { nextItems: remainingAfterTarget, removedLinkedAddonCount: 0 }
+  }
+
+  // 다른 장바구니 항목으로 같은 기본 상품이 남아 있는지 확인
+  const hasOtherSameBaseProduct = remainingAfterTarget.some(
+    (i) => !i.isAddon && (i.id === targetItem.id || i.slug === targetItem.slug)
+  )
+
+  let removedLinkedAddonCount = 0
+  const nextItems = remainingAfterTarget.filter((i) => {
+    if (!i.isAddon) return true
+    if (i.parentCartLineKey) {
+      if (i.parentCartLineKey === targetKey) {
+        removedLinkedAddonCount++
+        return false
+      }
+      return true
+    }
+    const matchesParent =
+      i.parentProductId === targetItem.id || i.parentProductId === targetItem.slug
+    if (matchesParent && !hasOtherSameBaseProduct) {
+      removedLinkedAddonCount++
+      return false
+    }
+    return true
+  })
+
+  return { nextItems, removedLinkedAddonCount }
 }
 
 const LEGACY_CART_KEY = 'bdh_cart'
@@ -65,15 +129,14 @@ function writeCartToKey(key: string, items: CartItem[]) {
 }
 
 function mergeCartItemLists(base: CartItem[], incoming: CartItem[]): CartItem[] {
-  const merged = base.map((item) => ({ ...item }))
+  const merged = base.map((item) => ({ ...item, cartLineKey: item.cartLineKey || buildCartLineKey(item) }))
   for (const item of incoming) {
-    const existingIndex = merged.findIndex(
-      (i) => i.slug === item.slug && i.option === item.option
-    )
+    const lineKey = item.cartLineKey || buildCartLineKey(item)
+    const existingIndex = merged.findIndex((i) => (i.cartLineKey || buildCartLineKey(i)) === lineKey)
     if (existingIndex > -1) {
       merged[existingIndex].quantity += item.quantity
     } else {
-      merged.push({ ...item })
+      merged.push({ ...item, cartLineKey: lineKey })
     }
   }
   return merged
@@ -147,32 +210,38 @@ export function saveCartItems(items: CartItem[]) {
 // 장바구니에 새 상품을 추가합니다
 export function addToCart(item: Omit<CartItem, 'quantity'>, quantity: number = 1) {
   const cart = getCartItems()
-  const existingIndex = cart.findIndex(
-    (i) => i.slug === item.slug && i.option === item.option
-  )
+  const lineKey = item.cartLineKey || buildCartLineKey(item)
+  const existingIndex = cart.findIndex((i) => (i.cartLineKey || buildCartLineKey(i)) === lineKey)
 
   if (existingIndex > -1) {
     cart[existingIndex].quantity += quantity
   } else {
-    cart.push({ ...item, quantity })
+    cart.push({ ...item, cartLineKey: lineKey, quantity })
   }
   saveCartItems(cart)
 }
 
-// 장바구니에서 특정 상품(옵션 매칭)을 제외시킵니다
-export function removeFromCart(slug: string, option?: string) {
+// 장바구니에서 특정 상품(옵션·추가구매 연결 포함)을 제외시킵니다. 기본 상품 삭제 시 연결된 추가 구매 상품도 함께 제거합니다.
+export function removeFromCart(slug: string, option?: string, cartLineKey?: string): number {
   const cart = getCartItems()
-  const filtered = cart.filter(
-    (i) => !(i.slug === slug && i.option === option)
-  )
-  saveCartItems(filtered)
+  const { nextItems, removedLinkedAddonCount } = removeCartItemWithLinkedAddons(cart, {
+    slug,
+    option,
+    cartLineKey,
+  })
+  saveCartItems(nextItems)
+  return removedLinkedAddonCount
 }
 
 // 장바구니에 담긴 상품의 수량을 변경합니다
-export function updateCartQuantity(slug: string, option: string | undefined, quantity: number) {
+export function updateCartQuantity(slug: string, option: string | undefined, quantity: number, cartLineKey?: string) {
   if (quantity <= 0) return
   const cart = getCartItems()
-  const idx = cart.findIndex((i) => i.slug === slug && i.option === option)
+  const idx = cart.findIndex((i) =>
+    cartLineKey
+      ? (i.cartLineKey || buildCartLineKey(i)) === cartLineKey
+      : i.slug === slug && i.option === option
+  )
   if (idx > -1) {
     cart[idx].quantity = quantity
     saveCartItems(cart)

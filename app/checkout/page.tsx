@@ -33,6 +33,7 @@ function CheckoutContent() {
   const [product, setProduct] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [availabilityError, setAvailabilityError] = useState<string | null>(null)
+  const [priceChangedNotice, setPriceChangedNotice] = useState<string | null>(null)
   const [user, setUser] = useState<any>(null)
   const [profile, setProfile] = useState<any>(null)
   const [buyerType, setBuyerType] = useState<'member' | 'guest'>('guest')
@@ -218,7 +219,18 @@ function CheckoutContent() {
           const availRes = await fetch('/api/products/availability', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ productIds: cart.map((i: any) => i.id || i.slug || '') }),
+            body: JSON.stringify({
+              productIds: cart.map((i: any) => i.id || i.slug || ''),
+              cartItems: cart.map((i: any) => ({
+                productId: i.id || i.slug || '',
+                quantity: Number(i.quantity || 1),
+                optionId: i.optionId ?? null,
+                optionName: i.option ?? null,
+                isAddon: Boolean(i.isAddon),
+                parentProductId: i.parentProductId ?? null,
+                addonId: i.addonId ?? null,
+              })),
+            }),
             cache: 'no-store',
           })
           const availJson = await availRes.json().catch(() => null)
@@ -233,11 +245,23 @@ function CheckoutContent() {
           }
 
           const verifiedItems = Array.isArray(availJson?.items) ? availJson.items : []
-          const normalizedCart = cart.map((item: any, idx: number) => ({
-            ...item,
-            price: Number(verifiedItems[idx]?.product?.price ?? item.price ?? 0),
-            type: verifiedItems[idx]?.product?.type || item.type || 'digital_report',
-          }))
+          let anyCartPriceChanged = false
+          const normalizedCart = cart.map((item: any, idx: number) => {
+            const verifiedPrice = Number(
+              verifiedItems[idx]?.resolvedUnitPrice ?? verifiedItems[idx]?.product?.price ?? item.price ?? 0
+            )
+            if (Number.isInteger(verifiedPrice) && verifiedPrice !== Number(item.price ?? 0)) {
+              anyCartPriceChanged = true
+            }
+            return {
+              ...item,
+              price: verifiedPrice,
+              type: verifiedItems[idx]?.product?.type || item.type || 'digital_report',
+            }
+          })
+          if (anyCartPriceChanged) {
+            setPriceChangedNotice('장바구니에 담은 이후 상품·옵션·추가 구매 가격이 변경되어 최신 서버 가격으로 자동 반영되었습니다.')
+          }
           setCartItems(normalizedCart)
 
           const serverCartTotal = normalizedCart.reduce(
@@ -545,6 +569,10 @@ const PAYMENT_MAINTENANCE_MODE = false;
           productId: item.id || item.slug,
           quantity: Number(item.quantity || 1),
           optionName: item.option || undefined,
+          optionId: item.optionId || undefined,
+          isAddon: Boolean(item.isAddon),
+          parentProductId: item.parentProductId || undefined,
+          addonId: item.addonId || undefined,
         }))
       : [
           {
@@ -1791,6 +1819,13 @@ const PAYMENT_MAINTENANCE_MODE = false;
                   </span>
                 </div>
               </div>
+
+              {priceChangedNotice && (
+                <div className="mb-4 p-4 rounded-xl bg-[#FAF6EC] border border-[#C7A97A]/60 text-[#5C4426] text-[14px] leading-relaxed">
+                  <p className="font-bold mb-1">최신 가격 자동 반영 안내</p>
+                  <p className="text-[#2B211E]/80 text-[13px]">{priceChangedNotice}</p>
+                </div>
+              )}
 
               {availabilityError && (
                 <div className="mb-4 p-4 rounded-xl bg-amber-950/10 border border-amber-700/30 text-[#6E2334] text-[14px] leading-relaxed">

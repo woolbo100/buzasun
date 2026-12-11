@@ -2,6 +2,14 @@ import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { resolveEffectiveProductPricing, type ShippingPolicy } from '@/lib/pricing'
 import { getShippingPolicy } from '@/lib/server/shipping-policy-repo'
+import {
+  listProductAddonsByBaseIds,
+  listProductOptionsByProductIds,
+  ProductOptionAddonError,
+  resolveProductOptionChoice,
+  type ProductAddonRecord,
+  type ProductOptionRecord,
+} from '@/lib/server/product-options-addons-service'
 
 export const dynamic = 'force-dynamic'
 
@@ -199,11 +207,46 @@ export async function GET(request: Request) {
   }
 }
 
+interface AvailabilityCartItemInput {
+  productId: string
+  quantity: number
+  optionId: string | null
+  optionName: string | null
+  isAddon: boolean
+  parentProductId: string | null
+  addonId: string | null
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null)
+    const rawCartItems = Array.isArray(body?.cartItems) ? body.cartItems : null
     const productIds = Array.isArray(body?.productIds) ? body.productIds : []
-    if (productIds.length === 0 || productIds.length > 30) {
+
+    const normalizedInputs: AvailabilityCartItemInput[] = rawCartItems
+      ? rawCartItems.map((entry: Record<string, unknown>) => ({
+          productId: typeof entry?.productId === 'string' ? entry.productId.trim() : '',
+          quantity: Math.max(1, Math.min(99, Number.isInteger(Number(entry?.quantity)) ? Number(entry.quantity) : 1)),
+          optionId: typeof entry?.optionId === 'string' && entry.optionId.trim() ? entry.optionId.trim() : null,
+          optionName: typeof entry?.optionName === 'string' && entry.optionName.trim() ? entry.optionName.trim() : null,
+          isAddon: Boolean(entry?.isAddon),
+          parentProductId:
+            typeof entry?.parentProductId === 'string' && entry.parentProductId.trim()
+              ? entry.parentProductId.trim()
+              : null,
+          addonId: typeof entry?.addonId === 'string' && entry.addonId.trim() ? entry.addonId.trim() : null,
+        }))
+      : productIds.map((id: unknown) => ({
+          productId: typeof id === 'string' ? id.trim() : '',
+          quantity: 1,
+          optionId: null,
+          optionName: null,
+          isAddon: false,
+          parentProductId: null,
+          addonId: null,
+        }))
+
+    if (normalizedInputs.length === 0 || normalizedInputs.length > 30) {
       return NextResponse.json(
         { ok: false, available: false, reasonCode: 'INVALID_ITEMS', reasonMessage: '확인할 상품 목록이 올바르지 않습니다.' },
         { status: 400 }
@@ -211,9 +254,173 @@ export async function POST(request: Request) {
     }
 
     const shippingPolicy = await getShippingPolicy()
-    const items = await Promise.all(
-      productIds.map((id: unknown) => checkSingleProductAvailability(typeof id === 'string' ? id : '', shippingPolicy))
+    const baseResults = await Promise.all(
+      normalizedInputs.map((entry) => checkSingleProductAvailability(entry.productId, shippingPolicy))
     )
+
+    // 옵션·추가 구매 가격 및 상태 재검증 (rawCartItems가 전달된 경우)
+    const resolvedProductIds = Array.from(
+      new Set(baseResults.map((r) => r.product?.id).filter((id): id is string => Boolean(id)))
+    )
+    const baseNonAddonIds = new Set<string>()
+    const baseNonAddonIdentifiers = new Map<string, string>()
+    baseResults.forEach((res, idx) => {
+      if (!normalizedInputs[idx].isAddon && res.product?.id) {
+        baseNonAddonIds.add(res.product.id)
+        baseNonAddonIdentifiers.set(res.product.id, res.product.id)
+        if (res.product.slug) baseNonAddonIdentifiers.set(res.product.slug, res.product.id)
+        if (res.product.product_id) baseNonAddonIdentifiers.set(res.product.product_id, res.product.id)
+      }
+    })
+
+    const [optionsMap, addonsMap]: [Map<string, ProductOptionRecord[]>, Map<string, ProductAddonRecord[]>] = rawCartItems
+      ? await Promise.all([
+          listProductOptionsByProductIds(resolvedProductIds),
+          listProductAddonsByBaseIds(Array.from(baseNonAddonIds)),
+        ])
+      : [new Map<string, ProductOptionRecord[]>(), new Map<string, ProductAddonRecord[]>()]
+
+    const addonCumulativeQty = new Map<string, number>()
+
+    const items = baseResults.map((baseRes, idx) => {
+      const input = normalizedInputs[idx]
+      const prod = baseRes.product
+      if (!rawCartItems || !prod) {
+        return {
+          ...baseRes,
+          resolvedUnitPrice: prod?.price ?? null,
+          optionPriceDelta: 0,
+          isAddon: input.isAddon,
+          addonId: input.addonId,
+          originalUnitPrice: prod?.price ?? null,
+        }
+      }
+
+      if (!baseRes.available) {
+        return {
+          ...baseRes,
+          resolvedUnitPrice: prod.price,
+          optionPriceDelta: 0,
+          isAddon: input.isAddon,
+          addonId: input.addonId,
+          originalUnitPrice: prod.price,
+        }
+      }
+
+      let baseUnitPrice = prod.price
+      let resolvedAddonId: string | null = null
+
+      if (input.isAddon) {
+        const resolvedParentId = input.parentProductId
+          ? baseNonAddonIdentifiers.get(input.parentProductId) ?? null
+          : null
+        if (!resolvedParentId || resolvedParentId === prod.id) {
+          return {
+            ...baseRes,
+            available: false,
+            reasonCode: 'ADDON_REQUIRES_BASE_PRODUCT',
+            reasonMessage: `${prod.name} 상품은 기본 상품과 함께 추가 구매해야 합니다.`,
+            resolvedUnitPrice: prod.price,
+            optionPriceDelta: 0,
+            isAddon: true,
+            addonId: input.addonId,
+            originalUnitPrice: prod.price,
+          }
+        }
+
+        const parentAddons = addonsMap.get(resolvedParentId) ?? []
+        const matchedAddon = parentAddons.find((a) => a.addon_product_id === prod.id && a.is_active)
+        if (!matchedAddon) {
+          return {
+            ...baseRes,
+            available: false,
+            reasonCode: 'ADDON_NOT_AVAILABLE',
+            reasonMessage: `${prod.name} 상품은 현재 추가 구매가 비활성화되었거나 연결이 해제되었습니다.`,
+            resolvedUnitPrice: prod.price,
+            optionPriceDelta: 0,
+            isAddon: true,
+            addonId: input.addonId,
+            originalUnitPrice: prod.price,
+          }
+        }
+        if (input.addonId && input.addonId !== matchedAddon.id) {
+          return {
+            ...baseRes,
+            available: false,
+            reasonCode: 'ADDON_ID_MISMATCH',
+            reasonMessage: `${prod.name} 추가 구매 설정이 변경되었습니다. 장바구니에서 다시 담아 주세요.`,
+            resolvedUnitPrice: matchedAddon.addon_price,
+            optionPriceDelta: 0,
+            isAddon: true,
+            addonId: matchedAddon.id,
+            originalUnitPrice: prod.price,
+          }
+        }
+
+        const qtyKey = `${resolvedParentId}:${prod.id}`
+        const nextQty = (addonCumulativeQty.get(qtyKey) ?? 0) + input.quantity
+        addonCumulativeQty.set(qtyKey, nextQty)
+        if (nextQty > matchedAddon.max_quantity) {
+          return {
+            ...baseRes,
+            available: false,
+            reasonCode: 'ADDON_MAX_QUANTITY_EXCEEDED',
+            reasonMessage: `${prod.name} 추가 구매는 최대 ${matchedAddon.max_quantity}개까지 선택할 수 있습니다.`,
+            resolvedUnitPrice: matchedAddon.addon_price,
+            optionPriceDelta: 0,
+            isAddon: true,
+            addonId: matchedAddon.id,
+            originalUnitPrice: prod.price,
+          }
+        }
+
+        baseUnitPrice = matchedAddon.addon_price
+        resolvedAddonId = matchedAddon.id
+      }
+
+      // 옵션 검증 (기본 상품 및 추가 구매 상품 자체 옵션 모두 검증)
+      const productOptions = optionsMap.get(prod.id) ?? []
+      try {
+        const resolvedOption = resolveProductOptionChoice({
+          productName: prod.name,
+          productId: prod.id,
+          productOptions,
+          legacyJsonbOptions: prod.options,
+          selectedOptionId: input.optionId,
+          selectedOptionName: input.optionName,
+          quantity: input.quantity,
+        })
+
+        return {
+          ...baseRes,
+          resolvedUnitPrice: baseUnitPrice + resolvedOption.optionPriceDelta,
+          optionPriceDelta: resolvedOption.optionPriceDelta,
+          resolvedOptionId: resolvedOption.optionId,
+          resolvedOptionName: resolvedOption.optionName,
+          isAddon: input.isAddon,
+          addonId: resolvedAddonId,
+          originalUnitPrice: prod.price,
+        }
+      } catch (optErr) {
+        const message =
+          optErr instanceof ProductOptionAddonError
+            ? optErr.message
+            : `${prod.name} 상품의 옵션을 확인할 수 없습니다.`
+        const code = optErr instanceof ProductOptionAddonError ? optErr.code : 'INVALID_PRODUCT_OPTION'
+        return {
+          ...baseRes,
+          available: false,
+          reasonCode: code,
+          reasonMessage: message,
+          resolvedUnitPrice: baseUnitPrice,
+          optionPriceDelta: 0,
+          isAddon: input.isAddon,
+          addonId: resolvedAddonId,
+          originalUnitPrice: prod.price,
+        }
+      }
+    })
+
     const firstBlocked = items.find((item) => !item.available)
     const reportCount = items.filter((item) => item.product?.type === 'digital_report').length
     const hasMultipleReports = reportCount > 1

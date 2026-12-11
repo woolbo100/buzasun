@@ -17,16 +17,34 @@ export async function GET(request: Request, { params }: { params: { id: string }
     const adminUser = await requireAdminUser(request)
     const admin = createSupabaseAdminClient()
 
-    const { data: order, error } = await admin
-      .from('orders')
-      .select(`
+    const fullOrderSelect = `
+        *,
+        order_items ( id, product_id, product_slug, product_name, product_type, option_name, option_id, option_price_delta, is_addon, parent_product_id, addon_id, original_unit_price, unit_price, quantity, line_total, bundle_snapshot, fulfillment_status ),
+        payments ( id, imp_uid, merchant_uid, pg_provider, pay_method, payment_channel, bank_reference, status, amount, verified_at, is_test, created_at ),
+        user_entitlements ( id, order_item_id, ebook_id, entitlement_type, status, granted_at, revoked_at )
+      `
+    const legacyOrderSelect = `
         *,
         order_items ( id, product_id, product_slug, product_name, product_type, option_name, unit_price, quantity, line_total, bundle_snapshot, fulfillment_status ),
         payments ( id, imp_uid, merchant_uid, pg_provider, pay_method, payment_channel, bank_reference, status, amount, verified_at, is_test, created_at ),
         user_entitlements ( id, order_item_id, ebook_id, entitlement_type, status, granted_at, revoked_at )
-      `)
+      `
+
+    let { data: order, error } = await admin
+      .from('orders')
+      .select(fullOrderSelect)
       .eq('id', params.id)
       .maybeSingle()
+
+    if (error && error.message.includes('does not exist')) {
+      const fb = await admin
+        .from('orders')
+        .select(legacyOrderSelect)
+        .eq('id', params.id)
+        .maybeSingle()
+      order = fb.data as typeof order
+      error = fb.error
+    }
 
     if (error) throw new Error(error.message)
     if (!order) {

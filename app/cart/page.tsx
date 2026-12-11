@@ -20,6 +20,7 @@ export default function CartPage() {
   const [inactiveSlugs, setInactiveSlugs] = useState<string[]>([])
   const [availabilityWarning, setAvailabilityWarning] = useState<string | null>(null)
   const [priceChangedNotice, setPriceChangedNotice] = useState<string | null>(null)
+  const [addonRemovedNotice, setAddonRemovedNotice] = useState<string | null>(null)
   const [serverVerifiedSubtotal, setServerVerifiedSubtotal] = useState<number | null>(null)
   const [serverPhysicalSubtotal, setServerPhysicalSubtotal] = useState<number | null>(null)
   const [shippingPolicy, setShippingPolicy] = useState<ShippingPolicy>(DEFAULT_SHIPPING_POLICY)
@@ -44,7 +45,18 @@ export default function CartPage() {
         const res = await fetch('/api/products/availability', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ productIds: cartItems.map((item) => item.id || item.slug || '') }),
+          body: JSON.stringify({
+            productIds: cartItems.map((item) => item.id || item.slug || ''),
+            cartItems: cartItems.map((item) => ({
+              productId: item.id || item.slug || '',
+              quantity: item.quantity,
+              optionId: item.optionId ?? null,
+              optionName: item.option ?? null,
+              isAddon: Boolean(item.isAddon),
+              parentProductId: item.parentProductId ?? null,
+              addonId: item.addonId ?? null,
+            })),
+          }),
           cache: 'no-store',
         })
         const json = await res.json().catch(() => null)
@@ -61,7 +73,7 @@ export default function CartPage() {
           if (!check || !check.available) {
             blocked.push(item.slug || item.id)
           }
-          const srvPrice = Number(check?.product?.price ?? item.price)
+          const srvPrice = Number(check?.resolvedUnitPrice ?? check?.product?.price ?? item.price)
           const srvType = check?.product?.type || item.type
           if (check?.product && Number.isInteger(srvPrice) && srvPrice !== item.price) {
             anyPriceChanged = true
@@ -181,8 +193,13 @@ export default function CartPage() {
             <div className="grid grid-cols-1 lg:grid-cols-[65fr_35fr] gap-8 items-start">
               {/* 왼쪽: 상품 리스트 (약 65%) */}
               <div className="space-y-4">
+                {addonRemovedNotice && (
+                  <div className="p-3.5 rounded-xl bg-[#FAF5EC] border border-[#C7A97A] text-xs text-[#6E2334] font-semibold">
+                    {addonRemovedNotice}
+                  </div>
+                )}
                 {cartItems.map((item, idx) => (
-                  <Reveal key={`${item.slug}-${item.option || 'none'}`} delayMs={idx * 50}>
+                  <Reveal key={item.cartLineKey || `${item.slug}-${item.optionId || item.option || 'none'}-${item.isAddon ? item.parentProductId : 'base'}`} delayMs={idx * 50}>
                     <div className="bg-[#FCFBF8] border border-[#C7A97A]/75 p-5 sm:p-6 flex flex-col sm:flex-row gap-5 items-start sm:items-center rounded-2xl shadow-[0_2px_12px_rgba(43,33,30,0.04)]">
                       {/* 확대된 상품 이미지 */}
                       <div className="relative w-28 h-32 sm:w-32 sm:h-36 rounded-xl overflow-hidden shrink-0 border border-[#DED5C5] bg-[#F7F3EB]">
@@ -205,6 +222,11 @@ export default function CartPage() {
                               <h3 className="text-xl font-bold text-[#2B211E] leading-snug break-keep font-serif">
                                 {item.name}
                               </h3>
+                              {item.isAddon && (
+                                <span className="inline-flex items-center text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#F7F1E5] border border-[#C7A97A] text-[#6E2334]">
+                                  추가 구매 특가
+                                </span>
+                              )}
                               {inactiveSlugs.includes(item.slug) && (
                                 <span className="inline-flex items-center gap-1 text-[12px] font-bold px-2.5 py-0.5 rounded-md bg-red-50 border border-red-200 text-[#6E2334]">
                                   <AlertCircle className="w-3.5 h-3.5" /> 현재 판매 중지
@@ -216,7 +238,14 @@ export default function CartPage() {
                           {/* 개별 제거 버튼 */}
                           <button
                             type="button"
-                            onClick={() => removeFromCart(item.slug, item.option)}
+                            onClick={() => {
+                              const removedAddons = removeFromCart(item.slug, item.option, item.cartLineKey)
+                              if (removedAddons > 0) {
+                                setAddonRemovedNotice(
+                                  `기본 상품(${item.name}) 삭제로 연결된 추가 구매 상품 ${removedAddons}건도 함께 제거되었습니다.`
+                                )
+                              }
+                            }}
                             className="text-[#9A8D84] hover:text-[#6E2334] p-2 rounded-lg hover:bg-[#F7F3EB] transition-colors shrink-0"
                             title="삭제하기"
                             aria-label={`${item.name} 삭제하기`}
@@ -236,7 +265,7 @@ export default function CartPage() {
                           <div className="inline-flex items-center bg-[#FFFFFF] border border-[#DED5C5] rounded-xl py-1.5 px-3 space-x-4">
                             <button
                               type="button"
-                              onClick={() => updateCartQuantity(item.slug, item.option, item.quantity - 1)}
+                              onClick={() => updateCartQuantity(item.slug, item.option, item.quantity - 1, item.cartLineKey)}
                               disabled={item.quantity <= 1}
                               aria-label="수량 감소"
                               className={`text-[#6F6259] hover:text-[#6E2334] transition-colors p-0.5 ${
@@ -250,7 +279,7 @@ export default function CartPage() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => updateCartQuantity(item.slug, item.option, item.quantity + 1)}
+                              onClick={() => updateCartQuantity(item.slug, item.option, item.quantity + 1, item.cartLineKey)}
                               aria-label="수량 증가"
                               className="text-[#6F6259] hover:text-[#6E2334] transition-colors p-0.5"
                             >

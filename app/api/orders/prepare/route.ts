@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server'
 import { isServerPaymentEnabled, getPaymentMaintenanceResponse } from '@/lib/server/payment-config'
 import { createSupabaseAdminClient, getAuthenticatedServerUser } from '@/lib/server/supabase-admin'
 import { getShippingPolicy } from '@/lib/server/shipping-policy-repo'
+import {
+  listProductOptionsByProductIds,
+  type ProductAddonRecord,
+} from '@/lib/server/product-options-addons-service'
 import { checkRateLimit } from '@/lib/server/rate-limit'
 import {
   prepareOrder,
@@ -75,6 +79,28 @@ function createSupabaseOrderPrepareRepo(): OrderPrepareRepo {
         }
       }
       return ebooks
+    },
+
+    async findProductOptionsByProductId(productId: string) {
+      const map = await listProductOptionsByProductIds([productId])
+      return map.get(productId) || []
+    },
+
+    async findActiveProductAddon(baseProductId: string, addonProductId: string): Promise<ProductAddonRecord | null> {
+      const { data, error } = await admin
+        .from('product_addons')
+        .select('id, base_product_id, addon_product_id, addon_price, is_active, sort_order, notice, max_quantity')
+        .eq('base_product_id', baseProductId)
+        .eq('addon_product_id', addonProductId)
+        .eq('is_active', true)
+        .maybeSingle()
+      if (error) {
+        if (error.message.includes('does not exist') || error.message.includes('schema cache')) {
+          return null
+        }
+        throw new Error(error.message)
+      }
+      return (data as ProductAddonRecord | null) ?? null
     },
 
     async getShippingPolicy() {
