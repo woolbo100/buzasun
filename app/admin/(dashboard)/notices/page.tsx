@@ -494,6 +494,9 @@ export default function AdminNoticesPage() {
                 <label className="block text-xs font-semibold text-accent-gold/90">
                   첨부 이미지 (선택 · JPG/PNG/WEBP, 최대 10MB)
                 </label>
+                <p className="text-[11px] text-white/55">
+                  권장 이미지 사이즈: <strong className="text-accent-gold/90">1600 × 900px (16:9)</strong> · 다른 비율의 이미지도 원본 비율 그대로 등록 가능합니다.
+                </p>
                 <div className="flex flex-wrap items-center gap-3">
                   <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-accent-gold/35 bg-accent-gold/10 text-accent-gold text-xs font-bold cursor-pointer hover:bg-accent-gold/20">
                     {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}

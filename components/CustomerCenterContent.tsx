@@ -10,7 +10,6 @@ import {
   MessageCircle,
   Clock,
   Pin,
-  Image as ImageIcon,
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
@@ -215,7 +214,13 @@ export default function CustomerCenterContent() {
             {/* 공지사항 게시판 영역 (넓은 단독 영역, 별도 탭 없음) */}
             <section id="notices" className="mt-16 md:mt-24 scroll-mt-28">
               <Reveal delayMs={300}>
-                <div className="rounded-[16px] p-7 md:p-11 border border-[rgba(212,178,167,0.24)] bg-[linear-gradient(135deg,rgba(26,15,46,0.58)_0%,rgba(12,6,24,0.62)_100%)] backdrop-blur-[10px] shadow-[0_14px_40px_rgba(0,0,0,0.45)]">
+                <div
+                  className={`rounded-[16px] p-7 md:p-11 border border-[rgba(212,178,167,0.24)] backdrop-blur-[10px] shadow-[0_14px_40px_rgba(0,0,0,0.45)] transition-colors duration-300 ${
+                    selectedNotice
+                      ? 'bg-[linear-gradient(135deg,rgba(22,12,38,0.88)_0%,rgba(12,6,24,0.90)_100%)]'
+                      : 'bg-[linear-gradient(135deg,rgba(26,15,46,0.58)_0%,rgba(12,6,24,0.62)_100%)]'
+                  }`}
+                >
                   {/* 공지사항 헤더 */}
                   <div className="mb-8 md:mb-10 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 border-b border-[rgba(212,178,167,0.18)] pb-6">
                     <div>
@@ -250,7 +255,7 @@ export default function CustomerCenterContent() {
                               중요 공지
                             </span>
                           )}
-                          <span className="text-xs text-[#EDE6DA]/60">
+                          <span className="text-xs sm:text-sm text-[#EDE6DA]/80">
                             작성일 {formatKoreanDate(selectedNotice.created_at)}
                           </span>
                         </div>
@@ -260,17 +265,23 @@ export default function CustomerCenterContent() {
                       </div>
 
                       {selectedNotice.image_url && (
-                        <div className="rounded-xl overflow-hidden border border-[rgba(212,178,167,0.2)] bg-black/25">
-                          <img
-                            src={selectedNotice.image_url}
-                            alt={selectedNotice.title}
-                            className="w-full max-h-[640px] object-contain mx-auto"
-                          />
+                        <div className="my-8 md:my-10 flex justify-center">
+                          <div className="inline-flex max-w-full rounded-xl overflow-hidden border border-[rgba(212,178,167,0.25)] bg-black/20 shadow-[0_10px_28px_rgba(0,0,0,0.35)]">
+                            <img
+                              src={selectedNotice.image_url}
+                              alt={selectedNotice.title}
+                              className="block w-auto max-w-full h-auto max-h-[680px] object-contain"
+                            />
+                          </div>
                         </div>
                       )}
 
-                      <div className="py-2 text-[15px] sm:text-[16px] text-[#EDE6DA]/90 leading-[1.9] whitespace-pre-wrap break-words font-light">
-                        {selectedNotice.content}
+                      <div className="py-2 space-y-5 text-[17px] sm:text-[18px] text-[#F5EFE6] leading-[1.85] break-words font-normal">
+                        {selectedNotice.content.split(/\n{2,}/).map((paragraph, pIdx) => (
+                          <p key={pIdx} className="whitespace-pre-line">
+                            {paragraph}
+                          </p>
+                        ))}
                       </div>
 
                       <div className="pt-6 border-t border-[rgba(212,178,167,0.16)] flex justify-start">
@@ -327,7 +338,7 @@ export default function CustomerCenterContent() {
                             key={item.id}
                             type="button"
                             onClick={() => handleOpenNotice(item)}
-                            className={`w-full text-left px-3 md:px-4 py-4 md:py-4.5 grid grid-cols-1 md:grid-cols-[80px_1fr_130px] gap-2 md:gap-4 items-center transition-colors ${
+                            className={`group w-full text-left px-3 md:px-4 py-4 md:py-4.5 grid grid-cols-1 md:grid-cols-[80px_1fr_130px] gap-2 md:gap-4 items-center transition-colors ${
                               item.is_pinned
                                 ? 'bg-[rgba(110,35,52,0.18)] hover:bg-[rgba(110,35,52,0.28)]'
                                 : 'hover:bg-white/[0.04]'
@@ -341,30 +352,24 @@ export default function CustomerCenterContent() {
                                   중요
                                 </span>
                               ) : (
-                                <span className="text-xs md:text-sm text-[#EDE6DA]/55 font-mono">
+                                <span className="text-xs md:text-sm text-[#EDE6DA]/80 font-mono">
                                   {item.displayNo}
                                 </span>
                               )}
-                              <span className="md:hidden text-xs text-[#EDE6DA]/50 ml-auto">
+                              <span className="md:hidden text-xs text-[#EDE6DA]/80 ml-auto">
                                 {formatKoreanDate(item.created_at)}
                               </span>
                             </div>
 
                             {/* 제목 */}
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-[15px] md:text-[16px] font-medium text-[#F5F2EB] truncate">
+                              <span className="text-[15px] md:text-[16px] font-medium text-[#F5F2EB] group-hover:text-[var(--accent-gold)] transition-colors truncate">
                                 {item.title}
                               </span>
-                              {item.image_url && (
-                                <ImageIcon
-                                  className="w-4 h-4 text-[var(--accent-gold)]/75 shrink-0"
-                                  aria-label="이미지 첨부"
-                                />
-                              )}
                             </div>
 
                             {/* 작성일 (PC) */}
-                            <span className="hidden md:block text-right text-sm text-[#EDE6DA]/60 font-light">
+                            <span className="hidden md:block text-right text-sm text-[#EDE6DA]/80 font-light">
                               {formatKoreanDate(item.created_at)}
                             </span>
                           </button>
