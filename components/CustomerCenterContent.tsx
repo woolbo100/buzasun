@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
@@ -51,6 +51,12 @@ export default function CustomerCenterContent() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedNotice, setSelectedNotice] = useState<PublicNoticeItem | null>(null)
+  const listScrollYRef = useRef<number | null>(null)
+  const selectedNoticeRef = useRef<PublicNoticeItem | null>(null)
+
+  useEffect(() => {
+    selectedNoticeRef.current = selectedNotice
+  }, [selectedNotice])
 
   const fetchNotices = useCallback(async (targetPage: number) => {
     try {
@@ -90,11 +96,58 @@ export default function CustomerCenterContent() {
     }
   }, [])
 
+  // 브라우저 뒤로 가기(←) 클릭 시 이전 페이지(예: 비밀상점)로 이탈하지 않고 공지사항 목록으로 복귀
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const handlePopState = () => {
+      if (selectedNoticeRef.current) {
+        setSelectedNotice(null)
+        const savedY = listScrollYRef.current
+        if (savedY !== null) {
+          requestAnimationFrame(() => {
+            window.scrollTo({ top: savedY, behavior: 'auto' })
+          })
+        }
+      }
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
   const handleOpenNotice = (item: PublicNoticeItem) => {
+    if (typeof window !== 'undefined') {
+      listScrollYRef.current = window.scrollY
+      try {
+        window.history.pushState(
+          { bdhNoticeDetail: true, noticeId: item.id },
+          '',
+          `${window.location.pathname}#notice-${item.id}`
+        )
+      } catch {
+        // ignore history errors
+      }
+    }
     setSelectedNotice(item)
     const el = document.getElementById('notices')
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
+
+  const handleCloseNotice = () => {
+    setSelectedNotice(null)
+    if (typeof window !== 'undefined') {
+      try {
+        window.history.replaceState(null, '', `${window.location.pathname}#notices`)
+      } catch {
+        // ignore history errors
+      }
+      const savedY = listScrollYRef.current
+      if (savedY !== null) {
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: savedY, behavior: 'auto' })
+        })
+      }
     }
   }
 
@@ -248,16 +301,26 @@ export default function CustomerCenterContent() {
                   {selectedNotice ? (
                     <article className="space-y-6">
                       <div className="border-b border-[rgba(212,178,167,0.16)] pb-5 space-y-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          {selectedNotice.is_pinned && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#6E2334]/70 text-[#F5E6D3] border border-[rgba(212,178,167,0.45)]">
-                              <Pin className="w-3 h-3" />
-                              중요 공지
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {selectedNotice.is_pinned && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#6E2334]/70 text-[#F5E6D3] border border-[rgba(212,178,167,0.45)]">
+                                <Pin className="w-3 h-3" />
+                                중요 공지
+                              </span>
+                            )}
+                            <span className="text-xs sm:text-sm text-[#EDE6DA]/80">
+                              작성일 {formatKoreanDate(selectedNotice.created_at)}
                             </span>
-                          )}
-                          <span className="text-xs sm:text-sm text-[#EDE6DA]/80">
-                            작성일 {formatKoreanDate(selectedNotice.created_at)}
-                          </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleCloseNotice}
+                            className="inline-flex items-center gap-1.5 text-xs sm:text-sm text-[#EDE6DA]/80 hover:text-[var(--accent-gold)] transition-colors"
+                          >
+                            <ArrowLeft className="w-4 h-4" />
+                            목록으로
+                          </button>
                         </div>
                         <h3 className="text-xl sm:text-2xl md:text-[26px] font-elegant font-bold text-[#F5F2EB] leading-snug break-keep">
                           {selectedNotice.title}
@@ -265,7 +328,7 @@ export default function CustomerCenterContent() {
                       </div>
 
                       {selectedNotice.image_url && (
-                        <div className="my-8 md:my-10 flex justify-center">
+                        <div className="my-8 md:my-10 flex justify-start">
                           <div className="inline-flex max-w-full rounded-xl overflow-hidden border border-[rgba(212,178,167,0.25)] bg-black/20 shadow-[0_10px_28px_rgba(0,0,0,0.35)]">
                             <img
                               src={selectedNotice.image_url}
@@ -287,7 +350,7 @@ export default function CustomerCenterContent() {
                       <div className="pt-6 border-t border-[rgba(212,178,167,0.16)] flex justify-start">
                         <button
                           type="button"
-                          onClick={() => setSelectedNotice(null)}
+                          onClick={handleCloseNotice}
                           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[rgba(26,15,46,0.55)] hover:bg-[rgba(45,25,75,0.7)] border border-[rgba(212,178,167,0.35)] hover:border-[rgba(235,213,205,0.75)] text-sm font-semibold text-[#F5E6D3] transition-all"
                         >
                           <ArrowLeft className="w-4 h-4" />
