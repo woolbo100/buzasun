@@ -45,16 +45,25 @@ export default function AdminSettingsPage() {
   const [savingBankAccounts, setSavingBankAccounts] = useState(false);
   const [bankFeedback, setBankFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  const fetchBankAccounts = async () => {
+  const fetchBankAccounts = async (): Promise<AdminBankAccountItem[] | null> => {
     try {
-      const res = await authFetch('/api/admin/settings/bank-accounts');
+      const res = await authFetch('/api/admin/settings/bank-accounts', {
+        cache: 'no-store',
+      });
       const json = await res.json().catch(() => null);
-      if (res.ok && json?.ok && Array.isArray(json.accounts)) {
-        setBankAccounts(json.accounts);
-        setPendingCountsByAccountKey(json.pendingCountsByAccountKey || {});
+      if (!res.ok || !json?.ok || !Array.isArray(json.accounts)) {
+        throw new Error(json?.message || '무통장 계좌 정보를 불러오지 못했습니다.');
       }
-    } catch (err) {
+      setBankAccounts(json.accounts);
+      setPendingCountsByAccountKey(json.pendingCountsByAccountKey || {});
+      return json.accounts;
+    } catch (err: any) {
       console.error('Failed to fetch bank accounts:', err);
+      setBankFeedback({
+        type: 'error',
+        text: err?.message || '무통장 계좌 정보를 불러오는 중 오류가 발생했습니다.',
+      });
+      return null;
     }
   };
 
@@ -170,29 +179,43 @@ export default function AdminSettingsPage() {
     setBankFeedback(null);
   };
 
+  const persistBankAccountsToServer = async (): Promise<AdminBankAccountItem[]> => {
+    if (!settings) {
+      throw new Error('설정 정보가 로드되지 않았습니다.');
+    }
+    const res = await authFetch('/api/admin/settings/bank-accounts', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({
+        settingsId: settings.id,
+        accounts: bankAccounts,
+        paymentNotice: settings.payment_notice ?? '',
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.ok || !Array.isArray(json?.accounts)) {
+      throw new Error(json?.message || '무통장 계좌 저장에 실패했습니다.');
+    }
+    setBankAccounts(json.accounts);
+    return json.accounts as AdminBankAccountItem[];
+  };
+
   const handleSaveBankAccounts = async () => {
     if (!settings) return;
     try {
       setSavingBankAccounts(true);
       setBankFeedback(null);
-      const res = await authFetch('/api/admin/settings/bank-accounts', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          settingsId: settings.id,
-          accounts: bankAccounts,
-          paymentNotice: settings.payment_notice ?? '',
-        }),
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.ok) {
-        throw new Error(json?.message || '무통장 계좌 저장에 실패했습니다.');
+      const savedAccounts = await persistBankAccountsToServer();
+      const reloaded = await fetchBankAccounts();
+      await fetchSettings();
+      if (!reloaded || reloaded.length !== savedAccounts.length) {
+        throw new Error('DB 저장 후 최신 계좌 목록 재확인에 실패했습니다. 새로고침 후 다시 확인해 주세요.');
       }
       setBankFeedback({
         type: 'success',
-        text: '무통장 계좌 목록과 기본 계좌가 안전하게 저장되었습니다.',
+        text: `무통장 계좌 ${reloaded.length}건과 기본 계좌가 DB에 안전하게 저장되었습니다.`,
       });
-      await Promise.all([fetchSettings(), fetchBankAccounts()]);
     } catch (err: any) {
       setBankFeedback({
         type: 'error',
@@ -203,17 +226,24 @@ export default function AdminSettingsPage() {
     }
   };
 
-  // 저장하기
+  // 저장하기 (상단 대표 버튼: 복수 무통장 계좌 + 일반 설정 함께 저장)
   const handleSave = async () => {
     if (!settings) return;
     
     try {
       setSaving(true);
+      setBankFeedback(null);
+
+      // 1) 복수 무통장 계좌가 로드되어 있으면 전용 원자적 API로 먼저 DB 저장
+      if (bankAccounts.length > 0) {
+        await persistBankAccountsToServer();
+      }
+
       const payload: Record<string, any> = {
         ...settings,
         updated_at: new Date().toISOString(),
       };
-      // 계좌 정보는 전용 원자적 API(PUT /api/admin/settings/bank-accounts)로 관리
+      // 계좌 컬럼은 위 원자적 RPC로 이미 저장·동기화되었으므로 일반 update에서는 덮어쓰지 않음
       delete payload.bank_name;
       delete payload.bank_account;
       delete payload.account_holder;
@@ -257,6 +287,7 @@ export default function AdminSettingsPage() {
         .eq('id', settings.id);
 
       if (error) throw error;
+      await Promise.all([fetchSettings(), fetchBankAccounts()]);
       alert("설정이 성공적으로 저장되었습니다. ✨");
     } catch (err: any) {
       alert("저장 실패: " + err.message);

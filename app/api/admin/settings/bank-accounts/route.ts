@@ -9,6 +9,11 @@ import {
 
 export const dynamic = 'force-dynamic'
 
+const NO_CACHE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+  Pragma: 'no-cache',
+}
+
 function handleError(err: unknown) {
   if (err instanceof AdminAuthError) {
     return NextResponse.json({ ok: false, code: err.code, message: err.message }, { status: err.status })
@@ -50,7 +55,7 @@ export async function GET(request: Request) {
         paymentNotice: config.paymentNotice,
         pendingCountsByAccountKey,
       },
-      { headers: { 'Cache-Control': 'no-store' } }
+      { headers: NO_CACHE_HEADERS }
     )
   } catch (err) {
     return handleError(err)
@@ -96,10 +101,26 @@ export async function PUT(request: Request) {
       throw new BankAccountValidationError(400, 'BANK_ACCOUNTS_SAVE_FAILED', error.message)
     }
 
-    return NextResponse.json({
-      ok: true,
-      result: data,
-    })
+    if (!data || data.ok !== true) {
+      throw new BankAccountValidationError(
+        500,
+        'BANK_ACCOUNTS_SAVE_UNCONFIRMED',
+        'DB 계좌 저장 결과를 확인할 수 없습니다. 다시 시도해 주세요.'
+      )
+    }
+
+    // 실제 DB에서 최신 계좌 목록을 다시 읽어 저장 완료를 검증
+    const refreshed = await getBankTransferConfig()
+
+    return NextResponse.json(
+      {
+        ok: true,
+        result: data,
+        accounts: refreshed.accounts,
+        paymentNotice: refreshed.paymentNotice,
+      },
+      { headers: NO_CACHE_HEADERS }
+    )
   } catch (err) {
     return handleError(err)
   }
