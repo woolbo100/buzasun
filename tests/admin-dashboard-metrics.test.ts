@@ -4,8 +4,14 @@ import {
   type DashboardOrderRow,
   type DashboardOrderItemRow,
   type DashboardPaymentRow,
+  type DashboardClaimRow,
   type DashboardRawInput,
 } from '../lib/server/admin-dashboard-service'
+import {
+  computeAdminOrdersView,
+  normalizeAdminOrdersQueryParams,
+  type AdminOrderRawRow,
+} from '../lib/server/admin-orders-service'
 import { DEFAULT_SHIPPING_POLICY } from '../lib/pricing'
 
 // 고정 기준 시각: 2026-12-11 15:00:00 KST (= 2026-12-11T06:00:00.000Z)
@@ -459,6 +465,149 @@ function runTests() {
     assert.equal(res.kpi.periodNetSales, 50000)
     assert.equal(res.kpi.todayRefundedAmount, 30000)
     assert.equal(res.kpi.todayNetSales, -30000)
+  })
+
+  // 8. 처리 대기 업무 공통 집계 일치·중복 방지·기간 독립성·URL task 필터링 검증
+  test('pending tasks match identically between dashboard and orders without double-counting across periods', () => {
+    const orders: DashboardOrderRow[] = [
+      // 1) 일반 무통장 입금 확인 대기 (이전 날짜 접수)
+      makeOrder({
+        id: 'dep-normal',
+        payment_method: 'bank_transfer_manual',
+        payment_status: '결제대기',
+        order_status: 'pending',
+        created_at: '2026-12-01T01:00:00.000Z',
+      }),
+      // 2) 무통장 입금대기 + 미입금 취소 신청 진행 중 -> 입금 대기가 아니라 취소 신청 대기에만 집계
+      makeOrder({
+        id: 'dep-with-cancel',
+        payment_method: 'bank_transfer_manual',
+        payment_status: '결제대기',
+        order_status: 'pending',
+        created_at: '2026-12-02T01:00:00.000Z',
+      }),
+      // 3) 결제완료 주문의 취소 신청 접수(검토 대기) -> 취소 신청 대기
+      makeOrder({
+        id: 'paid-cancel-req',
+        payment_status: '결제완료',
+        order_status: 'paid',
+        created_at: '2026-12-03T01:00:00.000Z',
+      }),
+      // 4) 결제완료 주문의 취소 신청 승인됨(환불 실행 대기) -> 환불 처리 대기 (취소 신청 대기와 중복 금지)
+      makeOrder({
+        id: 'paid-cancel-approved',
+        payment_status: '결제완료',
+        order_status: 'paid',
+        created_at: '2026-12-04T01:00:00.000Z',
+      }),
+      // 5) 실물 반품 신청 (회수 대기) -> 반품 신청 대기
+      makeOrder({
+        id: 'return-waiting',
+        payment_status: '결제완료',
+        order_status: 'delivered',
+        shipping_status: 'delivered',
+        created_at: '2026-12-05T01:00:00.000Z',
+      }),
+      // 6) 실물 반품 회수 완료 -> 환불 처리 대기 (반품 신청 대기와 중복 금지)
+      makeOrder({
+        id: 'return-received',
+        payment_status: '결제완료',
+        order_status: 'delivered',
+        shipping_status: 'delivered',
+        created_at: '2026-12-06T01:00:00.000Z',
+      }),
+      // 7) 이미 처리 완료된 취소 신청 -> 어떤 대기에도 포함되지 않음
+      makeOrder({
+        id: 'claim-done',
+        payment_status: '환불완료',
+        order_status: 'refunded',
+        refund_status: 'refunded',
+        refund_amount: 30000,
+        created_at: '2026-12-07T01:00:00.000Z',
+      }),
+    ]
+
+    const claims: DashboardClaimRow[] = [
+      { id: 'c1', order_id: 'dep-with-cancel', request_type: 'cancel_unpaid', status: 'requested', created_at: '2026-12-02T02:00:00.000Z' },
+      { id: 'c2', order_id: 'paid-cancel-req', request_type: 'cancel', status: 'requested', created_at: '2026-12-03T02:00:00.000Z' },
+      { id: 'c3', order_id: 'paid-cancel-approved', request_type: 'cancel', status: 'approved', created_at: '2026-12-04T02:00:00.000Z' },
+      { id: 'c4', order_id: 'return-waiting', request_type: 'return_refund', status: 'return_requested', created_at: '2026-12-05T02:00:00.000Z' },
+      { id: 'c5', order_id: 'return-received', request_type: 'return_refund', status: 'return_received', created_at: '2026-12-06T02:00:00.000Z' },
+      { id: 'c6', order_id: 'claim-done', request_type: 'cancel', status: 'completed', actual_refunded_amount: 30000, completed_at: '2026-12-07T03:00:00.000Z', created_at: '2026-12-07T02:00:00.000Z' },
+    ]
+
+    // 매출 기간을 'today'로 좁혀도 이전 날짜 미처리 업무는 모두 유지되어야 함
+    const dashToday = computeAdminDashboardData(makeBaseRaw({ orders, claims }), {
+      period: 'today',
+      mode: 'live',
+      nowMs: NOW_MS,
+    })
+    assert.equal(dashToday.pendingTasks.awaitingDeposit, 1) // dep-normal만 (dep-with-cancel 제외)
+    assert.equal(dashToday.pendingTasks.cancelRequest, 2) // dep-with-cancel, paid-cancel-req
+    assert.equal(dashToday.pendingTasks.returnRequest, 1) // return-waiting
+    assert.equal(dashToday.pendingTasks.refundPending, 2) // paid-cancel-approved, return-received
+    assert.equal(dashToday.kpi.awaitingDepositCount, 1)
+
+    // 주문관리 집계와 대시보드 집계 100% 일치 확인
+    const activeClaimMap = new Map(
+      claims
+        .filter((c) => c.status !== 'completed' && c.status !== 'rejected')
+        .map((c) => [
+          c.order_id,
+          {
+            id: c.id,
+            claim_number: `CLM-${c.id}`,
+            request_type: c.request_type,
+            status: c.status,
+            reason_category: 'change_of_mind',
+            created_at: c.created_at,
+          },
+        ])
+    )
+    const rawOrderRows: AdminOrderRawRow[] = orders.map((o) => ({
+      ...o,
+      active_claim: activeClaimMap.get(o.id) || null,
+    }))
+
+    const ordersAll = computeAdminOrdersView(
+      rawOrderRows,
+      normalizeAdminOrdersQueryParams(new URLSearchParams())
+    )
+    assert.equal(ordersAll.pendingTaskCounts.WAITING_DEPOSIT, dashToday.pendingTasks.awaitingDeposit)
+    assert.equal(ordersAll.pendingTaskCounts.CANCEL_REQUEST, dashToday.pendingTasks.cancelRequest)
+    assert.equal(ordersAll.pendingTaskCounts.RETURN_REQUEST, dashToday.pendingTasks.returnRequest)
+    assert.equal(ordersAll.pendingTaskCounts.REFUND_PENDING, dashToday.pendingTasks.refundPending)
+
+    // 각 task 필터 클릭 시 정확히 해당 주문만 반환되는지 검증
+    const cancelFiltered = computeAdminOrdersView(
+      rawOrderRows,
+      normalizeAdminOrdersQueryParams(new URLSearchParams('task=CANCEL_REQUEST'))
+    )
+    assert.deepEqual(
+      cancelFiltered.orders.map((o) => o.id).sort(),
+      ['dep-with-cancel', 'paid-cancel-req']
+    )
+
+    const returnFiltered = computeAdminOrdersView(
+      rawOrderRows,
+      normalizeAdminOrdersQueryParams(new URLSearchParams('task=RETURN_REQUEST'))
+    )
+    assert.deepEqual(returnFiltered.orders.map((o) => o.id), ['return-waiting'])
+
+    const refundFiltered = computeAdminOrdersView(
+      rawOrderRows,
+      normalizeAdminOrdersQueryParams(new URLSearchParams('task=REFUND_PENDING'))
+    )
+    assert.deepEqual(
+      refundFiltered.orders.map((o) => o.id).sort(),
+      ['paid-cancel-approved', 'return-received']
+    )
+
+    const depositFiltered = computeAdminOrdersView(
+      rawOrderRows,
+      normalizeAdminOrdersQueryParams(new URLSearchParams('status=WAITING_DEPOSIT'))
+    )
+    assert.deepEqual(depositFiltered.orders.map((o) => o.id), ['dep-normal'])
   })
 
   console.log(`\nALL ${passed} ADMIN DASHBOARD METRICS TESTS PASSED`)

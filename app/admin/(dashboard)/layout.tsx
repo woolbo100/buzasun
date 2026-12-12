@@ -33,8 +33,8 @@ export default function DashboardLayout({
 
   const menuItems = [
     { title: "대시보드", href: "/admin", icon: LayoutDashboard },
-    { title: "상품 관리", href: "/admin/products", icon: Package },
     { title: "주문 관리", href: "/admin/orders", icon: ShoppingBag },
+    { title: "상품 관리", href: "/admin/products", icon: Package },
     { title: "회원 관리", href: "/admin/members", icon: Users },
     { title: "후기 관리", href: "/admin/reviews", icon: MessageSquare },
     { title: "공지사항 관리", href: "/admin/notices", icon: Megaphone },

@@ -13,6 +13,12 @@ export type OrderStatusFilter =
   | 'CANCELLED_REFUNDED'
 export type OrderProductTypeFilter = 'ALL' | 'EBOOK' | 'REPORT' | 'PHYSICAL'
 export type OrderPurchaseTypeFilter = 'ALL' | 'FIRST' | 'REPEAT'
+export type OrderPendingTaskType =
+  | 'WAITING_DEPOSIT'
+  | 'CANCEL_REQUEST'
+  | 'RETURN_REQUEST'
+  | 'REFUND_PENDING'
+export type OrderPendingTaskFilter = 'NONE' | OrderPendingTaskType
 
 export interface AdminOrderItemLite {
   id?: string
@@ -72,6 +78,7 @@ export interface EnrichedAdminOrderRow extends AdminOrderRawRow {
   purchase_sequence: number | null
   customer_purchase_count: number | null
   customer_identity_basis: 'member_id' | 'guest_email' | null
+  pending_task: OrderPendingTaskType | null
 }
 
 export interface AdminOrdersQueryParams {
@@ -79,7 +86,15 @@ export interface AdminOrdersQueryParams {
   status: OrderStatusFilter
   productType: OrderProductTypeFilter
   purchaseType: OrderPurchaseTypeFilter
+  task?: OrderPendingTaskFilter
   claimOnly?: boolean
+}
+
+export interface AdminOrdersPendingTaskCounts {
+  WAITING_DEPOSIT: number
+  CANCEL_REQUEST: number
+  RETURN_REQUEST: number
+  REFUND_PENDING: number
 }
 
 export interface AdminOrdersSummaryResult {
@@ -87,8 +102,10 @@ export interface AdminOrdersSummaryResult {
   status: OrderStatusFilter
   productType: OrderProductTypeFilter
   purchaseType: OrderPurchaseTypeFilter
+  task: OrderPendingTaskFilter
   claimOnly?: boolean
   pendingClaimCount: number
+  pendingTaskCounts: AdminOrdersPendingTaskCounts
   orders: EnrichedAdminOrderRow[]
   filteredTotal: number
   modeCounts: {
@@ -131,12 +148,102 @@ export function isActivePaidFulfillable(o: AdminOrderRawRow): boolean {
   )
 }
 
-export function isWaitingDeposit(o: AdminOrderRawRow): boolean {
-  return o.payment_method === 'bank_transfer_manual' && o.payment_status === '결제대기'
+export interface OrderClaimLite {
+  request_type?: string | null
+  status?: string | null
 }
 
-export function isShippingPending(o: AdminOrderRawRow): boolean {
+const ACTIVE_CLAIM_STATUS_SET = new Set([
+  'requested',
+  'reviewing',
+  'approved',
+  'return_requested',
+  'return_received',
+  'refund_processing',
+])
+
+const ORDER_REFUND_PENDING_STATUS_SET = new Set([
+  'requested',
+  'partial_review_required',
+  'failed_needs_review',
+])
+
+/**
+ * 주문 1건에 대해 현재 관리자가 처리해야 할 미처리 업무 1가지를 상호 배타적으로 분류한다.
+ * 주문관리와 대시보드가 동일한 함수를 사용하여 중복 집계 및 건수 불일치를 방지한다.
+ *
+ * 1) CANCEL_REQUEST: 미입금 취소 신청(접수~승인) 또는 결제완료 취소 신청(접수·검토 단계)
+ * 2) RETURN_REQUEST: 반품 신청(접수·검토·회수 대기 단계)
+ * 3) REFUND_PENDING: 환불 실행 대기(취소 승인·반품 회수 완료·디지털 환불 신청·환불 진행중·주문 환불 검토 필요)
+ * 4) WAITING_DEPOSIT: 진행 중인 취소/반품/환불 신청이 없는 일반 무통장 입금 확인 대기
+ */
+export function classifyOrderPendingTask(
+  o: Pick<AdminOrderRawRow, 'payment_method' | 'payment_status' | 'refund_status' | 'active_claim'>,
+  overrideActiveClaim?: OrderClaimLite | null
+): OrderPendingTaskType | null {
+  const claim = overrideActiveClaim !== undefined ? overrideActiveClaim : o.active_claim
+  const claimStatus = (claim?.status || '').trim()
+  const claimType = (claim?.request_type || '').trim()
+  const hasActiveClaim = Boolean(claim && ACTIVE_CLAIM_STATUS_SET.has(claimStatus))
+
+  if (hasActiveClaim) {
+    if (claimType === 'cancel_unpaid') {
+      if (['requested', 'reviewing', 'approved'].includes(claimStatus)) {
+        return 'CANCEL_REQUEST'
+      }
+    }
+    if (claimType === 'cancel') {
+      if (['requested', 'reviewing'].includes(claimStatus)) {
+        return 'CANCEL_REQUEST'
+      }
+      if (['approved', 'refund_processing'].includes(claimStatus)) {
+        return 'REFUND_PENDING'
+      }
+    }
+    if (claimType === 'return_refund') {
+      if (['requested', 'reviewing', 'return_requested'].includes(claimStatus)) {
+        return 'RETURN_REQUEST'
+      }
+      if (['return_received', 'approved', 'refund_processing'].includes(claimStatus)) {
+        return 'REFUND_PENDING'
+      }
+    }
+    if (claimType === 'refund') {
+      if (['requested', 'reviewing', 'approved', 'refund_processing'].includes(claimStatus)) {
+        return 'REFUND_PENDING'
+      }
+    }
+    // 예외적 활성 신청 유형이더라도 환불 대기로 안전 분류
+    return 'REFUND_PENDING'
+  }
+
+  if (ORDER_REFUND_PENDING_STATUS_SET.has((o.refund_status || '').trim())) {
+    return 'REFUND_PENDING'
+  }
+
+  if (o.payment_method === 'bank_transfer_manual' && o.payment_status === '결제대기') {
+    return 'WAITING_DEPOSIT'
+  }
+
+  return null
+}
+
+export function isWaitingDeposit(
+  o: AdminOrderRawRow,
+  overrideActiveClaim?: OrderClaimLite | null
+): boolean {
+  return classifyOrderPendingTask(o, overrideActiveClaim) === 'WAITING_DEPOSIT'
+}
+
+export function isShippingPending(
+  o: AdminOrderRawRow,
+  overrideActiveClaim?: OrderClaimLite | null
+): boolean {
   if (!isActivePaidFulfillable(o) || !hasPhysicalItem(o)) return false
+  const claim = overrideActiveClaim !== undefined ? overrideActiveClaim : o.active_claim
+  if (claim && ACTIVE_CLAIM_STATUS_SET.has((claim.status || '').trim())) {
+    return false
+  }
   const s = o.shipping_status || 'pending'
   return s === 'pending' || s === 'preparing'
 }
@@ -378,9 +485,21 @@ export function normalizeAdminOrdersQueryParams(searchParams: URLSearchParams): 
   const rawClaimStatus = (searchParams.get('claimStatus') || '').trim().toUpperCase()
   const claimOnly = rawClaimStatus === 'PENDING'
 
+  const rawTask = (searchParams.get('task') || '').trim().toUpperCase()
+  const validTasks: OrderPendingTaskFilter[] = [
+    'NONE',
+    'WAITING_DEPOSIT',
+    'CANCEL_REQUEST',
+    'RETURN_REQUEST',
+    'REFUND_PENDING',
+  ]
+  const task: OrderPendingTaskFilter = validTasks.includes(rawTask as OrderPendingTaskFilter)
+    ? (rawTask as OrderPendingTaskFilter)
+    : 'NONE'
+
   return claimOnly
-    ? { mode, status, productType, purchaseType, claimOnly: true }
-    : { mode, status, productType, purchaseType }
+    ? { mode, status, productType, purchaseType, task, claimOnly: true }
+    : { mode, status, productType, purchaseType, task }
 }
 
 /**
@@ -451,6 +570,7 @@ export function computeAdminOrdersView(
       purchase_sequence: meta?.purchase_sequence ?? null,
       customer_purchase_count: meta?.customer_purchase_count ?? null,
       customer_identity_basis: meta?.customer_identity_basis ?? null,
+      pending_task: classifyOrderPendingTask(o),
     }
   }
 
@@ -504,6 +624,13 @@ export function computeAdminOrdersView(
         }
 
   const pendingClaimCount = scopedRows.filter((o) => Boolean(o.active_claim)).length
+  const pendingTaskCounts: AdminOrdersPendingTaskCounts = {
+    WAITING_DEPOSIT: scopedRows.filter((o) => o.pending_task === 'WAITING_DEPOSIT').length,
+    CANCEL_REQUEST: scopedRows.filter((o) => o.pending_task === 'CANCEL_REQUEST').length,
+    RETURN_REQUEST: scopedRows.filter((o) => o.pending_task === 'RETURN_REQUEST').length,
+    REFUND_PENDING: scopedRows.filter((o) => o.pending_task === 'REFUND_PENDING').length,
+  }
+  const effectiveTask: OrderPendingTaskFilter = params.task || 'NONE'
 
   // 3) 최종 필터링 결과
   const filteredRows = scopedRows.filter(
@@ -511,6 +638,7 @@ export function computeAdminOrdersView(
       matchesStatusFilter(o, params.status) &&
       matchesProductTypeFilter(o, params.productType) &&
       matchesPurchaseTypeFilter(o, effectivePurchaseType) &&
+      (effectiveTask === 'NONE' || o.pending_task === effectiveTask) &&
       (!params.claimOnly || Boolean(o.active_claim))
   )
 
@@ -525,8 +653,10 @@ export function computeAdminOrdersView(
     status: params.status,
     productType: params.productType,
     purchaseType: effectivePurchaseType,
+    task: effectiveTask,
     claimOnly: Boolean(params.claimOnly),
     pendingClaimCount,
+    pendingTaskCounts,
     orders: filteredRows,
     filteredTotal: filteredRows.length,
     modeCounts,

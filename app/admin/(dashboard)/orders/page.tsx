@@ -4,7 +4,20 @@ import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
-import { Search, ChevronRight, Loader2, Landmark, X, FlaskConical, Archive, Info } from "lucide-react";
+import {
+  Search,
+  ChevronRight,
+  Loader2,
+  Landmark,
+  X,
+  FlaskConical,
+  Archive,
+  Info,
+  Clock,
+  XCircle,
+  RotateCcw,
+  Wallet,
+} from "lucide-react";
 
 type OrderScopeMode = 'live' | 'test' | 'legacy';
 type OrderStatusFilter =
@@ -17,6 +30,12 @@ type OrderStatusFilter =
   | 'CANCELLED_REFUNDED';
 type OrderProductTypeFilter = 'ALL' | 'EBOOK' | 'REPORT' | 'PHYSICAL';
 type OrderPurchaseTypeFilter = 'ALL' | 'FIRST' | 'REPEAT';
+type OrderPendingTaskFilter =
+  | 'NONE'
+  | 'WAITING_DEPOSIT'
+  | 'CANCEL_REQUEST'
+  | 'RETURN_REQUEST'
+  | 'REFUND_PENDING';
 
 const VALID_STATUS_FILTERS: OrderStatusFilter[] = [
   'ALL',
@@ -29,24 +48,37 @@ const VALID_STATUS_FILTERS: OrderStatusFilter[] = [
 ];
 const VALID_PRODUCT_TYPES: OrderProductTypeFilter[] = ['ALL', 'EBOOK', 'REPORT', 'PHYSICAL'];
 const VALID_PURCHASE_TYPES: OrderPurchaseTypeFilter[] = ['ALL', 'FIRST', 'REPEAT'];
+const VALID_TASK_FILTERS: OrderPendingTaskFilter[] = [
+  'NONE',
+  'WAITING_DEPOSIT',
+  'CANCEL_REQUEST',
+  'RETURN_REQUEST',
+  'REFUND_PENDING',
+];
 
 function parseOrdersUrlParams(searchParams: ReturnType<typeof useSearchParams>): {
   mode: OrderScopeMode;
   status: OrderStatusFilter;
   productType: OrderProductTypeFilter;
   purchaseType: OrderPurchaseTypeFilter;
+  task: OrderPendingTaskFilter;
+  claimOnly: boolean;
 } {
   const rawMode = (searchParams.get('mode') || '').trim().toLowerCase();
   const rawFilter = (searchParams.get('filter') || '').trim().toUpperCase();
   const rawStatus = (searchParams.get('status') || '').trim().toUpperCase();
   const rawProductType = (searchParams.get('productType') || '').trim().toUpperCase();
   const rawPurchaseType = (searchParams.get('purchaseType') || '').trim().toUpperCase();
+  const rawTask = (searchParams.get('task') || '').trim().toUpperCase();
+  const rawClaimStatus = (searchParams.get('claimStatus') || '').trim().toUpperCase();
 
   let mode: OrderScopeMode =
     rawMode === 'test' ? 'test' : rawMode === 'legacy' ? 'legacy' : 'live';
   let status: OrderStatusFilter = 'ALL';
   let productType: OrderProductTypeFilter = 'ALL';
   let purchaseType: OrderPurchaseTypeFilter = 'ALL';
+  let task: OrderPendingTaskFilter = 'NONE';
+  const claimOnly = rawClaimStatus === 'PENDING';
 
   // 기존 대시보드·북마크의 단일 filter 파라미터 하위 호환
   if (rawFilter) {
@@ -70,12 +102,40 @@ function parseOrdersUrlParams(searchParams: ReturnType<typeof useSearchParams>):
   if (rawPurchaseType && VALID_PURCHASE_TYPES.includes(rawPurchaseType as OrderPurchaseTypeFilter)) {
     purchaseType = rawPurchaseType as OrderPurchaseTypeFilter;
   }
+  if (rawTask && VALID_TASK_FILTERS.includes(rawTask as OrderPendingTaskFilter)) {
+    task = rawTask as OrderPendingTaskFilter;
+  }
 
   if (mode !== 'live') {
     purchaseType = 'ALL';
   }
 
-  return { mode, status, productType, purchaseType };
+  return { mode, status, productType, purchaseType, task, claimOnly };
+}
+
+function getPendingTaskBadgeInfo(order: any): { label: string; cls: string } | null {
+  const base = "text-[10px] px-2.5 py-0.5 rounded-full border font-bold tracking-tight ";
+  if (order.pending_task === 'CANCEL_REQUEST') {
+    const isUnpaid = order.active_claim?.request_type === 'cancel_unpaid';
+    return {
+      label: isUnpaid ? '취소 신청 대기 (미입금)' : '취소 신청 대기',
+      cls: base + "border-rose-400/60 bg-[#6E2334]/80 text-rose-100",
+    };
+  }
+  if (order.pending_task === 'RETURN_REQUEST') {
+    const isReturnRequested = order.active_claim?.status === 'return_requested';
+    return {
+      label: isReturnRequested ? '반품 회수 대기' : '반품 신청 대기',
+      cls: base + "border-rose-400/60 bg-[#6E2334]/80 text-rose-100",
+    };
+  }
+  if (order.pending_task === 'REFUND_PENDING') {
+    return {
+      label: '환불 처리 대기',
+      cls: base + "border-rose-400/55 bg-rose-500/25 text-rose-100",
+    };
+  }
+  return null;
 }
 
 function getReportBadgeInfo(order: any): { label: string; cls: string } {
@@ -100,6 +160,9 @@ function getReportBadgeInfo(order: any): { label: string; cls: string } {
 
 function getShippingBadgeInfo(order: any): { label: string; cls: string } {
   const base = "text-[10px] px-2 py-0.5 rounded-full border font-bold tracking-tight ";
+  if (order.active_claim) {
+    return { label: '배송: 신청 처리중(보류)', cls: base + "border-rose-400/35 bg-rose-500/10 text-rose-200" };
+  }
   if (order.payment_status !== '결제완료' || (order.refund_status && order.refund_status !== 'none')) {
     return { label: '배송: 발송불가', cls: base + "border-white/15 bg-white/5 text-white/40" };
   }
@@ -124,10 +187,20 @@ function AdminOrdersContent() {
   const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
   const [productTypeCounts, setProductTypeCounts] = useState<Record<string, number>>({});
   const [purchaseTypeCounts, setPurchaseTypeCounts] = useState<Record<string, number>>({});
-  const [pendingClaimCount, setPendingClaimCount] = useState(0);
-  const [claimOnly, setClaimOnly] = useState(
-    () => (searchParams.get('claimStatus') || '').trim().toUpperCase() === 'PENDING'
-  );
+  const [pendingTaskCounts, setPendingTaskCounts] = useState<{
+    WAITING_DEPOSIT: number;
+    CANCEL_REQUEST: number;
+    RETURN_REQUEST: number;
+    REFUND_PENDING: number;
+  }>({
+    WAITING_DEPOSIT: 0,
+    CANCEL_REQUEST: 0,
+    RETURN_REQUEST: 0,
+    REFUND_PENDING: 0,
+  });
+  const [claimLoadError, setClaimLoadError] = useState(false);
+  const [taskFilter, setTaskFilter] = useState<OrderPendingTaskFilter>(parsedUrl.task);
+  const [claimOnly, setClaimOnly] = useState(parsedUrl.claimOnly);
   const [truncated, setTruncated] = useState(false);
 
   const [loading, setLoading] = useState(true);
@@ -151,7 +224,16 @@ function AdminOrdersContent() {
     setStatusFilter(parsedUrl.status);
     setProductTypeFilter(parsedUrl.productType);
     setPurchaseTypeFilter(parsedUrl.purchaseType);
-  }, [parsedUrl.mode, parsedUrl.status, parsedUrl.productType, parsedUrl.purchaseType]);
+    setTaskFilter(parsedUrl.task);
+    setClaimOnly(parsedUrl.claimOnly);
+  }, [
+    parsedUrl.mode,
+    parsedUrl.status,
+    parsedUrl.productType,
+    parsedUrl.purchaseType,
+    parsedUrl.task,
+    parsedUrl.claimOnly,
+  ]);
 
   const statusFilters: Array<{ id: OrderStatusFilter; label: string }> = [
     { id: 'ALL', label: '전체 주문' },
@@ -188,6 +270,9 @@ function AdminOrdersContent() {
         productType: productTypeFilter,
         purchaseType: mode === 'live' ? purchaseTypeFilter : 'ALL',
       });
+      if (taskFilter !== 'NONE') {
+        qs.set('task', taskFilter);
+      }
       if (claimOnly) {
         qs.set('claimStatus', 'PENDING');
       }
@@ -204,14 +289,15 @@ function AdminOrdersContent() {
       if (json.statusCounts) setStatusCounts(json.statusCounts);
       if (json.productTypeCounts) setProductTypeCounts(json.productTypeCounts);
       if (json.purchaseTypeCounts) setPurchaseTypeCounts(json.purchaseTypeCounts);
-      setPendingClaimCount(Number(json.pendingClaimCount || 0));
+      if (json.pendingTaskCounts) setPendingTaskCounts(json.pendingTaskCounts);
+      setClaimLoadError(Boolean(json.claimLoadError));
       setTruncated(Boolean(json.truncated));
     } catch (err: any) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [mode, statusFilter, productTypeFilter, purchaseTypeFilter, claimOnly]);
+  }, [mode, statusFilter, productTypeFilter, purchaseTypeFilter, taskFilter, claimOnly]);
 
   useEffect(() => {
     fetchOrders();
@@ -222,6 +308,8 @@ function AdminOrdersContent() {
     status: OrderStatusFilter;
     productType: OrderProductTypeFilter;
     purchaseType: OrderPurchaseTypeFilter;
+    task?: OrderPendingTaskFilter;
+    claimOnly?: boolean;
   }) => {
     const params = new URLSearchParams();
     if (next.mode !== 'live') params.set('mode', next.mode);
@@ -229,6 +317,12 @@ function AdminOrdersContent() {
     if (next.productType !== 'ALL') params.set('productType', next.productType);
     if (next.mode === 'live' && next.purchaseType !== 'ALL') {
       params.set('purchaseType', next.purchaseType);
+    }
+    if (next.task && next.task !== 'NONE') {
+      params.set('task', next.task);
+    }
+    if (next.claimOnly) {
+      params.set('claimStatus', 'PENDING');
     }
     const qs = params.toString();
     router.replace(qs ? `/admin/orders?${qs}` : '/admin/orders');
@@ -243,16 +337,57 @@ function AdminOrdersContent() {
       status: statusFilter,
       productType: productTypeFilter,
       purchaseType: nextPurchaseType,
+      task: taskFilter,
+      claimOnly,
     });
   };
 
   const handleSelectStatus = (nextStatus: OrderStatusFilter) => {
     setStatusFilter(nextStatus);
+    setTaskFilter('NONE');
+    setClaimOnly(false);
     updateUrl({
       mode,
       status: nextStatus,
       productType: productTypeFilter,
       purchaseType: purchaseTypeFilter,
+      task: 'NONE',
+      claimOnly: false,
+    });
+  };
+
+  const handleSelectPendingTask = (targetTask: Exclude<OrderPendingTaskFilter, 'NONE'>) => {
+    if (targetTask === 'WAITING_DEPOSIT') {
+      const isAlreadySelected =
+        (statusFilter === 'WAITING_DEPOSIT' && taskFilter === 'NONE') ||
+        taskFilter === 'WAITING_DEPOSIT';
+      const nextStatus: OrderStatusFilter = isAlreadySelected ? 'ALL' : 'WAITING_DEPOSIT';
+      setStatusFilter(nextStatus);
+      setTaskFilter('NONE');
+      setClaimOnly(false);
+      updateUrl({
+        mode,
+        status: nextStatus,
+        productType: productTypeFilter,
+        purchaseType: purchaseTypeFilter,
+        task: 'NONE',
+        claimOnly: false,
+      });
+      return;
+    }
+
+    const isAlreadySelected = taskFilter === targetTask;
+    const nextTask: OrderPendingTaskFilter = isAlreadySelected ? 'NONE' : targetTask;
+    setStatusFilter('ALL');
+    setTaskFilter(nextTask);
+    setClaimOnly(false);
+    updateUrl({
+      mode,
+      status: 'ALL',
+      productType: productTypeFilter,
+      purchaseType: purchaseTypeFilter,
+      task: nextTask,
+      claimOnly: false,
     });
   };
 
@@ -263,6 +398,8 @@ function AdminOrdersContent() {
       status: statusFilter,
       productType: nextType,
       purchaseType: purchaseTypeFilter,
+      task: taskFilter,
+      claimOnly,
     });
   };
 
@@ -274,6 +411,8 @@ function AdminOrdersContent() {
       status: statusFilter,
       productType: productTypeFilter,
       purchaseType: nextPurchase,
+      task: taskFilter,
+      claimOnly,
     });
   };
 
@@ -281,6 +420,7 @@ function AdminOrdersContent() {
     setStatusFilter('ALL');
     setProductTypeFilter('ALL');
     setPurchaseTypeFilter('ALL');
+    setTaskFilter('NONE');
     setClaimOnly(false);
     setSearchTerm('');
     updateUrl({
@@ -288,6 +428,8 @@ function AdminOrdersContent() {
       status: 'ALL',
       productType: 'ALL',
       purchaseType: 'ALL',
+      task: 'NONE',
+      claimOnly: false,
     });
   };
 
@@ -295,6 +437,7 @@ function AdminOrdersContent() {
     statusFilter !== 'ALL' ||
     productTypeFilter !== 'ALL' ||
     (mode === 'live' && purchaseTypeFilter !== 'ALL') ||
+    taskFilter !== 'NONE' ||
     claimOnly ||
     searchTerm.trim().length > 0;
 
@@ -302,7 +445,10 @@ function AdminOrdersContent() {
     order?.payment_method === 'bank_transfer_manual' &&
     order?.payment_status === '결제대기' &&
     order?.order_status === 'pending' &&
-    !order?.is_legacy;
+    !order?.is_legacy &&
+    !order?.active_claim &&
+    order?.pending_task !== 'CANCEL_REQUEST' &&
+    order?.pending_task !== 'REFUND_PENDING';
 
   const openConfirmModal = (order: any) => {
     const displayAmount = order.total_amount ?? order.amount ?? 0;
@@ -598,6 +744,129 @@ function AdminOrdersContent() {
           </div>
         </div>
 
+        {/* 처리 대기 업무 카드 (4열 PC / 2열 모바일) */}
+        <section className="space-y-2.5 pt-1">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h2 className="text-xs font-bold tracking-wider text-white/65">처리 대기 업무</h2>
+            {claimLoadError && (
+              <span className="text-[11px] font-semibold text-rose-300">
+                신청 내역 조회 오류 — 새로고침하여 다시 확인해 주세요.
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              {
+                id: 'WAITING_DEPOSIT' as const,
+                title: '무통장 입금 확인 대기',
+                desc: '입금 확인이 필요한 주문',
+                count: pendingTaskCounts.WAITING_DEPOSIT,
+                tone: 'gold' as const,
+                icon: Clock,
+                selected:
+                  (statusFilter === 'WAITING_DEPOSIT' && taskFilter === 'NONE') ||
+                  taskFilter === 'WAITING_DEPOSIT',
+                isError: false,
+              },
+              {
+                id: 'CANCEL_REQUEST' as const,
+                title: '취소 신청 대기',
+                desc: '미처리 고객 취소 신청',
+                count: pendingTaskCounts.CANCEL_REQUEST,
+                tone: 'rose' as const,
+                icon: XCircle,
+                selected: taskFilter === 'CANCEL_REQUEST',
+                isError: claimLoadError,
+              },
+              {
+                id: 'RETURN_REQUEST' as const,
+                title: '반품 신청 대기',
+                desc: '미처리 반품·회수 대기',
+                count: pendingTaskCounts.RETURN_REQUEST,
+                tone: 'rose' as const,
+                icon: RotateCcw,
+                selected: taskFilter === 'RETURN_REQUEST',
+                isError: claimLoadError,
+              },
+              {
+                id: 'REFUND_PENDING' as const,
+                title: '환불 처리 대기',
+                desc: '실제 환불 완료 필요',
+                count: pendingTaskCounts.REFUND_PENDING,
+                tone: 'rose' as const,
+                icon: Wallet,
+                selected: taskFilter === 'REFUND_PENDING',
+                isError: claimLoadError,
+              },
+            ].map((card) => {
+              const Icon = card.icon;
+              const isHighlighted = !card.isError && card.count > 0;
+              const cardStyle = card.isError
+                ? 'border-rose-500/45 bg-rose-950/35 text-rose-200'
+                : isHighlighted
+                ? card.tone === 'gold'
+                  ? 'border-amber-400/40 bg-amber-500/12 hover:bg-amber-500/18'
+                  : 'border-rose-400/45 bg-[#6E2334]/35 hover:bg-[#6E2334]/45'
+                : 'border-white/10 bg-white/5 hover:bg-white/10';
+              const selectedRing = card.selected
+                ? card.tone === 'gold'
+                  ? 'ring-2 ring-[var(--accent-gold)] border-[var(--accent-gold)]/70'
+                  : 'ring-2 ring-rose-300 border-rose-300/70'
+                : '';
+              const numberColor = card.isError
+                ? 'text-rose-300'
+                : isHighlighted
+                ? card.tone === 'gold'
+                  ? 'text-amber-200'
+                  : 'text-rose-200'
+                : 'text-[#FAF8F3]';
+              const iconColor = card.isError
+                ? 'text-rose-300'
+                : card.tone === 'gold'
+                ? isHighlighted
+                  ? 'text-amber-300'
+                  : 'text-[var(--accent-gold)]/70'
+                : isHighlighted
+                ? 'text-rose-300'
+                : 'text-white/45';
+
+              return (
+                <button
+                  key={card.id}
+                  type="button"
+                  onClick={() => handleSelectPendingTask(card.id)}
+                  aria-pressed={card.selected}
+                  className={`text-left rounded-2xl border p-4 transition-all backdrop-blur-xl ${cardStyle} ${selectedRing}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#FAF8F3]/75 leading-snug">
+                      {card.title}
+                    </span>
+                    <Icon className={`w-4 h-4 shrink-0 ${iconColor}`} />
+                  </div>
+                  <div className="mt-2.5 flex items-baseline justify-between gap-2">
+                    <span className={`text-2xl font-bold tracking-tight ${numberColor}`}>
+                      {card.isError ? '조회 오류' : `${card.count.toLocaleString()}건`}
+                    </span>
+                    {card.selected && (
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          card.tone === 'gold'
+                            ? 'bg-[var(--accent-gold)] text-[#1a0f2e]'
+                            : 'bg-rose-300 text-[#260812]'
+                        }`}
+                      >
+                        선택됨
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-[#FAF8F3]/50">{card.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         {/* 현재 조회 결과 요약 + 비회원 이메일 집계 안내 */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-white/50">
           <div className="flex flex-wrap items-center gap-2">
@@ -608,19 +877,6 @@ function AdminOrdersContent() {
                 <span className="text-white/35"> (필터 기준 {orders.length.toLocaleString()}건 중 검색 일치)</span>
               )}
             </span>
-            <button
-              type="button"
-              onClick={() => setClaimOnly((prev) => !prev)}
-              className={`text-[11px] px-2.5 py-0.5 rounded-full border font-bold transition-colors ${
-                claimOnly
-                  ? 'bg-amber-500/25 border-amber-400 text-amber-200'
-                  : pendingClaimCount > 0
-                  ? 'bg-amber-500/10 border-amber-400/40 text-amber-300 hover:bg-amber-500/20'
-                  : 'bg-white/5 border-white/10 text-white/50 hover:bg-white/10'
-              }`}
-            >
-              신청 대기 ({pendingClaimCount})
-            </button>
             {hasSubFilterApplied && (
               <button
                 type="button"
@@ -672,6 +928,7 @@ function AdminOrdersContent() {
             const ebookFulfillment = ebookItem?.fulfillment_status || (order.order_status === 'paid' ? 'ready' : 'pending');
             const displayAmount = order.total_amount ?? order.amount ?? 0;
             const isBankWaiting = canConfirmOrderDeposit(order);
+            const pendingTaskBadge = getPendingTaskBadgeInfo(order);
             const reportBadge = hasReport ? getReportBadgeInfo(order) : null;
             const shippingBadge = hasPhysical ? getShippingBadgeInfo(order) : null;
 
@@ -679,7 +936,11 @@ function AdminOrdersContent() {
               <div
                 key={order.id}
                 className={`gungjung-glass p-5 space-y-3 border ${
-                  isBankWaiting ? 'border-amber-400/35 bg-amber-500/[0.04]' : 'border-white/10'
+                  pendingTaskBadge
+                    ? 'border-rose-400/45 bg-rose-500/[0.06]'
+                    : isBankWaiting
+                    ? 'border-amber-400/35 bg-amber-500/[0.04]'
+                    : 'border-white/10'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -693,6 +954,9 @@ function AdminOrdersContent() {
                     </p>
                   </div>
                   <div className="flex flex-wrap justify-end gap-1">
+                    {pendingTaskBadge && (
+                      <span className={pendingTaskBadge.cls}>{pendingTaskBadge.label}</span>
+                    )}
                     <span className={getStatusBadge(order.payment_status, 'payment', isBankWaiting)}>
                       {isBankWaiting ? '입금대기' : order.payment_status}
                     </span>
@@ -804,6 +1068,7 @@ function AdminOrdersContent() {
                   const itemTypes = Array.from(new Set(items.map((i: any) => i.product_type).filter(Boolean)));
                   const displayAmount = order.total_amount ?? order.amount ?? 0;
                   const isBankWaiting = canConfirmOrderDeposit(order);
+                  const pendingTaskBadge = getPendingTaskBadgeInfo(order);
                   const reportBadge = hasReport ? getReportBadgeInfo(order) : null;
                   const shippingBadge = hasPhysical ? getShippingBadgeInfo(order) : null;
 
@@ -811,7 +1076,11 @@ function AdminOrdersContent() {
                     <tr
                       key={order.id}
                       className={`transition-colors group ${
-                        isBankWaiting ? 'bg-amber-500/[0.03] hover:bg-amber-500/[0.06]' : 'hover:bg-white/[0.02]'
+                        pendingTaskBadge
+                          ? 'bg-rose-500/[0.05] hover:bg-rose-500/[0.09]'
+                          : isBankWaiting
+                          ? 'bg-amber-500/[0.03] hover:bg-amber-500/[0.06]'
+                          : 'hover:bg-white/[0.02]'
                       }`}
                     >
                       <td className="px-4 py-5 text-xs whitespace-nowrap">
@@ -872,6 +1141,9 @@ function AdminOrdersContent() {
                       </td>
                       <td className="px-4 py-5 text-center">
                         <div className="flex flex-col items-center gap-1.5">
+                          {pendingTaskBadge && (
+                            <span className={pendingTaskBadge.cls}>{pendingTaskBadge.label}</span>
+                          )}
                           <span className={getStatusBadge(order.payment_status, 'payment', isBankWaiting)}>
                             {isBankWaiting ? '무통장 입금대기' : order.payment_status}
                           </span>

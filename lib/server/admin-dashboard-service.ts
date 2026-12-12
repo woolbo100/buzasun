@@ -1,5 +1,6 @@
 import { resolveEffectiveProductPricing, DEFAULT_SHIPPING_POLICY, type ShippingPolicy } from '../pricing'
 import {
+  classifyOrderPendingTask,
   resolveCustomerIdentity,
   resolveValidLivePurchaseTimestampMs,
 } from './admin-orders-service'
@@ -242,6 +243,15 @@ export interface AdminDashboardResult {
     completed: number
     activeTotal: number
   }
+  pendingTasks: {
+    awaitingDeposit: number
+    shippingPending: number
+    reportReceived: number
+    reportPendingReview: number
+    cancelRequest: number
+    returnRequest: number
+    refundPending: number
+  }
   catalogAndCustomers: {
     totalMembers: number
     newMembers: number
@@ -469,7 +479,23 @@ export function computeAdminDashboardData(
   let claimApprovedWaitingRefund = 0
   let claimCompleted = 0
   const activeClaimOrderIds = new Set<string>()
-  for (const c of scopedClaims) {
+  const activeClaimByOrderId = new Map<string, DashboardClaimRow>()
+  const sortedScopedClaims = [...scopedClaims].sort(
+    (a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || '')
+  )
+  for (const c of sortedScopedClaims) {
+    const isActiveStatus = [
+      'requested',
+      'reviewing',
+      'return_requested',
+      'return_received',
+      'approved',
+      'refund_processing',
+    ].includes(c.status)
+    if (isActiveStatus && !activeClaimByOrderId.has(c.order_id)) {
+      activeClaimByOrderId.set(c.order_id, c)
+    }
+
     if (c.status === 'requested') {
       claimRequested++
       activeClaimOrderIds.add(c.order_id)
@@ -479,7 +505,7 @@ export function computeAdminDashboardData(
     } else if (c.status === 'return_requested' || c.status === 'return_received') {
       claimReturnWaiting++
       activeClaimOrderIds.add(c.order_id)
-    } else if (c.status === 'approved') {
+    } else if (c.status === 'approved' || c.status === 'refund_processing') {
       claimApprovedWaitingRefund++
       activeClaimOrderIds.add(c.order_id)
     } else if (c.status === 'completed') {
@@ -511,6 +537,9 @@ export function computeAdminDashboardData(
   let periodRefundedAmount = 0
   let paidOrderCount = 0
   let awaitingDepositCount = 0
+  let cancelRequestPendingCount = 0
+  let returnRequestPendingCount = 0
+  let refundPendingCount = 0
   let shippingFeeTotal = 0
   let fullRefundAmount = 0
   let partialRefundOrderCount = 0
@@ -550,9 +579,17 @@ export function computeAdminDashboardData(
       ['paid', 'cancelled', 'partial_cancelled'].includes(p.status)
     )
 
-    // 무통장 입금대기 건수 (전체 대기)
-    if (o.payment_method === 'bank_transfer_manual' && o.payment_status === '결제대기') {
+    // 주문관리와 동일한 공통 분류 함수로 처리 대기 업무 집계 (중복 집계 방지)
+    const activeClaim = activeClaimByOrderId.get(o.id) || null
+    const pendingTask = classifyOrderPendingTask(o, activeClaim)
+    if (pendingTask === 'WAITING_DEPOSIT') {
       awaitingDepositCount++
+    } else if (pendingTask === 'CANCEL_REQUEST') {
+      cancelRequestPendingCount++
+    } else if (pendingTask === 'RETURN_REQUEST') {
+      returnRequestPendingCount++
+    } else if (pendingTask === 'REFUND_PENDING') {
+      refundPendingCount++
     }
 
     if (
@@ -777,13 +814,15 @@ export function computeAdminDashboardData(
       }
     }
 
-    // 실물 상품 배송 현황 (결제완료 & 미환불 & 실물 포함 주문만)
+    // 실물 상품 배송 현황 (결제완료 & 미환불 & 실물 포함 주문만, 진행 중 취소·반품 신청 건은 배송 대기 제외)
     if (isActivePaidFulfillable && hasPhysical) {
       const s = o.shipping_status || 'pending'
       if (s === 'delivered') shippingDelivered++
       else if (s === 'shipped') shippingShipped++
-      else if (s === 'preparing') shippingPreparing++
-      else shippingPending++
+      else if (!activeClaim) {
+        if (s === 'preparing') shippingPreparing++
+        else shippingPending++
+      }
     }
   }
 
@@ -989,6 +1028,15 @@ export function computeAdminDashboardData(
       approvedWaitingRefund: claimApprovedWaitingRefund,
       completed: claimCompleted,
       activeTotal: claimActiveTotal,
+    },
+    pendingTasks: {
+      awaitingDeposit: awaitingDepositCount,
+      shippingPending: shippingPending + shippingPreparing,
+      reportReceived,
+      reportPendingReview,
+      cancelRequest: cancelRequestPendingCount,
+      returnRequest: returnRequestPendingCount,
+      refundPending: refundPendingCount,
     },
     catalogAndCustomers: {
       totalMembers,
