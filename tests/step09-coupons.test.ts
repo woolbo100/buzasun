@@ -734,6 +734,312 @@ async function runTests() {
     assert.equal(lastCreatedItems.filter((i) => i.product_type === 'digital_ebook').length, 2)
   })
 
+  // 12. 무통장 입금 + 추가 구매 상품 특별가 + 필수 옵션 검증 + 쿠폰 + 무료배송 + 비활성 추가상품/복수 리포트 차단 회귀
+  await test('12. 무통장 입금 추가 구매·옵션·쿠폰·무료배송·비활성 추가상품·복수 리포트 차단 회귀', async () => {
+    const baseReportId = '631a5aa2-5f39-4f13-9a40-32d1cf3570f5'
+    const secondReportId = 'a0314e9f-6dcf-4699-a8ec-d4a9d2686ace'
+    const loveAddonId = 'bb61bbaa-365e-41d4-adc8-132f9043270d'
+    const bookmarkAddonId = 'a36e938d-0a6d-407c-88cf-6d3b4d3b52cc'
+    const inactiveAddonProdId = 'dddd4444-4444-4444-8444-444444444444'
+
+    const catalog: Record<string, any> = {
+      [baseReportId]: {
+        id: baseReportId,
+        slug: 'baekdohwa-report',
+        product_id: 'baekdohwa-report',
+        name: '선천코드 연애 리포트',
+        price: 39000,
+        type: 'digital_report',
+        is_active: true,
+      },
+      'baekdohwa-report': {
+        id: baseReportId,
+        slug: 'baekdohwa-report',
+        product_id: 'baekdohwa-report',
+        name: '선천코드 연애 리포트',
+        price: 39000,
+        type: 'digital_report',
+        is_active: true,
+      },
+      [secondReportId]: {
+        id: secondReportId,
+        slug: 'abundance-report',
+        product_id: 'abundance-report',
+        name: '선천코드 풍요 리포트',
+        price: 39000,
+        type: 'digital_report',
+        is_active: true,
+      },
+      'abundance-report': {
+        id: secondReportId,
+        slug: 'abundance-report',
+        product_id: 'abundance-report',
+        name: '선천코드 풍요 리포트',
+        price: 39000,
+        type: 'digital_report',
+        is_active: true,
+      },
+      [loveAddonId]: {
+        id: loveAddonId,
+        slug: 'love-secret-ebook',
+        product_id: 'love-secret-ebook',
+        name: '연애비급',
+        price: 19000,
+        type: 'digital_ebook',
+        is_active: true,
+      },
+      'love-secret-ebook': {
+        id: loveAddonId,
+        slug: 'love-secret-ebook',
+        product_id: 'love-secret-ebook',
+        name: '연애비급',
+        price: 19000,
+        type: 'digital_ebook',
+        is_active: true,
+      },
+      [bookmarkAddonId]: {
+        id: bookmarkAddonId,
+        slug: 'premium-bookmark',
+        product_id: 'premium-bookmark',
+        name: '프리미엄 플라워 북마크 세트',
+        price: 1900,
+        type: 'physical',
+        is_active: true,
+      },
+      'premium-bookmark': {
+        id: bookmarkAddonId,
+        slug: 'premium-bookmark',
+        product_id: 'premium-bookmark',
+        name: '프리미엄 플라워 북마크 세트',
+        price: 1900,
+        type: 'physical',
+        is_active: true,
+      },
+      [inactiveAddonProdId]: {
+        id: inactiveAddonProdId,
+        slug: 'unlinked-ebook',
+        product_id: 'unlinked-ebook',
+        name: '미연결 전자책',
+        price: 19000,
+        type: 'digital_ebook',
+        is_active: true,
+      },
+    }
+
+    let lastCreatedParams: any = null
+    const mockBankRepo: OrderPrepareRepo = {
+      async findProductByIdentifier(identifier: string) {
+        return catalog[identifier] || null
+      },
+      async findActiveEbookByProductId(productId: string) {
+        return {
+          id: `eb-${productId.slice(0, 8)}`,
+          slug: productId,
+          product_id: productId,
+          title: '전자책',
+          version: '1.0',
+          is_active: true,
+        }
+      },
+      async findBundleEbooksByProductId() {
+        return []
+      },
+      async findProductOptionsByProductId(productId: string) {
+        if (productId === bookmarkAddonId) {
+          return [
+            {
+              id: 'opt-rose-1',
+              product_id: bookmarkAddonId,
+              group_name: '색상',
+              option_name: '로즈 골드',
+              additional_price: 500,
+              is_required: true,
+              is_active: true,
+              sort_order: 10,
+              stock_quantity: 10,
+            },
+          ]
+        }
+        return []
+      },
+      async findActiveProductAddon(baseId: string, addonProdId: string) {
+        if (baseId === baseReportId && addonProdId === loveAddonId) {
+          return {
+            id: 'addon-map-love',
+            base_product_id: baseReportId,
+            addon_product_id: loveAddonId,
+            addon_price: 16000,
+            is_active: true,
+            sort_order: 10,
+            notice: null,
+            max_quantity: 1,
+          }
+        }
+        if (baseId === baseReportId && addonProdId === bookmarkAddonId) {
+          return {
+            id: 'addon-map-bookmark',
+            base_product_id: baseReportId,
+            addon_product_id: bookmarkAddonId,
+            addon_price: 1500,
+            is_active: true,
+            sort_order: 20,
+            notice: null,
+            max_quantity: 1,
+          }
+        }
+        return null
+      },
+      async getShippingPolicy() {
+        return {
+          physicalSalesEnabled: true,
+          shippingBaseFee: 3000,
+          freeShippingThreshold: 50000,
+          freeShippingEnabled: true,
+          shippingNotice: null,
+        }
+      },
+      async isMultiReportPurchaseEnabled() {
+        return false
+      },
+      async evaluateCoupon(p) {
+        return {
+          couponId: '55555555-5555-4555-8555-555555555555',
+          userCouponId: '66666666-6666-4666-8666-666666666666',
+          couponName: '3000원 할인',
+          couponCode: null,
+          discountType: 'fixed',
+          discountValue: 3000,
+          maxDiscountAmount: null,
+          eligibleSubtotal: p.subtotalAmount,
+          discountAmount: 3000,
+          finalTotalAmount: p.subtotalAmount + p.shippingFee - 3000,
+          itemAllocations: [],
+          isFirstPurchase: false,
+          isRepurchase: true,
+        }
+      },
+      async reserveCoupon() {
+        return { redemptionId: 'redemp-bank-1' }
+      },
+      async createOrderAtomic(params) {
+        lastCreatedParams = params
+        return {
+          deduplicated: false,
+          order_id: '77777777-7777-4777-8777-777777777701',
+          merchant_uid: params.merchant_uid,
+          payment_status: '결제대기',
+          order_status: 'pending',
+          subtotal_amount: params.subtotal_amount,
+          shipping_fee: params.shipping_fee,
+          total_amount: params.total_amount,
+        }
+      },
+    }
+
+    const baseBankPayload = {
+      buyerType: 'member' as const,
+      paymentMethod: 'bank_transfer_manual' as const,
+      depositorName: '홍길동',
+      bankSnapshot: {
+        bankName: '국민은행',
+        bankAccount: '123-456',
+        accountHolder: '이끌림',
+        paymentNotice: '입금 안내',
+      },
+      customerName: '테스터',
+      customerEmail: 'tester@example.com',
+      customerPhone: '01012345678',
+      birthDate: '1990-01-01',
+      birthTime: '12:00',
+      gender: 'female',
+      calendarType: 'solar' as const,
+      receiverName: '테스터',
+      receiverPhone: '01012345678',
+      zipcode: '06234',
+      address: '서울특별시 강남구 테헤란로 1',
+      detailAddress: '101호',
+    }
+
+    // (1) 정상 무통장 입금: 연애 리포트(39,000) + 연애비급 추가특가(16,000) + 북마크 추가특가(1,500 + 옵션 500) = 57,000원 (>= 50,000 무료배송) - 쿠폰 3,000원 = 54,000원
+    const okRes = await prepareOrder(
+      {
+        ...baseBankPayload,
+        idempotencyKey: 'idem_bank_addon_ok_12345',
+        userCouponId: '66666666-6666-4666-8666-666666666666',
+        items: [
+          { productId: baseReportId, quantity: 1 },
+          { productId: loveAddonId, quantity: 1, isAddon: true, parentProductId: baseReportId, addonId: 'addon-map-love' },
+          { productId: bookmarkAddonId, quantity: 1, isAddon: true, parentProductId: baseReportId, addonId: 'addon-map-bookmark', optionId: 'opt-rose-1' },
+        ],
+      },
+      { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+      mockBankRepo
+    )
+    assert.equal(okRes.order.paymentStatus, '결제대기') // 입금 확인 전 결제대기 유지 (권한 미지급)
+    assert.equal(okRes.order.subtotalAmount, 57000)
+    assert.equal(okRes.order.shippingFee, 0)
+    assert.equal(okRes.order.discountAmount, 3000)
+    assert.equal(okRes.order.totalAmount, 54000)
+    assert.equal(lastCreatedParams.items.length, 3)
+    assert.equal(lastCreatedParams.items[1].unit_price, 16000)
+    assert.equal(lastCreatedParams.items[2].unit_price, 2000) // 1,500 + 옵션 500
+    assert.equal(lastCreatedParams.items[2].option_id, 'opt-rose-1')
+
+    // (2) 필수 옵션 미선택 차단
+    await assert.rejects(
+      () =>
+        prepareOrder(
+          {
+            ...baseBankPayload,
+            idempotencyKey: 'idem_bank_missing_opt_12345',
+            items: [
+              { productId: baseReportId, quantity: 1 },
+              { productId: bookmarkAddonId, quantity: 1, isAddon: true, parentProductId: baseReportId, addonId: 'addon-map-bookmark' },
+            ],
+          },
+          { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+          mockBankRepo
+        ),
+      (err: unknown) => err instanceof OrderPrepareError && err.code === 'REQUIRED_OPTION_MISSING'
+    )
+
+    // (3) 비활성/미연결 추가 구매 상품 차단
+    await assert.rejects(
+      () =>
+        prepareOrder(
+          {
+            ...baseBankPayload,
+            idempotencyKey: 'idem_bank_unlinked_addon_12345',
+            items: [
+              { productId: baseReportId, quantity: 1 },
+              { productId: inactiveAddonProdId, quantity: 1, isAddon: true, parentProductId: baseReportId },
+            ],
+          },
+          { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+          mockBankRepo
+        ),
+      (err: unknown) => err instanceof OrderPrepareError && err.code === 'ADDON_NOT_AVAILABLE'
+    )
+
+    // (4) 복수 리포트 구매 OFF 설정 유지 확인
+    await assert.rejects(
+      () =>
+        prepareOrder(
+          {
+            ...baseBankPayload,
+            idempotencyKey: 'idem_bank_multi_report_blocked_12345',
+            items: [
+              { productId: baseReportId, quantity: 1 },
+              { productId: secondReportId, quantity: 1 },
+            ],
+          },
+          { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+          mockBankRepo
+        ),
+      (err: unknown) => err instanceof OrderPrepareError && err.code === 'MULTIPLE_REPORTS_NOT_SUPPORTED'
+    )
+  })
+
   console.log(`\n총 ${passed}건 테스트 통과`)
 }
 

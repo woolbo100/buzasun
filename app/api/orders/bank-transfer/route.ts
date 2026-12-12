@@ -8,6 +8,11 @@ import {
   resolveOrderBankSnapshot,
 } from '@/lib/server/bank-settings'
 import { getShippingPolicy } from '@/lib/server/shipping-policy-repo'
+import { isMultiReportPurchaseActive } from '@/lib/server/report-fulfillment-service'
+import {
+  listProductOptionsByProductIds,
+  type ProductAddonRecord,
+} from '@/lib/server/product-options-addons-service'
 import { checkRateLimit } from '@/lib/server/rate-limit'
 import {
   evaluateCouponForCheckout,
@@ -30,6 +35,7 @@ function createBankTransferOrderRepo(): OrderPrepareRepo {
 
   return {
     async findProductByIdentifier(identifier: string): Promise<ProductRecord | null> {
+      const colsWithPartner = 'id, product_id, slug, name, price, sale_price, is_sale_active, sale_start_at, sale_end_at, type, is_active, options, requires_partner_info'
       const colsWithSale = 'id, product_id, slug, name, price, sale_price, is_sale_active, sale_start_at, sale_end_at, type, is_active, options'
       const colsBase = 'id, product_id, slug, name, price, type, is_active, options'
 
@@ -47,7 +53,10 @@ function createBankTransferOrderRepo(): OrderPrepareRepo {
           .maybeSingle()
       }
 
-      let res = await runQuery(colsWithSale)
+      let res = await runQuery(colsWithPartner)
+      if (res.error && res.error.message.includes('does not exist')) {
+        res = await runQuery(colsWithSale)
+      }
       if (res.error && res.error.message.includes('does not exist')) {
         res = await runQuery(colsBase)
       }
@@ -83,8 +92,34 @@ function createBankTransferOrderRepo(): OrderPrepareRepo {
       return ebooks
     },
 
+    async findProductOptionsByProductId(productId: string) {
+      const map = await listProductOptionsByProductIds([productId])
+      return map.get(productId) || []
+    },
+
+    async findActiveProductAddon(baseProductId: string, addonProductId: string): Promise<ProductAddonRecord | null> {
+      const { data, error } = await admin
+        .from('product_addons')
+        .select('id, base_product_id, addon_product_id, addon_price, is_active, sort_order, notice, max_quantity')
+        .eq('base_product_id', baseProductId)
+        .eq('addon_product_id', addonProductId)
+        .eq('is_active', true)
+        .maybeSingle()
+      if (error) {
+        if (error.message.includes('does not exist') || error.message.includes('schema cache')) {
+          return null
+        }
+        throw new Error(error.message)
+      }
+      return (data as ProductAddonRecord | null) ?? null
+    },
+
     async getShippingPolicy() {
       return await getShippingPolicy()
+    },
+
+    async isMultiReportPurchaseEnabled() {
+      return await isMultiReportPurchaseActive()
     },
 
     async evaluateCoupon(params) {
