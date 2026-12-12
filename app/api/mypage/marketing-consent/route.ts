@@ -119,6 +119,53 @@ export async function POST(request: Request) {
       )
     }
 
+    // 뉴스레터 구독 테이블 및 대기 중 예약 발송 수신자 상태도 즉시 일관성 동기화 (032 미적용 시 안전 무시)
+    const admin = createSupabaseAdminClient()
+    const nowIso = new Date().toISOString()
+    if (!body.agreed) {
+      await admin
+        .from('newsletter_subscribers')
+        .update({
+          status: 'unsubscribed',
+          unsubscribed_at: nowIso,
+          suppression_reason: '마이페이지 수신 철회',
+          updated_at: nowIso,
+        })
+        .eq('brand', CRM_BRAND)
+        .eq('email', email)
+        .then(() => null, () => null)
+
+      await admin
+        .from('newsletter_campaign_recipients')
+        .update({
+          status: 'skipped_unsubscribed',
+          unsubscribed_at: nowIso,
+          updated_at: nowIso,
+        })
+        .eq('brand', CRM_BRAND)
+        .eq('email', email)
+        .eq('status', 'queued')
+        .then(() => null, () => null)
+    } else {
+      const nextReconfirm = new Date()
+      nextReconfirm.setUTCFullYear(nextReconfirm.getUTCFullYear() + 2)
+      await admin
+        .from('newsletter_subscribers')
+        .update({
+          status: 'active',
+          confirmed_at: nowIso,
+          unsubscribed_at: null,
+          suppression_reason: null,
+          last_reconfirmed_at: nowIso,
+          next_reconfirm_due_at: nextReconfirm.toISOString(),
+          updated_at: nowIso,
+        })
+        .eq('brand', CRM_BRAND)
+        .eq('email', email)
+        .in('status', ['pending_confirmation', 'unsubscribed'])
+        .then(() => null, () => null)
+    }
+
     return NextResponse.json(
       {
         ok: true,

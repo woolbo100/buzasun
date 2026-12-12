@@ -33,3 +33,22 @@ export function isMemberWithdrawalEnabled(): boolean {
   const raw = (process.env.MEMBER_WITHDRAWAL_ENABLED || '').trim().toLowerCase()
   return raw === 'true' || raw === '1'
 }
+
+/**
+ * 광고성 뉴스레터 실제 고객 발송 전역 스위치 (STEP 13 MAIL-09).
+ * - 개인정보처리방침·광고성 정보 요건 및 실운영 검수 완료 전까지 기본값은 false(차단) 유지.
+ * - 관리자 작성, 임시저장, PC/모바일 미리보기, 승인된 관리자 테스트 발송은 OFF 상태에서도 가능.
+ */
+export function isNewsletterLiveSendingEnabled(): boolean {
+  const raw = (process.env.NEWSLETTER_LIVE_SENDING_ENABLED || '').trim().toLowerCase()
+  return raw === 'true' || raw === '1'
+}
+
+/**
+ * 뉴스레터 예약 발송 자동 실행기 스위치 (STEP 13 MAIL-06).
+ * - 유료 스케줄러/외부 작업기 미연동 및 실운영 승인 전까지 기본값은 false(OFF) 유지.
+ */
+export function isNewsletterSchedulerEnabled(): boolean {
+  const raw = (process.env.NEWSLETTER_SCHEDULER_ENABLED || '').trim().toLowerCase()
+  return raw === 'true' || raw === '1'
+}

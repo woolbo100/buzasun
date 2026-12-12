@@ -10,6 +10,7 @@ import { Check, ShieldCheck, Landmark, Copy, CheckCircle, AlertCircle, BookOpen,
 import { finalizeCartAfterVerifiedOrder } from '@/hooks/useCart'
 import { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import { copyTextToClipboard } from '@/lib/client/copy-text'
+import NewsletterSignupSection from '@/components/newsletter/NewsletterSignupSection'
 
 interface VerifiedOrderSummary {
   merchant_uid: string
@@ -385,6 +386,8 @@ function SuccessContent() {
           <ShieldCheck className="w-4 h-4 text-[#6E2334]" />
           <span>이 페이지는 새로고침해도 중복 주문이나 중복 결제가 발생하지 않습니다.</span>
         </p>
+
+        <NewsletterSignupSection variant="compact" source="order_success" />
       </div>
     </div>
   )

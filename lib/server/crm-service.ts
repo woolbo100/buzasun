@@ -920,7 +920,7 @@ export async function upsertCustomerMarketingConsent(params: {
   userId: string
   email: string
   agreed: boolean
-  source: 'signup' | 'mypage'
+  source: string
   consentVersion?: string
 }): Promise<{
   status: 'agreed' | 'declined' | 'withdrawn'
