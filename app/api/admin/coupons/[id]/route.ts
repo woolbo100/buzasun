@@ -53,14 +53,38 @@ export async function GET(request: Request, { params }: { params: { id: string }
       )
     )
 
-    const [profilesRes, ordersRes] = await Promise.all([
+    const issuanceIdemKeys = ((issuancesRes.data || []) as Array<{ id: string }>).map(
+      (r) => `coupon_issued:${r.id}`
+    )
+
+    const [profilesRes, ordersRes, emailOutboxRes] = await Promise.all([
       userIds.length > 0
         ? admin.from('profiles').select('id, name, email').in('id', userIds)
         : Promise.resolve({ data: [] }),
       orderIds.length > 0
         ? admin.from('orders').select('id, merchant_uid, customer_name, payment_status, order_status').in('id', orderIds)
         : Promise.resolve({ data: [] }),
+      issuanceIdemKeys.length > 0
+        ? admin
+            .from('email_outbox')
+            .select('idempotency_key, status, sent_at, last_error')
+            .in('idempotency_key', issuanceIdemKeys)
+        : Promise.resolve({ data: [] }),
     ])
+
+    const emailStatusMap = new Map<string, { status: string; sentAt: string | null; lastError: string | null }>()
+    for (const e of (emailOutboxRes.data || []) as Array<{
+      idempotency_key: string
+      status: string
+      sent_at: string | null
+      last_error: string | null
+    }>) {
+      emailStatusMap.set(e.idempotency_key, {
+        status: e.status,
+        sentAt: e.sent_at,
+        lastError: e.last_error,
+      })
+    }
 
     const profileMap = new Map<string, { name: string | null; email: string | null }>()
     for (const p of (profilesRes.data || []) as Array<{ id: string; name: string | null; email: string | null }>) {
@@ -74,10 +98,13 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
     const issuances = ((issuancesRes.data || []) as Array<Record<string, unknown>>).map((row) => {
       const p = profileMap.get(String(row.user_id))
+      const em = emailStatusMap.get(`coupon_issued:${String(row.id)}`)
       return {
         ...row,
         memberName: p?.name || '-',
         memberEmail: p?.email || '-',
+        emailStatus: em?.status || null,
+        emailSentAt: em?.sentAt || null,
       }
     })
 

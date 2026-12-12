@@ -17,6 +17,9 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [instantCompletedCoupons, setInstantCompletedCoupons] = useState<
+    Array<{ name: string; benefitLabel: string; expiresLabel: string }>
+  >([]);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,15 +43,25 @@ export default function SignupPage() {
 
       if (error) throw error;
 
-      // 이메일 인증이 비활성화된 경우 즉시 세션이 발급되므로 환영 메일 및 신규 가입 쿠폰 자동 발급 트리거 후 마이페이지로 이동
+      // 이메일 인증이 비활성화된 경우 즉시 세션이 발급되므로 환영 메일 및 신규 가입 쿠폰 자동 발급 트리거
       if (data.session) {
-        await fetch('/api/auth/welcome', {
+        const welcomeRes = await fetch('/api/auth/welcome', {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${data.session.access_token}`,
           },
-        }).catch(() => null);
-        router.push('/mypage?tab=coupons');
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+
+        const issuedList = Array.isArray(welcomeRes?.issuedCoupons) ? welcomeRes.issuedCoupons : [];
+        if (issuedList.length > 0) {
+          setInstantCompletedCoupons(issuedList);
+          setSuccess(true);
+          return;
+        }
+
+        router.push('/mypage');
         router.refresh();
         return;
       }
@@ -72,14 +85,44 @@ export default function SignupPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
               </svg>
             </div>
-            <h2 className="text-2xl font-elegant font-bold text-white mb-4">회원가입 신청 완료</h2>
-            <p className="text-bd-gray mb-8">
-              이메일로 전송된 인증 링크를 클릭하여<br />
-              회원가입을 완료해 주세요.
-            </p>
-            <Link href="/login" className="inline-block bg-[#2A163A] text-[#F5E6C8] border border-[rgba(212,175,55,0.4)] font-bold py-3 px-8 rounded-xl transition-all hover:border-[rgba(212,175,55,0.7)] shadow-lg hover:shadow-[0_0_20px_rgba(212,175,55,0.15)]">
-              로그인 화면으로 이동
-            </Link>
+            <h2 className="text-2xl font-elegant font-bold text-white mb-4">
+              {instantCompletedCoupons.length > 0 ? '회원가입이 완료되었습니다' : '회원가입 신청 완료'}
+            </h2>
+            {instantCompletedCoupons.length > 0 ? (
+              <>
+                <p className="text-bd-gray mb-5 text-sm leading-relaxed">
+                  백도화의 회원이 되신 것을 환영합니다.<br />
+                  신규 회원가입 축하 쿠폰이 발급되었습니다.
+                </p>
+                <div className="mb-6 rounded-2xl bg-accent-gold/10 border border-accent-gold/30 p-4 text-left space-y-2">
+                  {instantCompletedCoupons.map((c, idx) => (
+                    <div key={idx} className="text-xs text-[#F5E6C8]">
+                      <p className="font-bold text-accent-gold">{c.name}</p>
+                      <p className="text-white/80 mt-0.5">{c.benefitLabel} · {c.expiresLabel}</p>
+                    </div>
+                  ))}
+                  <p className="text-[11px] text-white/60 pt-1 border-t border-white/10">
+                    결제 페이지의 &lsquo;보유 쿠폰 선택&rsquo;에서 별도 코드 입력 없이 바로 사용하실 수 있습니다.
+                  </p>
+                </div>
+                <Link
+                  href="/mypage?tab=coupons"
+                  className="inline-block bg-[#2A163A] text-[#F5E6C8] border border-[rgba(212,175,55,0.4)] font-bold py-3 px-8 rounded-xl transition-all hover:border-[rgba(212,175,55,0.7)] shadow-lg hover:shadow-[0_0_20px_rgba(212,175,55,0.15)]"
+                >
+                  마이페이지 나의 쿠폰 바로가기
+                </Link>
+              </>
+            ) : (
+              <>
+                <p className="text-bd-gray mb-8">
+                  이메일로 전송된 인증 링크를 클릭하여<br />
+                  회원가입을 완료해 주세요.
+                </p>
+                <Link href="/login" className="inline-block bg-[#2A163A] text-[#F5E6C8] border border-[rgba(212,175,55,0.4)] font-bold py-3 px-8 rounded-xl transition-all hover:border-[rgba(212,175,55,0.7)] shadow-lg hover:shadow-[0_0_20px_rgba(212,175,55,0.15)]">
+                  로그인 화면으로 이동
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </main>

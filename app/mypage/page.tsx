@@ -150,6 +150,7 @@ function MyPageContent() {
   const [ebooks, setEbooks] = useState<LibraryEbook[]>([])
   const [reports, setReports] = useState<LibraryReport[]>([])
   const [orders, setOrders] = useState<LibraryOrder[]>([])
+  const [availableCouponCount, setAvailableCouponCount] = useState<number>(0)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null)
   const [claimModalOrder, setClaimModalOrder] = useState<LibraryOrder | null>(null)
@@ -186,6 +187,17 @@ function MyPageContent() {
       setEbooks(json.ebooks || [])
       setReports(json.reports || [])
       setOrders(json.orders || [])
+
+      // 사용 가능한 쿠폰 건수만 별도 집계 (사용 완료·만료·비활성·결제 대기 제외)
+      authFetch('/api/mypage/coupons', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((cJson) => {
+          if (cJson?.ok && Array.isArray(cJson.coupons)) {
+            const usable = cJson.coupons.filter((c: { status?: string }) => c?.status === 'available').length
+            setAvailableCouponCount(usable)
+          }
+        })
+        .catch(() => null)
     } catch (err: any) {
       setLoadError(err?.message || '데이터를 불러오는 중 오류가 발생했습니다.')
     } finally {
@@ -267,7 +279,7 @@ function MyPageContent() {
     { id: 'ebooks', label: '나의 전자책', icon: BookOpen, count: ebooks.length },
     { id: 'reports', label: '나의 선천코드 리포트', icon: FileText, count: reports.length },
     { id: 'orders', label: '주문 및 결제 내역', icon: ShoppingBag, count: orders.length },
-    { id: 'coupons', label: '나의 쿠폰', icon: Ticket },
+    { id: 'coupons', label: '나의 쿠폰', icon: Ticket, count: availableCouponCount },
     { id: 'profile', label: '회원 정보', icon: User },
     { id: 'support', label: '고객지원', icon: Headphones },
   ]

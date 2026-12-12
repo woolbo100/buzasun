@@ -888,11 +888,33 @@ export function renderGuestOtpEmail(params: {
 export function renderMemberWelcomeEmail(params: {
   memberEmail: string
   memberName?: string | null
+  issuedCoupons?: Array<{
+    name: string
+    benefitLabel: string
+    expiresLabel: string
+  }>
 }): RenderedEmailContent {
   const baseUrl = getSiteBaseUrl()
   const mypageUrl = `${baseUrl}/mypage`
+  const myCouponsUrl = `${baseUrl}/mypage?tab=coupons`
   const displayName = (params.memberName || '').trim() || params.memberEmail.split('@')[0] || '회원'
   const safeName = escapeHtml(displayName)
+  const coupons = Array.isArray(params.issuedCoupons) ? params.issuedCoupons.filter((c) => c && c.name) : []
+
+  const couponSectionHtml =
+    coupons.length > 0
+      ? `
+    <div style="margin:18px 0 0 0;padding:18px;background-color:#FAF5EC;border:1px solid #C7A97A;border-radius:12px;">
+      <p style="margin:0 0 8px 0;font-size:14px;font-weight:700;color:#6B1D2F;">신규 회원가입 축하 쿠폰이 발급되었습니다</p>
+      ${coupons
+        .map(
+          (c) =>
+            `<p style="margin:4px 0;font-size:13px;line-height:1.7;color:#3B151E;">• <strong>${escapeHtml(c.name)}</strong> — <span style="color:#6B1D2F;font-weight:700;">${escapeHtml(c.benefitLabel)}</span> (${escapeHtml(c.expiresLabel)})</p>`
+        )
+        .join('')}
+      <p style="margin:10px 0 0 0;font-size:12px;color:#5C473D;">결제 페이지의 <strong>보유 쿠폰 선택</strong>에서 별도 코드 입력 없이 바로 적용하실 수 있습니다. <a href="${escapeHtml(myCouponsUrl)}" style="color:#6B1D2F;font-weight:700;text-decoration:underline;">나의 쿠폰 확인하기</a></p>
+    </div>`
+      : ''
 
   const bodyHtml = `
     <p style="margin:0 0 16px 0;font-size:15px;line-height:1.7;">안녕하세요, <strong>${safeName}</strong>님.<br />백도화의 회원이 되신 것을 진심으로 환영합니다.</p>
@@ -901,7 +923,18 @@ export function renderMemberWelcomeEmail(params: {
       <tr><td><strong>가입 계정:</strong> ${escapeHtml(params.memberEmail)}</td></tr>
       <tr><td><strong>이용 공간:</strong> 나의 비밀서재 (마이페이지)</td></tr>
     </table>
+    ${couponSectionHtml}
   `
+
+  const couponTextLines =
+    coupons.length > 0
+      ? [
+          '',
+          '[신규 회원가입 쿠폰 발급 안내]',
+          ...coupons.map((c) => `- ${c.name}: ${c.benefitLabel} (${c.expiresLabel})`),
+          `나의 쿠폰 바로가기: ${myCouponsUrl}`,
+        ]
+      : []
 
   return {
     subject: '[백도화] 당신의 새로운 이야기를 환영합니다.',
@@ -909,13 +942,14 @@ export function renderMemberWelcomeEmail(params: {
       title: '백도화에 오신 것을 환영합니다',
       subtitle: '당신의 새로운 이야기가 시작되는 공간, 백도화입니다.',
       bodyHtml,
-      ctaLabel: '나의 비밀서재 바로가기',
-      ctaUrl: mypageUrl,
+      ctaLabel: coupons.length > 0 ? '나의 쿠폰 및 비밀서재 바로가기' : '나의 비밀서재 바로가기',
+      ctaUrl: coupons.length > 0 ? myCouponsUrl : mypageUrl,
       includeBrandQuote: true,
     }),
     text: [
       `안녕하세요, ${displayName}님. 백도화의 회원이 되신 것을 진심으로 환영합니다.`,
       `가입 계정: ${params.memberEmail}`,
+      ...couponTextLines,
       `나의 비밀서재 바로가기: ${mypageUrl}`,
     ].join('\n'),
   }

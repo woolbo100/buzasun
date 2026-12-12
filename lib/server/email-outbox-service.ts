@@ -125,6 +125,11 @@ export interface MemberEmailContext {
   emailConfirmedAt: string | null
   adminNotificationEmail: string | null
   notifyNewMember: boolean
+  signupIssuedCoupons?: Array<{
+    name: string
+    benefitLabel: string
+    expiresLabel: string
+  }>
 }
 
 export interface EmailOutboxRepository {
@@ -562,6 +567,7 @@ export async function processEmailOutboxBatch(
         rendered = renderMemberWelcomeEmail({
           memberEmail: memberCtx.email,
           memberName: memberCtx.name,
+          issuedCoupons: memberCtx.signupIssuedCoupons,
         })
       }
       isTestJob = false

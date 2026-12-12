@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireAdminUser, AdminAuthError } from '@/lib/server/admin-auth'
 import { issueCouponToMembers, CouponServiceError } from '@/lib/server/coupons-service'
+import { sendCouponIssuedEmailsSafe } from '@/lib/server/coupon-emails'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,6 +29,8 @@ export async function POST(request: Request, { params }: { params: { id: string 
         ? input.issueSource
         : 'direct'
 
+    const sendEmail = Boolean(input.sendEmail)
+
     const result = await issueCouponToMembers({
       couponId: params.id,
       userIds,
@@ -36,7 +39,29 @@ export async function POST(request: Request, { params }: { params: { id: string 
       memo,
     })
 
-    return NextResponse.json({ ok: true, ...result }, { status: 200 })
+    // 프로모션 쿠폰 이메일 발송은 STEP 12 CRM 광고 수신 동의 연동 전까지 서버에서 제한
+    let emailResult: {
+      sentCount: number
+      failedCount: number
+      skippedCount: number
+      blockedReason?: string
+    } | null = null
+    if (sendEmail && result.issuedRows.length > 0 && result.coupon) {
+      emailResult = await sendCouponIssuedEmailsSafe({
+        coupon: result.coupon,
+        issuedRows: result.issuedRows,
+      })
+    }
+
+    return NextResponse.json(
+      {
+        ok: true,
+        issuedCount: result.issuedCount,
+        skippedCount: result.skippedCount,
+        emailResult,
+      },
+      { status: 200 }
+    )
   } catch (err) {
     if (err instanceof AdminAuthError || err instanceof CouponServiceError) {
       return NextResponse.json({ ok: false, code: err.code, message: err.message }, { status: err.status })

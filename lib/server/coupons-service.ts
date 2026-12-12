@@ -1,6 +1,8 @@
 import { createSupabaseAdminClient } from './supabase-admin'
 import {
   calculateCouponDiscount,
+  formatCouponBenefit,
+  formatKstDateShort,
   normalizeCouponCode,
   type CouponApplyScope,
   type CouponDiscountItemInput,
@@ -659,9 +661,12 @@ function computeUserCouponExpiresAt(coupon: Pick<CouponRecord, 'validity_type' |
 export async function issueSignupAutoCouponsSafe(user: {
   id: string
   created_at?: string | null
-}): Promise<{ issuedCount: number }> {
+}): Promise<{
+  issuedCount: number
+  issuedCoupons: Array<{ name: string; benefitLabel: string; expiresLabel: string }>
+}> {
   try {
-    if (!user?.id) return { issuedCount: 0 }
+    if (!user?.id) return { issuedCount: 0, issuedCoupons: [] }
 
     const admin = createSupabaseAdminClient()
     const nowMs = Date.now()
@@ -673,7 +678,7 @@ export async function issueSignupAutoCouponsSafe(user: {
     const userCreatedMs = resolvedCreatedAt ? Date.parse(resolvedCreatedAt) : nowMs
     // 24시간 이전 가입 회원은 기존 회원으로 간주하여 소급 발급하지 않음
     if (Number.isFinite(userCreatedMs) && nowMs - userCreatedMs > 24 * 60 * 60 * 1000) {
-      return { issuedCount: 0 }
+      return { issuedCount: 0, issuedCoupons: [] }
     }
 
     const { data: coupons, error } = await admin
@@ -685,13 +690,14 @@ export async function issueSignupAutoCouponsSafe(user: {
 
     if (error) {
       if (error.message.includes('does not exist') || error.message.includes('schema cache')) {
-        return { issuedCount: 0 }
+        return { issuedCount: 0, issuedCoupons: [] }
       }
       console.error('[issueSignupAutoCouponsSafe] query error:', error.message)
-      return { issuedCount: 0 }
+      return { issuedCount: 0, issuedCoupons: [] }
     }
 
     let issuedCount = 0
+    const issuedCoupons: Array<{ name: string; benefitLabel: string; expiresLabel: string }> = []
     for (const raw of (coupons || []) as CouponRecord[]) {
       // 기존 회원 소급 발급 차단: 쿠폰 생성 시각 이전 가입자는 제외
       const couponCreatedMs = Date.parse(raw.created_at)
@@ -725,15 +731,20 @@ export async function issueSignupAutoCouponsSafe(user: {
 
       if (!insertErr) {
         issuedCount++
+        issuedCoupons.push({
+          name: raw.name,
+          benefitLabel: formatCouponBenefit(raw.discount_type, raw.discount_value, raw.max_discount_amount),
+          expiresLabel: expiresAt ? `${formatKstDateShort(expiresAt)} 까지` : '기한 제한 없음',
+        })
       } else if (!insertErr.message.includes('duplicate key') && !insertErr.message.includes('uq_user_coupons_signup_auto')) {
         console.error('[issueSignupAutoCouponsSafe] insert error:', insertErr.message)
       }
     }
 
-    return { issuedCount }
+    return { issuedCount, issuedCoupons }
   } catch (err) {
     console.error('[issueSignupAutoCouponsSafe] unexpected error:', err instanceof Error ? err.message : 'unknown')
-    return { issuedCount: 0 }
+    return { issuedCount: 0, issuedCoupons: [] }
   }
 }
 
@@ -809,7 +820,7 @@ export async function issueCouponToMembers(params: {
   const toIssue = uniqueUserIds.filter((uid) => !alreadyHolding.has(uid))
 
   if (toIssue.length === 0) {
-    return { issuedCount: 0, skippedCount: uniqueUserIds.length }
+    return { issuedCount: 0, skippedCount: uniqueUserIds.length, coupon, issuedRows: [] }
   }
 
   if (coupon.total_quantity !== null) {
@@ -838,12 +849,23 @@ export async function issueCouponToMembers(params: {
     memo: params.memo ? params.memo.trim().slice(0, 200) : null,
   }))
 
-  const { error: insertErr } = await admin.from('user_coupons').insert(rowsToInsert)
+  const { data: insertedRows, error: insertErr } = await admin
+    .from('user_coupons')
+    .insert(rowsToInsert)
+    .select('id, user_id, expires_at')
   if (insertErr) throw new Error(insertErr.message)
 
   return {
-    issuedCount: rowsToInsert.length,
-    skippedCount: uniqueUserIds.length - rowsToInsert.length,
+    issuedCount: (insertedRows || []).length,
+    skippedCount: uniqueUserIds.length - (insertedRows || []).length,
+    coupon,
+    issuedRows: ((insertedRows || []) as Array<{ id: string; user_id: string; expires_at: string | null }>).map(
+      (r) => ({
+        userCouponId: r.id,
+        userId: r.user_id,
+        expiresAt: r.expires_at,
+      })
+    ),
   }
 }
 

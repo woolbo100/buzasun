@@ -347,6 +347,7 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
         (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
         (typeof meta.name === 'string' && meta.name.trim()) ||
         null
+      // 신규 회원 환영 이메일은 기존 가입 안내를 유지하며, 광고성 쿠폰 안내는 STEP 12 CRM 수신 동의 연동 전까지 미포함
       return {
         userId: u.id,
         email: userEmail,
@@ -356,6 +357,7 @@ export function createSupabaseEmailOutboxRepo(): EmailOutboxRepository {
         emailConfirmedAt: typeof u.email_confirmed_at === 'string' ? u.email_confirmed_at : null,
         adminNotificationEmail: adminNotif.adminNotificationEmail,
         notifyNewMember: adminNotif.notifyNewMember,
+        signupIssuedCoupons: [],
       }
     },
 

@@ -66,11 +66,12 @@ export async function GET(request: Request) {
 
         // 비밀번호 복구 및 이메일 변경 콜백에서는 가입 환영 메일을 중복 트리거하지 않는다.
         if (!isRecoveryOrEmailChange) {
-          await triggerMemberWelcomeAndAdminEmailsSafe(data.user)
+          // 신규 회원가입 쿠폰을 먼저 발급한 뒤 환영 이메일에 실제 발급된 쿠폰 정보를 반영
           await issueSignupAutoCouponsSafe({
             id: data.user.id,
             created_at: data.user.created_at,
           })
+          await triggerMemberWelcomeAndAdminEmailsSafe(data.user)
         }
       }
       const response = NextResponse.redirect(`${origin}${safeNext}`)

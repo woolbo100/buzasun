@@ -2040,6 +2040,9 @@ const PAYMENT_MAINTENANCE_MODE = false;
 
               {buyerType === 'member' && user && myAvailableCoupons.length > 0 && (
                 <div className="space-y-1.5">
+                  <p className="text-[12px] text-[#6F6259]">
+                    발급받은 쿠폰을 선택하여 할인 혜택을 받으실 수 있습니다.
+                  </p>
                   <select
                     value={selectedUserCouponId}
                     onChange={(e) => {
@@ -2065,25 +2068,30 @@ const PAYMENT_MAINTENANCE_MODE = false;
                 </div>
               )}
 
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={couponCodeInput}
-                  onChange={(e) => setCouponCodeInput(e.target.value.toUpperCase())}
-                  placeholder={buyerType === 'member' && user ? '쿠폰 코드 직접 입력' : '공용 쿠폰 코드 입력'}
-                  className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#DED5C5] text-[14px] text-[#2B211E] placeholder:text-[#9A8D84] focus:border-[#6E2334] outline-none font-mono"
-                />
-                <button
-                  type="button"
-                  disabled={couponApplying}
-                  onClick={() => {
-                    setSelectedUserCouponId('')
-                    handleApplyCoupon({ userCouponId: '', couponCode: couponCodeInput.trim() })
-                  }}
-                  className="px-4 min-h-[44px] rounded-xl bg-[#EFE9DC] hover:bg-[#E5DCCB] border border-[#C7A97A] text-[13px] font-bold text-[#3B151E] disabled:opacity-50 shrink-0 transition-colors"
-                >
-                  {couponApplying ? '확인 중...' : '적용'}
-                </button>
+              <div className="space-y-1.5">
+                <p className="text-[12px] text-[#6F6259]">
+                  이벤트 등을 통해 받으신 쿠폰 코드가 있다면 입력해 주세요.
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={couponCodeInput}
+                    onChange={(e) => setCouponCodeInput(e.target.value.toUpperCase())}
+                    placeholder={buyerType === 'member' && user ? '쿠폰 코드 직접 입력' : '공용 쿠폰 코드 입력'}
+                    className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#DED5C5] text-[14px] text-[#2B211E] placeholder:text-[#9A8D84] focus:border-[#6E2334] outline-none font-mono"
+                  />
+                  <button
+                    type="button"
+                    disabled={couponApplying}
+                    onClick={() => {
+                      setSelectedUserCouponId('')
+                      handleApplyCoupon({ userCouponId: '', couponCode: couponCodeInput.trim() })
+                    }}
+                    className="px-4 min-h-[44px] rounded-xl bg-[#EFE9DC] hover:bg-[#E5DCCB] border border-[#C7A97A] text-[13px] font-bold text-[#3B151E] disabled:opacity-50 shrink-0 transition-colors"
+                  >
+                    {couponApplying ? '확인 중...' : '적용'}
+                  </button>
+                </div>
               </div>
 
               {couponError && (

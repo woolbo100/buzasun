@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import Link from 'next/link'
 import { authFetch } from '@/lib/auth-fetch'
+import { copyTextToClipboard } from '@/lib/client/copy-text'
 import AdminDateTimeInput from '@/components/admin/AdminDateTimeInput'
 import { isoToKstDateTimeLocal, kstDateTimeLocalToIso } from '@/lib/pricing'
 import {
@@ -192,6 +193,8 @@ export default function AdminCouponsPage() {
   const [onlyRepurchaseMembers, setOnlyRepurchaseMembers] = useState(false)
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([])
   const [issueMemo, setIssueMemo] = useState('')
+  const [sendIssueEmail, setSendIssueEmail] = useState(false)
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null)
   const [issuing, setIssuing] = useState(false)
   const [loadingMembers, setLoadingMembers] = useState(false)
   const [memberLoadError, setMemberLoadError] = useState<string | null>(null)
@@ -403,9 +406,20 @@ export default function AdminCouponsPage() {
     setIssueModalCoupon(c)
     setSelectedUserIds([])
     setIssueMemo('')
+    setSendIssueEmail(false)
     setMemberSearch('')
     setOnlyRepurchaseMembers(c.issue_type === 'repurchase')
     await fetchMemberCandidates()
+  }
+
+  const handleCopyCouponCode = async (couponId: string, code: string) => {
+    const ok = await copyTextToClipboard(code)
+    if (ok) {
+      setCopiedCodeId(couponId)
+      setTimeout(() => {
+        setCopiedCodeId((cur) => (cur === couponId ? null : cur))
+      }, 2000)
+    }
   }
 
   const handleIssueSubmit = async () => {
@@ -419,13 +433,17 @@ export default function AdminCouponsPage() {
           userIds: selectedUserIds,
           issueSource: issueModalCoupon.issue_type === 'repurchase' ? 'repurchase' : 'direct',
           memo: issueMemo.trim() || null,
+          sendEmail: sendIssueEmail,
         }),
       })
       const json = await res.json().catch(() => null)
       if (!res.ok || !json?.ok) {
         throw new Error(json?.message || '쿠폰 발급에 실패했습니다.')
       }
-      alert(`발급 완료: ${json.issuedCount}명 발급 (${json.skippedCount}명 이미 보유로 제외)`)
+      const emailSummary = json.emailResult
+        ? `\n이메일 안내: 발송 ${json.emailResult.sentCount}건${json.emailResult.failedCount > 0 ? `, 실패 ${json.emailResult.failedCount}건` : ''}${json.emailResult.skippedCount > 0 ? `, 제외 ${json.emailResult.skippedCount}건` : ''}`
+        : ''
+      alert(`발급 완료: ${json.issuedCount}명 발급 (${json.skippedCount}명 이미 보유로 제외)${emailSummary}`)
       setIssueModalCoupon(null)
       await fetchCoupons()
     } catch (err: any) {
@@ -615,8 +633,16 @@ export default function AdminCouponsPage() {
                         <p className="font-semibold text-white text-sm">{c.name}</p>
                         <div className="flex flex-wrap items-center gap-1.5 mt-1">
                           {c.code && (
-                            <span className="px-2 py-0.5 rounded bg-white/10 font-mono text-[11px] text-[var(--accent-gold)]">
-                              {c.code}
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 font-mono text-[11px] text-[var(--accent-gold)]">
+                              <span>{c.code}</span>
+                              <button
+                                type="button"
+                                onClick={() => handleCopyCouponCode(c.id, c.code!)}
+                                className="ml-0.5 px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] font-sans text-white/85 transition-colors"
+                                title="쿠폰 코드 복사"
+                              >
+                                {copiedCodeId === c.id ? '복사됨' : '복사'}
+                              </button>
                             </span>
                           )}
                           {c.campaign_tag && (
@@ -1306,6 +1332,22 @@ export default function AdminCouponsPage() {
               />
             </div>
 
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-1.5">
+              <label className="flex items-center gap-2 text-xs text-white/55 cursor-not-allowed">
+                <input
+                  type="checkbox"
+                  checked={false}
+                  disabled
+                  readOnly
+                  className="accent-[#D4B2A7] opacity-50"
+                />
+                <span className="font-semibold">고객에게 이메일로 쿠폰 발급 안내 보내기 (준비 중)</span>
+              </label>
+              <p className="text-[11px] text-amber-200/80 leading-relaxed pl-5 break-keep">
+                ※ 광고성 이메일 수신 동의 관리(STEP 12 CRM · STEP 13 뉴스레터) 연동 전까지 프로모션 쿠폰 안내 이메일 발송은 서버에서 제한됩니다. 발급된 쿠폰은 회원 마이페이지 ‘나의 쿠폰’과 결제 페이지에서 즉시 확인·사용할 수 있습니다.
+              </p>
+            </div>
+
             <div className="flex items-center justify-between pt-2">
               <span className="text-xs text-white/60">선택된 회원: <strong className="text-[var(--accent-gold)]">{selectedUserIds.length}명</strong></span>
               <div className="flex gap-2">
@@ -1412,6 +1454,7 @@ export default function AdminCouponsPage() {
                             <th className="py-2 px-3">회원</th>
                             <th className="py-2 px-3">발급 경로</th>
                             <th className="py-2 px-3">상태</th>
+                            <th className="py-2 px-3">이메일 안내</th>
                             <th className="py-2 px-3">발급일 / 만료일</th>
                           </tr>
                         </thead>
@@ -1424,6 +1467,15 @@ export default function AdminCouponsPage() {
                               <td className="py-2 px-3">{it.issue_source}</td>
                               <td className="py-2 px-3">
                                 {USER_COUPON_STATUS_LABELS[it.status as UserCouponStatus] || it.status}
+                              </td>
+                              <td className="py-2 px-3">
+                                {it.emailStatus === 'accepted_by_provider' ? (
+                                  <span className="text-emerald-300">발송 완료</span>
+                                ) : it.emailStatus === 'failed' || it.emailStatus === 'retry_waiting' ? (
+                                  <span className="text-rose-300">발송 실패</span>
+                                ) : (
+                                  <span className="text-white/40">미발송</span>
+                                )}
                               </td>
                               <td className="py-2 px-3 text-white/55">
                                 {formatKstDateTimeShort(it.issued_at)} ~{' '}
