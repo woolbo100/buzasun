@@ -7,6 +7,7 @@ import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
 import ShopShowcaseGallery, { type ShopGalleryItem } from '@/components/shop/ShopShowcaseGallery'
+import ShopEventBanner from '@/components/shop/ShopEventBanner'
 import { resolveEffectiveProductPricing } from '@/lib/pricing'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
@@ -224,6 +225,9 @@ export default function ShopPage() {
             <ShopShowcaseGallery items={showcaseItems} loading={loading} />
           </div>
         </section>
+
+        {/* 비밀상점 전용 이벤트 배너 (활성 배너가 없을 때는 여백 없이 완전히 제거됨) */}
+        <ShopEventBanner />
 
         {/* Category Filter */}
         <section id="product-list" className="sticky top-16 z-40 py-8 bg-[#0c0816]/80 backdrop-blur-md border-y border-white/5">

@@ -36,6 +36,7 @@ export const metadata: Metadata = {
 
 import KakaoConsultButton from "@/components/KakaoConsultButton";
 import GlobalNorigae from "@/components/GlobalNorigae";
+import EventPopupModal from "@/components/EventPopupModal";
 
 export default function RootLayout({
   children,
@@ -77,6 +78,7 @@ export default function RootLayout({
       <body>
         <GlobalNorigae />
         {children}
+        <EventPopupModal />
         <KakaoConsultButton />
       </body>
     </html>
