@@ -395,6 +395,345 @@ async function runTests() {
     assert.equal(rolledBackOrderId, '77777777-7777-4777-8777-777777777777')
   })
 
+  // 10. 실물 + 디지털 혼합 주문 무료배송 기준(전체 상품 합계 50,000원 이상) 검증
+  await test('10. prepareOrder 회귀: 실물+디지털 전체 상품 합계 50,000원 이상 무료배송 / 미만 3,000원', async () => {
+    const mockCatalog: Record<string, any> = {
+      'premium-bookmark': {
+        id: 'aaaa1111-1111-4111-8111-111111111111',
+        slug: 'premium-bookmark',
+        name: '프리미엄 책갈피',
+        price: 12000,
+        type: 'physical',
+        is_active: true,
+      },
+      'love-secret-ebook': {
+        id: '11111111-1111-4111-8111-111111111111',
+        slug: 'love-secret-ebook',
+        name: '연애비급',
+        price: 39000,
+        type: 'digital_ebook',
+        is_active: true,
+      },
+      'mini-ebook': {
+        id: 'bbbb2222-2222-4222-8222-222222222222',
+        slug: 'mini-ebook',
+        name: '미니 전자책',
+        price: 20000,
+        type: 'digital_ebook',
+        is_active: true,
+      },
+    }
+
+    const capturedFees: number[] = []
+    const mockRepo: OrderPrepareRepo = {
+      async findProductByIdentifier(identifier: string) {
+        return mockCatalog[identifier] || null
+      },
+      async findActiveEbookByProductId(productId: string) {
+        return {
+          id: '22222222-2222-4222-8222-222222222222',
+          slug: productId,
+          product_id: productId,
+          title: '전자책',
+          version: '1.0',
+          is_active: true,
+        }
+      },
+      async findBundleEbooksByProductId() {
+        return []
+      },
+      async getShippingPolicy() {
+        return {
+          physicalSalesEnabled: true,
+          shippingBaseFee: 3000,
+          freeShippingThreshold: 50000,
+          freeShippingEnabled: true,
+          shippingNotice: null,
+        }
+      },
+      async createOrderAtomic(params) {
+        capturedFees.push(params.shipping_fee)
+        return {
+          deduplicated: false,
+          order_id: '88888888-8888-4888-8888-888888888888',
+          merchant_uid: params.merchant_uid,
+          payment_status: '결제대기',
+          order_status: 'pending',
+          subtotal_amount: params.subtotal_amount,
+          shipping_fee: params.shipping_fee,
+          total_amount: params.total_amount,
+        }
+      },
+    }
+
+    // 케이스 A: 저가 실물(12,000) + 전자책(39,000) = 51,000원 (>= 50,000) -> 무료배송(0원)
+    const resFree = await prepareOrder(
+      {
+        buyerType: 'member',
+        paymentMethod: 'card',
+        customerName: '테스터',
+        customerEmail: 'tester@example.com',
+        customerPhone: '01012345678',
+        receiverName: '테스터',
+        receiverPhone: '01012345678',
+        zipcode: '06234',
+        address: '서울특별시 강남구 테헤란로 1',
+        detailAddress: '101호',
+        idempotencyKey: 'idem_mixed_free_shipping_12345',
+        items: [
+          { productId: 'premium-bookmark', quantity: 1 },
+          { productId: 'love-secret-ebook', quantity: 1 },
+        ],
+      },
+      { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+      mockRepo
+    )
+    assert.equal(resFree.order.subtotalAmount, 51000)
+    assert.equal(resFree.order.shippingFee, 0)
+    assert.equal(resFree.order.totalAmount, 51000)
+
+    // 케이스 B: 저가 실물(12,000) + 미니 전자책(20,000) = 32,000원 (< 50,000) -> 배송비 3,000원
+    const resPaid = await prepareOrder(
+      {
+        buyerType: 'member',
+        paymentMethod: 'card',
+        customerName: '테스터',
+        customerEmail: 'tester@example.com',
+        customerPhone: '01012345678',
+        receiverName: '테스터',
+        receiverPhone: '01012345678',
+        zipcode: '06234',
+        address: '서울특별시 강남구 테헤란로 1',
+        detailAddress: '101호',
+        idempotencyKey: 'idem_mixed_paid_shipping_12345',
+        items: [
+          { productId: 'premium-bookmark', quantity: 1 },
+          { productId: 'mini-ebook', quantity: 1 },
+        ],
+      },
+      { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+      mockRepo
+    )
+    assert.equal(resPaid.order.subtotalAmount, 32000)
+    assert.equal(resPaid.order.shippingFee, 3000)
+    assert.equal(resPaid.order.totalAmount, 35000)
+
+    // 케이스 C: 디지털 상품만(20,000) -> 배송비 0원
+    const resDigitalOnly = await prepareOrder(
+      {
+        buyerType: 'member',
+        paymentMethod: 'card',
+        customerName: '테스터',
+        customerEmail: 'tester@example.com',
+        customerPhone: '01012345678',
+        idempotencyKey: 'idem_digital_only_shipping_12345',
+        items: [{ productId: 'mini-ebook', quantity: 1 }],
+      },
+      { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+      mockRepo
+    )
+    assert.equal(resDigitalOnly.order.subtotalAmount, 20000)
+    assert.equal(resDigitalOnly.order.shippingFee, 0)
+    assert.equal(resDigitalOnly.order.totalAmount, 20000)
+    assert.deepEqual(capturedFees, [0, 3000, 0])
+  })
+
+  // 11. 경계값(49,999원 vs 50,000원), 쿠폰 할인 후 무료배송 유지, 실물+전자책+리포트 3종 복합 주문 & 복수 전자책 검증
+  await test('11. 무료배송 경계값(49,999/50,000), 쿠폰 적용 후 무료배송 유지, 3종 복합 및 복수 전자책 주문', async () => {
+    const mockCatalog: Record<string, any> = {
+      'phys-10999': {
+        id: 'aaaa1111-1111-4111-8111-111111111101',
+        slug: 'phys-10999',
+        name: '저가 실물 A',
+        price: 10999,
+        type: 'physical',
+        is_active: true,
+      },
+      'phys-11000': {
+        id: 'aaaa1111-1111-4111-8111-111111111102',
+        slug: 'phys-11000',
+        name: '저가 실물 B',
+        price: 11000,
+        type: 'physical',
+        is_active: true,
+      },
+      'ebook-a': {
+        id: 'bbbb2222-2222-4222-8222-222222222201',
+        slug: 'ebook-a',
+        name: '전자책 A',
+        price: 39000,
+        type: 'digital_ebook',
+        is_active: true,
+      },
+      'ebook-b': {
+        id: 'bbbb2222-2222-4222-8222-222222222202',
+        slug: 'ebook-b',
+        name: '전자책 B',
+        price: 19000,
+        type: 'digital_ebook',
+        is_active: true,
+      },
+      'report-a': {
+        id: 'cccc3333-3333-4333-8333-333333333301',
+        slug: 'report-a',
+        name: '프리미엄 리포트',
+        price: 29000,
+        type: 'digital_report',
+        is_active: true,
+      },
+    }
+
+    let lastCreatedItems: any[] = []
+    const mockRepo: OrderPrepareRepo = {
+      async findProductByIdentifier(identifier: string) {
+        return mockCatalog[identifier] || null
+      },
+      async findActiveEbookByProductId(productId: string) {
+        return {
+          id: `eb-${productId.slice(-4)}`,
+          slug: productId,
+          product_id: productId,
+          title: '전자책',
+          version: '1.0',
+          is_active: true,
+        }
+      },
+      async findBundleEbooksByProductId() {
+        return []
+      },
+      async getShippingPolicy() {
+        return {
+          physicalSalesEnabled: true,
+          shippingBaseFee: 3000,
+          freeShippingThreshold: 50000,
+          freeShippingEnabled: true,
+          shippingNotice: null,
+        }
+      },
+      async evaluateCoupon(p) {
+        return {
+          couponId: '55555555-5555-4555-8555-555555555555',
+          userCouponId: '66666666-6666-4666-8666-666666666666',
+          couponName: '5000원 할인',
+          couponCode: null,
+          discountType: 'fixed',
+          discountValue: 5000,
+          maxDiscountAmount: null,
+          eligibleSubtotal: p.subtotalAmount,
+          discountAmount: 5000,
+          finalTotalAmount: p.subtotalAmount + p.shippingFee - 5000,
+          itemAllocations: [],
+          isFirstPurchase: false,
+          isRepurchase: true,
+        }
+      },
+      async createOrderAtomic(params) {
+        lastCreatedItems = params.items
+        return {
+          deduplicated: false,
+          order_id: '99999999-9999-4999-8999-999999999999',
+          merchant_uid: params.merchant_uid,
+          payment_status: '결제대기',
+          order_status: 'pending',
+          subtotal_amount: params.subtotal_amount,
+          shipping_fee: params.shipping_fee,
+          total_amount: params.total_amount,
+        }
+      },
+      async reserveCoupon() {
+        return { redemptionId: 'redemp-1' }
+      },
+    }
+
+    // (A) 경계값 49,999원 (10,999 + 39,000) -> 배송비 3,000원
+    const res49999 = await prepareOrder(
+      {
+        buyerType: 'member',
+        paymentMethod: 'card',
+        customerName: '테스터',
+        customerEmail: 'tester@example.com',
+        customerPhone: '01012345678',
+        receiverName: '테스터',
+        receiverPhone: '01012345678',
+        zipcode: '06234',
+        address: '서울특별시 강남구 테헤란로 1',
+        detailAddress: '101호',
+        idempotencyKey: 'idem_boundary_49999_test',
+        items: [
+          { productId: 'phys-10999', quantity: 1 },
+          { productId: 'ebook-a', quantity: 1 },
+        ],
+      },
+      { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+      mockRepo
+    )
+    assert.equal(res49999.order.subtotalAmount, 49999)
+    assert.equal(res49999.order.shippingFee, 3000)
+    assert.equal(res49999.order.totalAmount, 52999)
+
+    // (B) 경계값 50,000원 (11,000 + 39,000) + 쿠폰 5,000원 할인 -> 할인 후 45,000원이어도 무료배송(0원) 유지!
+    const res50000Coupon = await prepareOrder(
+      {
+        buyerType: 'member',
+        paymentMethod: 'card',
+        customerName: '테스터',
+        customerEmail: 'tester@example.com',
+        customerPhone: '01012345678',
+        receiverName: '테스터',
+        receiverPhone: '01012345678',
+        zipcode: '06234',
+        address: '서울특별시 강남구 테헤란로 1',
+        detailAddress: '101호',
+        idempotencyKey: 'idem_boundary_50000_coupon_test',
+        userCouponId: '66666666-6666-4666-8666-666666666666',
+        items: [
+          { productId: 'phys-11000', quantity: 1 },
+          { productId: 'ebook-a', quantity: 1 },
+        ],
+      },
+      { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+      mockRepo
+    )
+    assert.equal(res50000Coupon.order.subtotalAmount, 50000)
+    assert.equal(res50000Coupon.order.shippingFee, 0)
+    assert.equal(res50000Coupon.order.discountAmount, 5000)
+    assert.equal(res50000Coupon.order.totalAmount, 45000)
+
+    // (C) 실물(11,000) + 전자책 2권(39,000 + 19,000) + 리포트(29,000) 복합 주문 = 98,000원 -> 무료배송(0원) + 4개 품목 각각 스냅샷 보존
+    const resComposite = await prepareOrder(
+      {
+        buyerType: 'member',
+        paymentMethod: 'card',
+        customerName: '테스터',
+        customerEmail: 'tester@example.com',
+        customerPhone: '01012345678',
+        birthDate: '1990-01-01',
+        birthTime: '12:00',
+        gender: 'female',
+        calendarType: 'solar',
+        receiverName: '테스터',
+        receiverPhone: '01012345678',
+        zipcode: '06234',
+        address: '서울특별시 강남구 테헤란로 1',
+        detailAddress: '101호',
+        idempotencyKey: 'idem_composite_4items_test',
+        items: [
+          { productId: 'phys-11000', quantity: 1 },
+          { productId: 'ebook-a', quantity: 1 },
+          { productId: 'ebook-b', quantity: 1 },
+          { productId: 'report-a', quantity: 1 },
+        ],
+      },
+      { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+      mockRepo
+    )
+    assert.equal(resComposite.order.subtotalAmount, 98000)
+    assert.equal(resComposite.order.shippingFee, 0)
+    assert.equal(resComposite.order.totalAmount, 98000)
+    assert.equal(lastCreatedItems.length, 4)
+    assert.equal(lastCreatedItems.filter((i) => i.product_type === 'digital_ebook').length, 2)
+  })
+
   console.log(`\n총 ${passed}건 테스트 통과`)
 }
 

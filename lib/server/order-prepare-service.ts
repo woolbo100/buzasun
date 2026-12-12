@@ -772,7 +772,7 @@ export async function prepareOrder(
       detail_address: detailAddress,
       delivery_note: deliveryNote,
     }
-    shippingFee = calculateShippingFee(physicalSubtotal, shippingPolicy)
+    shippingFee = calculateShippingFee(subtotalAmount, shippingPolicy)
   }
 
   const isTest =

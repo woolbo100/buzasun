@@ -300,13 +300,10 @@ function CheckoutContent() {
             (sum: number, item: any) => sum + Number(item.price || 0) * Number(item.quantity || 1),
             0
           )
-          const physicalCartSubtotal = normalizedCart
-            .filter((item: any) => item.type === 'physical')
-            .reduce((sum: number, item: any) => sum + Number(item.price || 0) * Number(item.quantity || 1), 0)
 
           const activePolicy: ShippingPolicy = availJson?.shippingPolicy || DEFAULT_SHIPPING_POLICY
           const hasPhysical = normalizedCart.some((i: any) => i.type === 'physical')
-          const fee = hasPhysical ? calculateShippingFee(physicalCartSubtotal, activePolicy) : 0
+          const fee = hasPhysical ? calculateShippingFee(serverCartTotal, activePolicy) : 0
           setShippingFee(fee)
 
           setProduct({
@@ -482,7 +479,7 @@ function CheckoutContent() {
      product.category?.includes('METHOD') ? 'digital_ebook' : 'physical')
   )
 
-  // 단가 및 수량 기반 금액 계산 (실물 상품 소계만 무료배송 기준에 포함)
+  // 단가 및 수량 기반 금액 계산 (실물 상품 포함 시 실물+디지털 전체 상품 합계 기준 무료배송 적용)
   const unitPrice = Number(product.price || 0)
   const totalCartPrice = isCart ? cartItems.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1), 0) : 0
   const productSubtotal = isCart ? totalCartPrice : (unitPrice * quantity)
@@ -493,15 +490,8 @@ function CheckoutContent() {
   const isPhysicalProduct =
     productType === 'physical' ||
     (isCart && cartItems.some((i: any) => i.type === 'physical'))
-  const physicalSubtotal = isCart
-    ? cartItems
-        .filter((i: any) => i.type === 'physical')
-        .reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1), 0)
-    : productType === 'physical'
-    ? unitPrice * quantity
-    : 0
   const currentShippingFee = isPhysicalProduct
-    ? calculateShippingFee(physicalSubtotal, shippingPolicy)
+    ? calculateShippingFee(productSubtotal, shippingPolicy)
     : 0
   const couponDiscountAmount = appliedCoupon?.discountAmount ?? 0
   const finalTotalAmount = Math.max(0, productSubtotal + currentShippingFee - couponDiscountAmount)
@@ -897,9 +887,8 @@ const PAYMENT_MAINTENANCE_MODE = false;
                 }));
                 setCartItems(updatedCart);
                 const newSub = updatedCart.reduce((s: number, it: any) => s + Number(it.price || 0) * Number(it.quantity || 1), 0);
-                const physSub = updatedCart.filter((it: any) => it.type === 'physical').reduce((s: number, it: any) => s + Number(it.price || 0) * Number(it.quantity || 1), 0);
                 const activePol: ShippingPolicy = refreshJson.shippingPolicy || shippingPolicy;
-                const fee = updatedCart.some((it: any) => it.type === 'physical') ? calculateShippingFee(physSub, activePol) : 0;
+                const fee = updatedCart.some((it: any) => it.type === 'physical') ? calculateShippingFee(newSub, activePol) : 0;
                 setShippingPolicy(activePol);
                 setShippingFee(fee);
                 setProduct((prev: any) => ({ ...prev, price: newSub + fee }));
@@ -990,9 +979,8 @@ const PAYMENT_MAINTENANCE_MODE = false;
               }));
               setCartItems(updatedCart);
               const newSub = updatedCart.reduce((s: number, it: any) => s + Number(it.price || 0) * Number(it.quantity || 1), 0);
-              const physSub = updatedCart.filter((it: any) => it.type === 'physical').reduce((s: number, it: any) => s + Number(it.price || 0) * Number(it.quantity || 1), 0);
               const activePol: ShippingPolicy = refreshJson.shippingPolicy || shippingPolicy;
-              const fee = updatedCart.some((it: any) => it.type === 'physical') ? calculateShippingFee(physSub, activePol) : 0;
+              const fee = updatedCart.some((it: any) => it.type === 'physical') ? calculateShippingFee(newSub, activePol) : 0;
               setShippingPolicy(activePol);
               setShippingFee(fee);
               setProduct((prev: any) => ({ ...prev, price: newSub + fee }));
@@ -2001,7 +1989,7 @@ const PAYMENT_MAINTENANCE_MODE = false;
                   </div>
                   {shippingPolicy.freeShippingEnabled && currentShippingFee > 0 && (
                     <p className="text-[12px] text-[#6F6259] text-right">
-                      실물 상품 {shippingPolicy.freeShippingThreshold.toLocaleString()}원 이상 구매 시 무료배송
+                      전체 상품 합계 {shippingPolicy.freeShippingThreshold.toLocaleString()}원 이상 구매 시 무료배송
                     </p>
                   )}
                 </div>

@@ -146,15 +146,16 @@ export const DEFAULT_SHIPPING_POLICY: ShippingPolicy = {
 }
 
 /**
- * 할인 적용 후 실물 상품 소계(physicalSubtotal)를 기준으로 주문당 배송비(0원 또는 기본 배송비)를 계산한다.
- * 전자책·리포트 등 디지털 상품 금액은 무료배송 기준 합계에 포함하지 않는다.
- * PostgreSQL calculate_shipping_fee()와 동일한 규칙을 따른다.
+ * 실물 상품이 포함된 주문에서 전체 상품 합계(실물+디지털 할인 적용 후 합계, orderSubtotal)를 기준으로
+ * 주문당 배송비(0원 또는 기본 배송비)를 계산한다.
+ * 디지털 상품만 포함된 주문은 호출 측에서 배송비 0원으로 처리한다.
+ * PostgreSQL prepare_order_v2()와 동일한 규칙을 따른다.
  */
 export function calculateShippingFee(
-  physicalSubtotal: number,
+  orderSubtotal: number,
   policy: Pick<ShippingPolicy, 'shippingBaseFee' | 'freeShippingThreshold' | 'freeShippingEnabled'>
 ): number {
-  const subtotal = Math.trunc(Number(physicalSubtotal || 0))
+  const subtotal = Math.trunc(Number(orderSubtotal || 0))
   if (!Number.isFinite(subtotal) || subtotal <= 0) {
     return 0
   }

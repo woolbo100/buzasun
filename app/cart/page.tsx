@@ -142,16 +142,12 @@ export default function CartPage() {
     )
   }
 
-  // 선택된 상품 기준으로 실물 여부·합계·배송비 계산
+  // 선택된 상품 기준으로 실물 여부·합계·배송비 계산 (실물 포함 시 실물+디지털 전체 상품 합계 기준)
   const hasPhysicalProduct = selectedItems.some(item => item.type === 'physical')
   const noSelectedItems = selectedItems.length === 0
 
   const effectiveSubtotal = noSelectedItems ? 0 : (serverVerifiedSubtotal ?? selectedTotalPrice)
-  const localPhysicalSubtotal = selectedItems
-    .filter(item => item.type === 'physical')
-    .reduce((sum, item) => sum + item.price * item.quantity, 0)
-  const effectivePhysicalSubtotal = noSelectedItems ? 0 : (serverPhysicalSubtotal ?? localPhysicalSubtotal)
-  const shippingFee = hasPhysicalProduct ? calculateShippingFee(effectivePhysicalSubtotal, shippingPolicy) : 0
+  const shippingFee = hasPhysicalProduct ? calculateShippingFee(effectiveSubtotal, shippingPolicy) : 0
   const finalPrice = effectiveSubtotal + shippingFee
 
   return (
@@ -388,7 +384,7 @@ export default function CartPage() {
                       </div>
                       {hasPhysicalProduct && shippingPolicy.freeShippingEnabled && shippingFee > 0 && (
                         <p className="text-[13px] text-[#9B7847] text-right leading-snug">
-                          ※ 실물 상품 {shippingPolicy.freeShippingThreshold.toLocaleString()}원 이상 구매 시 배송비 무료
+                          ※ 전체 상품 합계 {shippingPolicy.freeShippingThreshold.toLocaleString()}원 이상 구매 시 배송비 무료
                         </p>
                       )}
                       <div className="pt-4 border-t border-[#DED5C5] flex justify-between items-center">

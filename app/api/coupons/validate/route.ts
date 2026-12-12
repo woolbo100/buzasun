@@ -196,7 +196,7 @@ export async function POST(request: Request) {
     let shippingFee = 0
     if (hasPhysical) {
       const policy = await getShippingPolicy()
-      shippingFee = calculateShippingFee(physicalSubtotal, policy)
+      shippingFee = calculateShippingFee(subtotalAmount, policy)
     }
 
     const serverIsTest =
