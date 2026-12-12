@@ -95,7 +95,7 @@ export async function GET(request: Request) {
         .limit(5000),
       admin
         .from('report_fulfillments')
-        .select('id, order_id, order_item_id, report_status, report_review_status, report_delivered_at')
+        .select('id, order_id, order_item_id, report_status, review_status, delivered_at')
         .limit(5000),
       getShippingPolicy(),
     ])

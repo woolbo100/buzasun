@@ -322,17 +322,17 @@ function runTests() {
         id: 'rf-1',
         order_id: 'ord-multi-rep',
         order_item_id: 'ri-1',
-        report_status: '접수',
-        report_review_status: 'pending',
-        report_delivered_at: null,
+        report_status: '접수완료',
+        review_status: 'not_started',
+        delivered_at: null,
       },
       {
         id: 'rf-2',
         order_id: 'ord-multi-rep',
         order_item_id: 'ri-2',
         report_status: '작성중',
-        report_review_status: 'pending_review',
-        report_delivered_at: null,
+        review_status: 'pending_review',
+        delivered_at: null,
       },
     ]
     const claims = [

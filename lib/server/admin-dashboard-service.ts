@@ -124,8 +124,10 @@ export interface DashboardReportFulfillmentRow {
   order_id: string
   order_item_id?: string | null
   report_status: string | null
-  report_review_status: string | null
-  report_delivered_at: string | null
+  review_status?: string | null
+  delivered_at?: string | null
+  report_review_status?: string | null
+  report_delivered_at?: string | null
 }
 
 export interface DashboardRawInput {
@@ -734,19 +736,21 @@ export function computeAdminDashboardData(
       const orderFulfillments = fulfillmentsByOrderId.get(o.id) || []
       if (orderFulfillments.length > 0) {
         for (const rf of orderFulfillments) {
+          const rfReviewStatus = rf.review_status ?? rf.report_review_status ?? null
+          const rfDeliveredAt = rf.delivered_at ?? rf.report_delivered_at ?? null
           if (
-            rf.report_review_status === 'delivered' ||
+            rfReviewStatus === 'delivered' ||
             rf.report_status === '발송완료' ||
-            Boolean(rf.report_delivered_at)
+            Boolean(rfDeliveredAt)
           ) {
             reportDelivered++
-          } else if (rf.report_review_status === 'approved') {
+          } else if (rfReviewStatus === 'approved') {
             reportApproved++
-          } else if (rf.report_review_status === 'rejected') {
+          } else if (rfReviewStatus === 'rejected') {
             reportRejected++
-          } else if (rf.report_review_status === 'pending_review') {
+          } else if (rfReviewStatus === 'pending_review') {
             reportPendingReview++
-          } else if (rf.report_review_status === 'writing' || rf.report_status === '작성중') {
+          } else if (rfReviewStatus === 'writing' || rf.report_status === '작성중') {
             reportWriting++
           } else {
             reportReceived++
