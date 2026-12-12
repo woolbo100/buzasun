@@ -269,7 +269,7 @@ export default function BaekdohwaReportPage() {
                 {/* 4. 좌측 독립 상품 이미지 + 우측 기존 스타일 구매 카드 */}
                 <div id="purchase-section" className="mb-36 md:mb-48 lg:mb-52">
                   <ProductPurchaseSection
-                    cardClassName="relative rounded-[32px] md:rounded-[40px] p-7 sm:p-10 lg:p-12 border border-[#D5AFAD]/35 overflow-hidden shadow-2xl text-left"
+                    cardClassName="relative rounded-[32px] md:rounded-[40px] p-7 sm:p-10 lg:p-12 border border-[#D5AFAD]/35 shadow-2xl text-left"
                     cardStyle={{
                       background: 'radial-gradient(ellipse at 50% 0%, rgba(139, 38, 62, 0.35) 0%, rgba(74, 35, 43, 0.3) 50%, rgba(10, 5, 20, 0.95) 100%)',
                       boxShadow: '0 0 60px rgba(183, 120, 141, 0.22)'

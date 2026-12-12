@@ -26,7 +26,7 @@ export default function ProductPurchaseSection({
   optionNode,
   bundleNoticeNode,
   buttonsNode,
-  cardClassName = 'rounded-[32px] md:rounded-[40px] p-6 sm:p-8 lg:p-10 border relative overflow-hidden shadow-2xl text-left',
+  cardClassName = 'rounded-[32px] md:rounded-[40px] p-6 sm:p-8 lg:p-10 border relative shadow-2xl text-left',
   cardStyle,
   glowNode,
   wrapperClassName = 'w-full max-w-[1280px] mx-auto',
