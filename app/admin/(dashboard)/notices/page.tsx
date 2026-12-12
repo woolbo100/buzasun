@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/auth-fetch'
+import AdminDateTimeInput from '@/components/admin/AdminDateTimeInput'
 import {
   Megaphone,
   Plus,
@@ -565,11 +566,10 @@ export default function AdminNoticesPage() {
                     <Calendar className="w-3.5 h-3.5 text-accent-gold" />
                     예약 게시일 (선택 · 비우면 즉시 공개)
                   </label>
-                  <input
+                  <AdminDateTimeInput
                     type="datetime-local"
                     value={form.publish_at}
                     onChange={(e) => setForm((prev) => ({ ...prev, publish_at: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm text-white focus:outline-none focus:border-accent-gold"
                   />
                 </div>
                 <div>
@@ -577,11 +577,10 @@ export default function AdminNoticesPage() {
                     <Calendar className="w-3.5 h-3.5 text-accent-gold" />
                     게시 종료일 (선택 · 비우면 무기한)
                   </label>
-                  <input
+                  <AdminDateTimeInput
                     type="datetime-local"
                     value={form.expire_at}
                     onChange={(e) => setForm((prev) => ({ ...prev, expire_at: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/5 border border-white/15 text-sm text-white focus:outline-none focus:border-accent-gold"
                   />
                 </div>
               </div>

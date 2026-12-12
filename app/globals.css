@@ -1264,3 +1264,41 @@ html.pc-door-pending .pc-door-overlay {
   background-color: #F5F2EC !important;
   color: #9A8D82 !important;
 }
+
+/* 관리자 대시보드 날짜 / 날짜·시간 입력 필드 가독성 및 달력 아이콘 시인성 개선 */
+.admin-dashboard-shell input[type="date"],
+.admin-dashboard-shell input[type="datetime-local"] {
+  color-scheme: dark;
+}
+
+.admin-dashboard-shell input[type="date"]::-webkit-datetime-edit,
+.admin-dashboard-shell input[type="datetime-local"]::-webkit-datetime-edit {
+  color: #FAF8F3;
+}
+
+/* 기본 원시 input에도 로즈 베이지·샴페인 골드 톤의 선명한 달력 아이콘 폴백 적용 */
+.admin-dashboard-shell input[type="date"]:not(.admin-date-input-custom)::-webkit-calendar-picker-indicator,
+.admin-dashboard-shell input[type="datetime-local"]:not(.admin-date-input-custom)::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  width: 18px;
+  height: 18px;
+  opacity: 0.92;
+  filter: brightness(0) saturate(100%) invert(85%) sepia(14%) saturate(560%) hue-rotate(326deg) brightness(98%) contrast(94%);
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+.admin-dashboard-shell input[type="date"]:not(.admin-date-input-custom):hover::-webkit-calendar-picker-indicator,
+.admin-dashboard-shell input[type="datetime-local"]:not(.admin-date-input-custom):hover::-webkit-calendar-picker-indicator {
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+/* AdminDateTimeInput 공통 컴포넌트에서는 커스텀 샴페인 골드 달력 아이콘을 사용하므로 중복 네이티브 아이콘 숨김 */
+.admin-dashboard-shell input.admin-date-input-custom::-webkit-calendar-picker-indicator {
+  opacity: 0;
+  pointer-events: none;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+}

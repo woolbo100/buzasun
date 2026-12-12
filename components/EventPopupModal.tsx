@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { X } from 'lucide-react'
+import { X, Check } from 'lucide-react'
 import {
   markPopupHiddenTodayKst,
   markPopupSeenInSession,
@@ -16,6 +16,7 @@ export default function EventPopupModal() {
   const router = useRouter()
   const [popup, setPopup] = useState<PublicEventPopup | null>(null)
   const [isOpen, setIsOpen] = useState(false)
+  const [hideTodayChecked, setHideTodayChecked] = useState(false)
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
 
   const pageKey = resolvePopupPageKey(pathname)
@@ -50,6 +51,7 @@ export default function EventPopupModal() {
           return
         }
         setPopup(candidate)
+        setHideTodayChecked(false)
         setIsOpen(true)
       }
 
@@ -96,21 +98,16 @@ export default function EventPopupModal() {
 
   const handleClose = useCallback(() => {
     if (popup) {
-      markPopupSeenInSession(popup.id, typeof window !== 'undefined' ? window.sessionStorage : null)
+      const localStore = typeof window !== 'undefined' ? window.localStorage : null
+      const sessionStore = typeof window !== 'undefined' ? window.sessionStorage : null
+      if (popup.hide_today_enabled && hideTodayChecked) {
+        markPopupHiddenTodayKst(popup.id, localStore, sessionStore)
+      } else {
+        markPopupSeenInSession(popup.id, sessionStore)
+      }
     }
     setIsOpen(false)
-  }, [popup])
-
-  const handleHideToday = useCallback(() => {
-    if (popup) {
-      markPopupHiddenTodayKst(
-        popup.id,
-        typeof window !== 'undefined' ? window.localStorage : null,
-        typeof window !== 'undefined' ? window.sessionStorage : null
-      )
-    }
-    setIsOpen(false)
-  }, [popup])
+  }, [popup, hideTodayChecked])
 
   // 열림 시 스크롤 잠금 및 닫힘/언마운트 시 원상 복구 + ESC 키 닫기 지원
   useEffect(() => {
@@ -147,7 +144,11 @@ export default function EventPopupModal() {
   const isInternalLink = Boolean(linkUrl && linkUrl.startsWith('/') && !linkUrl.startsWith('//'))
 
   const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
-    markPopupSeenInSession(popup.id, window.sessionStorage)
+    if (popup.hide_today_enabled && hideTodayChecked) {
+      markPopupHiddenTodayKst(popup.id, window.localStorage, window.sessionStorage)
+    } else {
+      markPopupSeenInSession(popup.id, window.sessionStorage)
+    }
     setIsOpen(false)
     if (isInternalLink && linkUrl) {
       e.preventDefault()
@@ -214,13 +215,25 @@ export default function EventPopupModal() {
         {/* 하단 제어 바 (플럼·버건디·골드 계열) */}
         <div className="flex items-center justify-between gap-3 px-4 py-3 bg-[#221034] border-t border-[#D4B2A7]/20 text-xs sm:text-sm shrink-0">
           {popup.hide_today_enabled ? (
-            <button
-              type="button"
-              onClick={handleHideToday}
-              className="text-[#EDE6DA]/75 hover:text-[#FAF8F3] transition-colors py-1 px-1.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D4B2A7]"
-            >
-              오늘 하루 보지 않기
-            </button>
+            <label className="inline-flex items-center gap-2.5 cursor-pointer select-none py-1 text-[#EDE6DA]/85 hover:text-[#FAF8F3] transition-colors">
+              <span className="relative inline-flex items-center justify-center shrink-0">
+                <input
+                  type="checkbox"
+                  checked={hideTodayChecked}
+                  onChange={(e) => setHideTodayChecked(e.target.checked)}
+                  className="sr-only peer"
+                />
+                <span
+                  aria-hidden="true"
+                  className="w-[18px] h-[18px] rounded-[5px] border border-[#D4B2A7]/65 bg-[#140921] flex items-center justify-center transition-all duration-150 peer-checked:bg-[#E5C6B4] peer-checked:border-[#F3DEC9] peer-focus-visible:ring-2 peer-focus-visible:ring-[#E8CBB9] peer-focus-visible:ring-offset-1 peer-focus-visible:ring-offset-[#221034]"
+                >
+                  {hideTodayChecked && (
+                    <Check className="w-3.5 h-3.5 text-[#1B0D2C] stroke-[3]" />
+                  )}
+                </span>
+              </span>
+              <span>오늘 하루 보지 않기</span>
+            </label>
           ) : (
             <span />
           )}

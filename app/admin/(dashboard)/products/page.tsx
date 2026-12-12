@@ -12,6 +12,7 @@ import {
 import Image from "next/image";
 import EbookBundleManager from "@/components/admin/EbookBundleManager";
 import ProductOptionsAddonsEditor from "@/components/admin/ProductOptionsAddonsEditor";
+import AdminDateTimeInput from "@/components/admin/AdminDateTimeInput";
 import { isoToKstDateTimeLocal, kstDateTimeLocalToIso, resolveEffectiveProductPricing } from "@/lib/pricing";
 
 export default function AdminProductsPage() {
@@ -668,21 +669,21 @@ export default function AdminProductsPage() {
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
-                          <label className="text-[10px] text-white/50">할인 시작 일시 (KST, 선택)</label>
-                          <input
+                          <label className="text-[10px] text-white/60">할인 시작 일시 (KST, 선택)</label>
+                          <AdminDateTimeInput
                             type="datetime-local"
+                            sizeVariant="compact"
                             value={formData.sale_start_at}
                             onChange={e => setFormData({ ...formData, sale_start_at: e.target.value })}
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none"
                           />
                         </div>
                         <div className="space-y-1">
-                          <label className="text-[10px] text-white/50">할인 종료 일시 (KST, 선택)</label>
-                          <input
+                          <label className="text-[10px] text-white/60">할인 종료 일시 (KST, 선택)</label>
+                          <AdminDateTimeInput
                             type="datetime-local"
+                            sizeVariant="compact"
                             value={formData.sale_end_at}
                             onChange={e => setFormData({ ...formData, sale_end_at: e.target.value })}
-                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs text-white outline-none"
                           />
                         </div>
                       </div>

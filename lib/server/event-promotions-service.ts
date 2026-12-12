@@ -178,9 +178,10 @@ export function validateEventBannerInput(body: unknown): ValidatedEventBannerPay
   const pcImageUrl = validateSafeImageUrl(input.pc_image_url, 'PC용 이미지', true)!
   const mobileImageUrl = validateSafeImageUrl(input.mobile_image_url, '모바일용 이미지', false)
 
-  const altText = typeof input.alt_text === 'string' ? input.alt_text.trim() : ''
-  if (!altText || altText.length > 200) {
-    throw new Error('이미지 대체 텍스트는 1자 이상 200자 이하로 입력해 주세요.')
+  const rawAltText = typeof input.alt_text === 'string' ? input.alt_text.trim() : ''
+  const altText = rawAltText || name
+  if (altText.length > 200) {
+    throw new Error('이미지 대체 텍스트는 200자 이하로 입력해 주세요.')
   }
 
   const linkUrl = validateSafeLinkUrl(input.link_url)
@@ -218,9 +219,10 @@ export function validateEventPopupInput(body: unknown): ValidatedEventPopupPaylo
   const pcImageUrl = validateSafeImageUrl(input.pc_image_url, 'PC용 이미지', true)!
   const mobileImageUrl = validateSafeImageUrl(input.mobile_image_url, '모바일용 이미지', false)
 
-  const altText = typeof input.alt_text === 'string' ? input.alt_text.trim() : ''
-  if (!altText || altText.length > 200) {
-    throw new Error('이미지 대체 텍스트는 1자 이상 200자 이하로 입력해 주세요.')
+  const rawAltText = typeof input.alt_text === 'string' ? input.alt_text.trim() : ''
+  const altText = rawAltText || name
+  if (altText.length > 200) {
+    throw new Error('이미지 대체 텍스트는 200자 이하로 입력해 주세요.')
   }
 
   const linkUrl = validateSafeLinkUrl(input.link_url)

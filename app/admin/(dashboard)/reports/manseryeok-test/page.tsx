@@ -5,11 +5,11 @@ import { calculateSaju } from "@fullstackfamily/manseryeok";
 import { 
   Calculator, 
   User, 
-  Calendar, 
   Clock, 
   Search,
   RefreshCw
 } from "lucide-react";
+import AdminDateTimeInput from "@/components/admin/AdminDateTimeInput";
 
 export default function ManseryeokTestPage() {
   const [formData, setFormData] = useState({
@@ -58,16 +58,12 @@ export default function ManseryeokTestPage() {
           
           <div className="space-y-4">
             <div className="space-y-2">
-              <label className="text-xs text-white/40 font-bold uppercase tracking-wider">생년월일</label>
-              <div className="relative">
-                <Calendar className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20" />
-                <input 
-                  type="date"
-                  value={formData.birthDate}
-                  onChange={(e) => setFormData({...formData, birthDate: e.target.value})}
-                  className="w-full pl-11 pr-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-accent-gold transition-all"
-                />
-              </div>
+              <label className="text-xs text-white/60 font-bold uppercase tracking-wider">생년월일</label>
+              <AdminDateTimeInput
+                type="date"
+                value={formData.birthDate}
+                onChange={(e) => setFormData({...formData, birthDate: e.target.value})}
+              />
             </div>
 
             <div className="space-y-2">

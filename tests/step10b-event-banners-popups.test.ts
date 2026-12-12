@@ -269,7 +269,24 @@ function runTests() {
       end_at: '2026-12-20T00:00:00.000Z',
     })
     assert.equal(okBanner.name, '비밀상점 겨울 이벤트')
+    assert.equal(okBanner.alt_text, '겨울 이벤트 안내')
     assert.equal(okBanner.mobile_image_url, null)
+
+    // 대체 텍스트 미입력 시 배너 이름이 기본값으로 자동 적용됨
+    const fallbackAltBanner = validateEventBannerInput({
+      name: '  봄맞이 특별전  ',
+      pc_image_url: '/image/sample.webp',
+      alt_text: '   ',
+    })
+    assert.equal(fallbackAltBanner.alt_text, '봄맞이 특별전')
+
+    // 대체 텍스트 미입력 시 팝업 이름이 기본값으로 자동 적용됨
+    const fallbackAltPopup = validateEventPopupInput({
+      name: '  오픈 기념 팝업  ',
+      pc_image_url: '/image/sample.webp',
+      target_pages: 'main',
+    })
+    assert.equal(fallbackAltPopup.alt_text, '오픈 기념 팝업')
 
     assert.throws(() =>
       validateEventBannerInput({

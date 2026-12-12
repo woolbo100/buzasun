@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { authFetch } from '@/lib/auth-fetch'
 import { uploadPromotionImage } from '@/lib/admin-image-upload'
+import AdminDateTimeInput from '@/components/admin/AdminDateTimeInput'
 import {
   formatKstDateTime,
   isoToKstDateTimeInput,
@@ -166,10 +167,6 @@ export default function AdminPopupsPage() {
     }
     if (!form.pc_image_url.trim()) {
       alert('PC용 팝업 이미지를 등록해 주세요.')
-      return
-    }
-    if (!form.alt_text.trim()) {
-      alert('이미지 대체 텍스트를 입력해 주세요.')
       return
     }
 
@@ -571,15 +568,15 @@ export default function AdminPopupsPage() {
 
               <div>
                 <label className="block text-xs font-semibold text-white/75 mb-1.5">
-                  이미지 대체 텍스트 <span className="text-rose-400">*</span>
+                  이미지 대체 텍스트{' '}
+                  <span className="text-white/45 font-normal">(선택 · 접근성 설명)</span>
                 </label>
                 <input
                   type="text"
                   value={form.alt_text}
                   onChange={(e) => setForm((p) => ({ ...p, alt_text: e.target.value }))}
                   maxLength={200}
-                  required
-                  placeholder="예: 신년 특별 이벤트 안내 팝업"
+                  placeholder="미입력 시 이벤트 이름이 자동 적용됩니다."
                   className="w-full rounded-xl border border-white/15 bg-black/30 px-4 py-2.5 text-sm text-white placeholder:text-white/30 focus:outline-none focus:border-accent-gold"
                 />
               </div>
@@ -603,11 +600,10 @@ export default function AdminPopupsPage() {
                     <Calendar className="w-3.5 h-3.5 text-accent-gold" />
                     게시 시작일 (한국 시간, 선택)
                   </label>
-                  <input
+                  <AdminDateTimeInput
                     type="datetime-local"
                     value={form.start_at}
                     onChange={(e) => setForm((p) => ({ ...p, start_at: e.target.value }))}
-                    className="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-accent-gold"
                   />
                 </div>
                 <div>
@@ -615,11 +611,10 @@ export default function AdminPopupsPage() {
                     <Calendar className="w-3.5 h-3.5 text-accent-gold" />
                     게시 종료일 (한국 시간, 선택)
                   </label>
-                  <input
+                  <AdminDateTimeInput
                     type="datetime-local"
                     value={form.end_at}
                     onChange={(e) => setForm((p) => ({ ...p, end_at: e.target.value }))}
-                    className="w-full rounded-xl border border-white/15 bg-black/30 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-accent-gold"
                   />
                 </div>
               </div>
