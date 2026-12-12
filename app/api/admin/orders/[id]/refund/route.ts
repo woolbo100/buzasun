@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server'
 import { triggerOrderEmailSafe } from '@/lib/server/email-outbox-repo'
+import {
+  releaseCouponForOrderSafe,
+  restoreCouponOnFullRefundSafe,
+} from '@/lib/server/coupons-service'
 import { requireAdminUser, AdminAuthError } from '@/lib/server/admin-auth'
 import { resolvePaymentCompleteConfig } from '@/lib/server/payment-complete-service'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
@@ -55,6 +59,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
           .eq('order_id', params.id)
       }
 
+      await releaseCouponForOrderSafe(params.id, reason || 'unpaid_order_cancelled')
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'order_cancelled' })
       return NextResponse.json({ ok: true, result })
     }
@@ -69,6 +74,10 @@ export async function POST(request: Request, { params }: { params: { id: string 
         isFullItemReturn,
         claimId,
       })
+      // 전액 환불 완료 시에만 유효기간이 남은 쿠폰 복원 (부분 환불 시 자동 복원 차단)
+      if (!result?.isPartial) {
+        await restoreCouponOnFullRefundSafe(params.id, reason || 'full_pg_refund')
+      }
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
       return NextResponse.json({ ok: true, result })
     }
@@ -80,6 +89,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
         reason,
         serverIsTest,
       })
+      if (!(result as { isPartial?: boolean })?.isPartial) {
+        await restoreCouponOnFullRefundSafe(params.id, reason || 'reconcile_full_pg_refund')
+      }
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
       return NextResponse.json({ ok: true, result })
     }
@@ -99,6 +111,9 @@ export async function POST(request: Request, { params }: { params: { id: string 
         isFullItemReturn,
         claimId,
       })
+      if (!allowPartial && !(result as { isPartial?: boolean })?.isPartial) {
+        await restoreCouponOnFullRefundSafe(params.id, reason || 'full_bank_refund')
+      }
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
       return NextResponse.json({ ok: true, result })
     }

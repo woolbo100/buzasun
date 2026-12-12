@@ -9,6 +9,7 @@ import { downloadSignedPdf } from '@/lib/client/download-file'
 import { copyTextToClipboard } from '@/lib/client/copy-text'
 import ShippingTrackingBox from '@/components/shipping/ShippingTrackingBox'
 import MemberProfileSection from '@/components/mypage/MemberProfileSection'
+import MemberCouponsSection from '@/components/mypage/MemberCouponsSection'
 import OrderClaimModal, {
   OrderClaimStatusCard,
   type ClientClaimEligibility,
@@ -21,6 +22,7 @@ import {
   BookOpen,
   FileText,
   ShoppingBag,
+  Ticket,
   User,
   Headphones,
   LogOut,
@@ -38,7 +40,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 
-type MyPageTab = 'ebooks' | 'reports' | 'orders' | 'profile' | 'support'
+type MyPageTab = 'ebooks' | 'reports' | 'orders' | 'coupons' | 'profile' | 'support'
 
 interface LibraryAdditionalFile {
   id: string
@@ -142,7 +144,7 @@ function MyPageContent() {
   const [user, setUser] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<MyPageTab>(
-    ['ebooks', 'reports', 'orders', 'profile', 'support'].includes(initialTab) ? initialTab : 'ebooks'
+    ['ebooks', 'reports', 'orders', 'coupons', 'profile', 'support'].includes(initialTab) ? initialTab : 'ebooks'
   )
 
   const [ebooks, setEbooks] = useState<LibraryEbook[]>([])
@@ -265,6 +267,7 @@ function MyPageContent() {
     { id: 'ebooks', label: '나의 전자책', icon: BookOpen, count: ebooks.length },
     { id: 'reports', label: '나의 선천코드 리포트', icon: FileText, count: reports.length },
     { id: 'orders', label: '주문 및 결제 내역', icon: ShoppingBag, count: orders.length },
+    { id: 'coupons', label: '나의 쿠폰', icon: Ticket },
     { id: 'profile', label: '회원 정보', icon: User },
     { id: 'support', label: '고객지원', icon: Headphones },
   ]
@@ -966,6 +969,9 @@ function MyPageContent() {
                 )}
               </section>
             )}
+
+            {/* 3-2. 나의 쿠폰 */}
+            {activeTab === 'coupons' && <MemberCouponsSection />}
 
             {/* 4. 회원 정보 */}
             {activeTab === 'profile' && (

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { triggerMemberWelcomeAndAdminEmailsSafe } from '@/lib/server/email-outbox-repo'
+import { issueSignupAutoCouponsSafe } from '@/lib/server/coupons-service'
 import { getAuthenticatedServerUser } from '@/lib/server/supabase-admin'
 
 export const dynamic = 'force-dynamic'
@@ -12,7 +13,10 @@ export async function POST(request: Request) {
     }
 
     const result = await triggerMemberWelcomeAndAdminEmailsSafe(user)
-    return NextResponse.json({ ok: true, ...result })
+    const couponResult = await issueSignupAutoCouponsSafe({
+      id: user.id,
+    })
+    return NextResponse.json({ ok: true, ...result, issuedSignupCoupons: couponResult.issuedCount })
   } catch (err) {
     console.error('[POST /api/auth/welcome] Error:', err instanceof Error ? err.message : 'unknown')
     return NextResponse.json({ ok: false, code: 'INTERNAL_ERROR' }, { status: 500 })

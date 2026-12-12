@@ -14,8 +14,9 @@ import {
 } from '@/hooks/useCart'
 import { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import PaymentMethodModal from '@/components/checkout/PaymentMethodModal'
-import { ChevronDown, ShieldCheck, Lock, Minus, Plus, Info, Search } from 'lucide-react'
+import { ChevronDown, ShieldCheck, Lock, Minus, Plus, Info, Search, Ticket, X } from 'lucide-react'
 import { calculateShippingFee, DEFAULT_SHIPPING_POLICY, type ShippingPolicy } from '@/lib/pricing'
+import { formatCouponBenefit, type MyCouponViewItem } from '@/lib/coupon'
 
 // TypeScript를 위한 전역 객체 선언
 declare global {
@@ -48,6 +49,23 @@ function CheckoutContent() {
   const [isCart, setIsCart] = useState(false)
   const [shippingFee, setShippingFee] = useState(0)
   const [shippingPolicy, setShippingPolicy] = useState<ShippingPolicy>(DEFAULT_SHIPPING_POLICY)
+
+  // 쿠폰 상태 (회원 보유 쿠폰 선택 + 코드 입력 / 비회원 공용 코드 입력)
+  const [myAvailableCoupons, setMyAvailableCoupons] = useState<MyCouponViewItem[]>([])
+  const [selectedUserCouponId, setSelectedUserCouponId] = useState('')
+  const [couponCodeInput, setCouponCodeInput] = useState('')
+  const [couponApplying, setCouponApplying] = useState(false)
+  const [couponError, setCouponError] = useState<string | null>(null)
+  const [appliedCoupon, setAppliedCoupon] = useState<{
+    couponId: string
+    userCouponId: string | null
+    couponName: string
+    couponCode: string | null
+    discountAmount: number
+    originalSubtotal: number
+    productSaleDiscount: number
+    itemAllocations: Array<{ productId: string; productName: string; allocatedDiscount: number }>
+  } | null>(null)
 
   const [formData, setFormData] = useState({
     name: '',
@@ -422,7 +440,128 @@ function CheckoutContent() {
   const currentShippingFee = isPhysicalProduct
     ? calculateShippingFee(physicalSubtotal, shippingPolicy)
     : 0
-  const finalTotalAmount = productSubtotal + currentShippingFee
+  const couponDiscountAmount = appliedCoupon?.discountAmount ?? 0
+  const finalTotalAmount = Math.max(0, productSubtotal + currentShippingFee - couponDiscountAmount)
+
+  // 로그인 회원의 사용 가능 쿠폰 목록 조회
+  useEffect(() => {
+    if (buyerType !== 'member' || !user) {
+      setMyAvailableCoupons([])
+      setSelectedUserCouponId('')
+      return
+    }
+    let cancelled = false
+    ;(async () => {
+      try {
+        const { data: s } = await supabase.auth.getSession()
+        const token = s.session?.access_token
+        if (!token) return
+        const res = await fetch('/api/mypage/coupons', {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        })
+        const json = await res.json().catch(() => null)
+        if (!cancelled && res.ok && json?.ok && Array.isArray(json.coupons)) {
+          setMyAvailableCoupons(
+            (json.coupons as MyCouponViewItem[]).filter((c) => c.status === 'available')
+          )
+        }
+      } catch {
+        // ignore
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [buyerType, user])
+
+  // 수량·구매방식·장바구니 구성이 바뀌면 적용된 쿠폰 초기화하여 오계산 방지
+  useEffect(() => {
+    setAppliedCoupon(null)
+    setCouponError(null)
+  }, [quantity, buyerType, isCart, cartItems.length])
+
+  const buildValidateItemsPayload = () => {
+    if (isCart) {
+      return cartItems.map((item: any) => ({
+        productId: item.id || item.slug || '',
+        bundleProductId: item.bundleProductId || undefined,
+        quantity: Number(item.quantity || 1),
+        optionName: item.option || undefined,
+        optionId: item.optionId || undefined,
+        isAddon: Boolean(item.isAddon),
+        parentProductId: item.parentProductId || undefined,
+      }))
+    }
+    return [
+      {
+        productId: productId || product?.id || '',
+        quantity,
+        optionName: checkoutOption || undefined,
+      },
+    ]
+  }
+
+  const handleApplyCoupon = async (opts?: { userCouponId?: string; couponCode?: string }) => {
+    const targetUserCouponId = opts?.userCouponId !== undefined ? opts.userCouponId : selectedUserCouponId
+    const targetCode = opts?.couponCode !== undefined ? opts.couponCode : couponCodeInput.trim()
+
+    if (!targetUserCouponId && !targetCode) {
+      setCouponError('쿠폰을 선택하거나 쿠폰 코드를 입력해 주세요.')
+      return
+    }
+
+    setCouponApplying(true)
+    setCouponError(null)
+    try {
+      const { data: sessionData } = await supabase.auth.getSession()
+      const token = sessionData.session?.access_token
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      }
+
+      const res = await fetch('/api/coupons/validate', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          buyerType: token && buyerType === 'member' ? 'member' : 'guest',
+          userCouponId: targetUserCouponId || undefined,
+          couponCode: targetUserCouponId ? undefined : targetCode || undefined,
+          items: buildValidateItemsPayload(),
+        }),
+        cache: 'no-store',
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.ok || !json?.applied) {
+        setAppliedCoupon(null)
+        setCouponError(json?.message || '쿠폰을 적용할 수 없습니다.')
+        return
+      }
+      setAppliedCoupon({
+        couponId: json.applied.couponId,
+        userCouponId: json.applied.userCouponId ?? null,
+        couponName: json.applied.couponName,
+        couponCode: json.applied.couponCode ?? null,
+        discountAmount: Number(json.applied.discountAmount || 0),
+        originalSubtotal: Number(json.applied.originalSubtotal || productSubtotal),
+        productSaleDiscount: Number(json.applied.productSaleDiscount || 0),
+        itemAllocations: Array.isArray(json.applied.itemAllocations) ? json.applied.itemAllocations : [],
+      })
+      setCouponError(null)
+    } catch {
+      setCouponError('쿠폰 확인 중 네트워크 오류가 발생했습니다.')
+    } finally {
+      setCouponApplying(false)
+    }
+  }
+
+  const handleClearCoupon = () => {
+    setAppliedCoupon(null)
+    setSelectedUserCouponId('')
+    setCouponCodeInput('')
+    setCouponError(null)
+  }
 
 // 긴급 보안 점검 기간 동안 신규 결제 실행을 일시 중단하는 안전 플래그
 const PAYMENT_MAINTENANCE_MODE = false;
@@ -657,6 +796,12 @@ const PAYMENT_MAINTENANCE_MODE = false;
       idempotencyKey,
       guestProof,
       expectedTotalAmount: finalTotalAmount,
+      ...(appliedCoupon
+        ? {
+            userCouponId: appliedCoupon.userCouponId || undefined,
+            couponCode: appliedCoupon.userCouponId ? undefined : appliedCoupon.couponCode || couponCodeInput.trim() || undefined,
+          }
+        : {}),
       items: itemsPayload,
     };
 
@@ -866,6 +1011,17 @@ const PAYMENT_MAINTENANCE_MODE = false;
       window.IMP.request_pay(paymentData, async (rsp: any) => {
         try {
           if (!rsp?.success) {
+            if (appliedCoupon) {
+              await fetch('/api/orders/release-coupon', {
+                method: 'POST',
+                headers: authHeaders,
+                body: JSON.stringify({
+                  merchantUid: serverMerchantUid,
+                  ...(guestAccessToken ? { guestAccessToken } : {}),
+                  reason: rsp?.error_code || 'payment_cancelled',
+                }),
+              }).catch(() => null);
+            }
             const msg = rsp?.error_msg || '결제가 취소되었거나 실패했습니다.';
             const code = rsp?.error_code || 'PAYMENT_CANCELLED';
             router.push(`/checkout/fail?error_msg=${encodeURIComponent(msg)}&error_code=${encodeURIComponent(code)}`);
@@ -1773,9 +1929,40 @@ const PAYMENT_MAINTENANCE_MODE = false;
               )}
 
               <div className="flex items-center justify-between gap-4">
-                <span className="text-[#6F6259]">상품 금액</span>
-                <span className="text-[#2B211E] font-medium">{productSubtotal.toLocaleString()}원</span>
+                <span className="text-[#6F6259]">상품 정상금액</span>
+                <span className="text-[#2B211E] font-medium">
+                  {(
+                    appliedCoupon?.originalSubtotal ??
+                    (product.is_sale_active && product.base_price && !isCart
+                      ? product.base_price * quantity
+                      : productSubtotal)
+                  ).toLocaleString()}원
+                </span>
               </div>
+
+              {((appliedCoupon && appliedCoupon.productSaleDiscount > 0) ||
+                (!appliedCoupon && product.is_sale_active && product.base_price && !isCart && product.base_price * quantity > productSubtotal)) && (
+                <div className="flex items-center justify-between gap-4 text-[#6E2334]">
+                  <span>기존 상품 할인</span>
+                  <span className="font-semibold">
+                    -{(
+                      appliedCoupon
+                        ? appliedCoupon.productSaleDiscount
+                        : Math.max(0, product.base_price * quantity - productSubtotal)
+                    ).toLocaleString()}원
+                  </span>
+                </div>
+              )}
+
+              {appliedCoupon && couponDiscountAmount > 0 && (
+                <div className="flex items-center justify-between gap-4 text-[#6E2334]">
+                  <span className="flex items-center gap-1.5">
+                    <Ticket className="w-4 h-4 shrink-0" />
+                    쿠폰 할인
+                  </span>
+                  <span className="font-bold">-{couponDiscountAmount.toLocaleString()}원</span>
+                </div>
+              )}
 
               {isPhysicalProduct && (
                 <div className="space-y-1">
@@ -1788,6 +1975,93 @@ const PAYMENT_MAINTENANCE_MODE = false;
                   {shippingPolicy.freeShippingEnabled && currentShippingFee > 0 && (
                     <p className="text-[12px] text-[#6F6259] text-right">
                       실물 상품 {shippingPolicy.freeShippingThreshold.toLocaleString()}원 이상 구매 시 무료배송
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* 쿠폰 적용 영역 */}
+            <div className="mt-6 pt-6 border-t border-[#DED5C5] space-y-3">
+              <div className="flex items-center justify-between">
+                <p className="text-[14px] font-bold text-[#2B211E] flex items-center gap-1.5">
+                  <Ticket className="w-4 h-4 text-[#6E2334]" />
+                  쿠폰 할인
+                </p>
+                {appliedCoupon && (
+                  <button
+                    type="button"
+                    onClick={handleClearCoupon}
+                    className="text-[12px] text-[#6F6259] hover:text-[#6E2334] inline-flex items-center gap-1 underline underline-offset-2"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    적용 해제
+                  </button>
+                )}
+              </div>
+
+              {buyerType === 'member' && user && myAvailableCoupons.length > 0 && (
+                <div className="space-y-1.5">
+                  <select
+                    value={selectedUserCouponId}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setSelectedUserCouponId(val)
+                      if (val) {
+                        setCouponCodeInput('')
+                        handleApplyCoupon({ userCouponId: val, couponCode: '' })
+                      } else {
+                        setAppliedCoupon(null)
+                        setCouponError(null)
+                      }
+                    }}
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#DED5C5] text-[14px] text-[#2B211E] focus:border-[#6E2334] outline-none"
+                  >
+                    <option value="">보유 쿠폰 선택 ({myAvailableCoupons.length}장 사용 가능)</option>
+                    {myAvailableCoupons.map((c) => (
+                      <option key={c.userCouponId} value={c.userCouponId}>
+                        {c.name} ({formatCouponBenefit(c.discountType, c.discountValue, c.maxDiscountAmount)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={couponCodeInput}
+                  onChange={(e) => setCouponCodeInput(e.target.value.toUpperCase())}
+                  placeholder={buyerType === 'member' && user ? '쿠폰 코드 직접 입력' : '공용 쿠폰 코드 입력'}
+                  className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#DED5C5] text-[14px] text-[#2B211E] placeholder:text-[#9A8D84] focus:border-[#6E2334] outline-none font-mono"
+                />
+                <button
+                  type="button"
+                  disabled={couponApplying}
+                  onClick={() => {
+                    setSelectedUserCouponId('')
+                    handleApplyCoupon({ userCouponId: '', couponCode: couponCodeInput.trim() })
+                  }}
+                  className="px-4 min-h-[44px] rounded-xl bg-[#EFE9DC] hover:bg-[#E5DCCB] border border-[#C7A97A] text-[13px] font-bold text-[#3B151E] disabled:opacity-50 shrink-0 transition-colors"
+                >
+                  {couponApplying ? '확인 중...' : '적용'}
+                </button>
+              </div>
+
+              {couponError && (
+                <p className="text-[12px] text-[#9E2A3B] bg-[#FCEAEA] border border-[#E7B7BE] rounded-lg px-3 py-2 leading-relaxed">
+                  {couponError}
+                </p>
+              )}
+
+              {appliedCoupon && (
+                <div className="p-3 rounded-xl bg-[#F7F3EB] border border-[#C7A97A] text-[12px] text-[#3B151E] space-y-1">
+                  <p className="font-bold">
+                    적용됨: {appliedCoupon.couponName} (-{appliedCoupon.discountAmount.toLocaleString()}원)
+                  </p>
+                  {appliedCoupon.itemAllocations.length > 0 && (
+                    <p className="text-[#6F6259]">
+                      적용 상품: {appliedCoupon.itemAllocations.map((a) => `${a.productName}(-${a.allocatedDiscount.toLocaleString()}원)`).join(', ')}
                     </p>
                   )}
                 </div>

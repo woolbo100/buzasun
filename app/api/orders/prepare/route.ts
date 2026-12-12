@@ -9,6 +9,10 @@ import {
 } from '@/lib/server/product-options-addons-service'
 import { checkRateLimit } from '@/lib/server/rate-limit'
 import {
+  evaluateCouponForCheckout,
+  reserveCouponForOrder,
+} from '@/lib/server/coupons-service'
+import {
   prepareOrder,
   OrderPrepareError,
   type OrderPrepareRepo,
@@ -114,6 +118,22 @@ function createSupabaseOrderPrepareRepo(): OrderPrepareRepo {
 
     async isMultiReportPurchaseEnabled() {
       return await isMultiReportPurchaseActive()
+    },
+
+    async evaluateCoupon(params) {
+      return await evaluateCouponForCheckout(params)
+    },
+
+    async reserveCoupon(params) {
+      return await reserveCouponForOrder(params)
+    },
+
+    async rollbackUnpaidOrder(orderId: string) {
+      await admin
+        .from('orders')
+        .update({ order_status: 'cancelled', payment_status: '취소완료' })
+        .eq('id', orderId)
+        .eq('order_status', 'pending')
     },
 
     async createOrderAtomic(params: AtomicCreateOrderParams): Promise<AtomicCreateOrderResult> {

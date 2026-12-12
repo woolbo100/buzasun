@@ -11,6 +11,8 @@ import {
   type ProductAddonRecord,
   type ProductOptionRecord,
 } from './product-options-addons-service'
+import type { CouponDiscountItemInput } from '../coupon'
+import { CouponServiceError, type EvaluatedCouponForOrder } from './coupons-service'
 
 if (typeof window !== 'undefined') {
   throw new Error('lib/server/order-prepare-service must only be used on the server')
@@ -99,6 +101,8 @@ export interface PrepareOrderInput {
   } | null
   items: OrderItemInput[]
   expectedTotalAmount?: number
+  couponCode?: string | null
+  userCouponId?: string | null
 }
 
 export interface PreparedOrderItemSnapshot {
@@ -179,6 +183,24 @@ export interface OrderPrepareRepo {
   getShippingPolicy?(): Promise<ShippingPolicy>
   getPhysicalShippingFeePolicy?(): Promise<number | null>
   isMultiReportPurchaseEnabled?(): Promise<boolean>
+  evaluateCoupon?(params: {
+    buyerType: 'member' | 'guest'
+    userId: string | null
+    couponCode?: string | null
+    userCouponId?: string | null
+    items: CouponDiscountItemInput[]
+    subtotalAmount: number
+    shippingFee: number
+    serverIsTest: boolean
+  }): Promise<EvaluatedCouponForOrder>
+  reserveCoupon?(params: {
+    orderId: string
+    evaluated: EvaluatedCouponForOrder
+    userId: string | null
+    buyerType: 'member' | 'guest'
+    customerEmail: string
+  }): Promise<unknown>
+  rollbackUnpaidOrder?(orderId: string): Promise<void>
   createOrderAtomic(params: AtomicCreateOrderParams): Promise<AtomicCreateOrderResult>
 }
 
@@ -204,7 +226,14 @@ export interface PrepareOrderSuccess {
     orderStatus: string
     subtotalAmount: number
     shippingFee: number
+    discountAmount?: number
     totalAmount: number
+    appliedCoupon?: {
+      couponId: string
+      couponName: string
+      couponCode: string | null
+      discountAmount: number
+    } | null
     items: PreparedOrderItemSnapshot[]
     guestAccessToken?: string
   }
@@ -228,6 +257,8 @@ export function computeOrderRequestHash(payload: {
   paymentMethod: string
   items: Array<{ product_id: string; quantity: number; option_name: string | null }>
   totalAmount: number
+  couponId?: string | null
+  discountAmount?: number
   shippingAddress?: {
     receiver_name: string
     zipcode: string
@@ -350,6 +381,7 @@ export async function prepareOrder(
   }
 
   const preparedItems: PreparedOrderItemSnapshot[] = []
+  const couponDiscountItems: CouponDiscountItemInput[] = []
   let hasPhysicalProduct = false
   let reportItemCount = 0
   const reportProductIds = new Set<string>()
@@ -591,6 +623,16 @@ export async function prepareOrder(
     const unitPrice = baseItemPrice + resolvedOption.optionPriceDelta
     const lineTotal = unitPrice * quantity
 
+    couponDiscountItems.push({
+      productId: product.id,
+      productName: product.name.trim(),
+      productType: product.type,
+      lineTotal,
+      isSaleApplied: pricing.isSaleApplied,
+      isBundle: isBundleProductType(product.type) || bundleEbooks.length > 0 || Boolean(rawBundleProductId),
+      isAddon,
+    })
+
     preparedItems.push({
       product_id: product.id,
       product_slug: (product.slug || product.product_id || product.id).trim(),
@@ -733,8 +775,44 @@ export async function prepareOrder(
     shippingFee = calculateShippingFee(physicalSubtotal, shippingPolicy)
   }
 
-  const discountAmount = 0
+  const isTest =
+    process.env.PORTONE_TEST_MODE === 'true' ||
+    process.env.NEXT_PUBLIC_PAYMENT_TEST_MODE === 'true'
+
+  let discountAmount = 0
+  let evaluatedCoupon: EvaluatedCouponForOrder | null = null
+  const requestedCouponCode = typeof input.couponCode === 'string' ? input.couponCode.trim() : ''
+  const requestedUserCouponId = typeof input.userCouponId === 'string' ? input.userCouponId.trim() : ''
+
+  if ((requestedCouponCode || requestedUserCouponId) && repo.evaluateCoupon) {
+    try {
+      evaluatedCoupon = await repo.evaluateCoupon({
+        buyerType,
+        userId: buyerType === 'member' ? authenticatedUser!.id : null,
+        couponCode: requestedCouponCode || null,
+        userCouponId: requestedUserCouponId || null,
+        items: couponDiscountItems,
+        subtotalAmount,
+        shippingFee,
+        serverIsTest: isTest,
+      })
+      discountAmount = evaluatedCoupon.discountAmount
+    } catch (err) {
+      if (err instanceof CouponServiceError) {
+        throw new OrderPrepareError(err.status, err.code, err.message)
+      }
+      throw err
+    }
+  }
+
   const totalAmount = subtotalAmount + shippingFee - discountAmount
+  if (totalAmount <= 0) {
+    throw new OrderPrepareError(
+      400,
+      'ZERO_TOTAL_NOT_SUPPORTED',
+      '최종 결제금액이 0원이 되는 무료 주문은 현재 지원되지 않습니다.'
+    )
+  }
 
   if (
     typeof input.expectedTotalAmount === 'number' &&
@@ -853,9 +931,6 @@ export async function prepareOrder(
       }
     }
   }
-  const isTest =
-    process.env.PORTONE_TEST_MODE === 'true' ||
-    process.env.NEXT_PUBLIC_PAYMENT_TEST_MODE === 'true'
   const merchantUid = generateMerchantUid()
 
   const firstItem = preparedItems[0]
@@ -878,6 +953,12 @@ export async function prepareOrder(
       option_name: i.option_name,
     })),
     totalAmount,
+    ...(evaluatedCoupon
+      ? {
+          couponId: evaluatedCoupon.couponId,
+          discountAmount,
+        }
+      : {}),
     ...(normalizedShippingAddress
       ? {
           shippingAddress: {
@@ -932,6 +1013,27 @@ export async function prepareOrder(
     items: preparedItems,
   })
 
+  // 쿠폰이 적용된 주문이면 원자적으로 쿠폰 예약 (예약 실패 시 미결제 신규 주문 롤백)
+  if (evaluatedCoupon && repo.reserveCoupon) {
+    try {
+      await repo.reserveCoupon({
+        orderId: result.order_id,
+        evaluated: evaluatedCoupon,
+        userId: buyerType === 'member' ? authenticatedUser!.id : null,
+        buyerType,
+        customerEmail,
+      })
+    } catch (err) {
+      if (!result.deduplicated && repo.rollbackUnpaidOrder) {
+        await repo.rollbackUnpaidOrder(result.order_id).catch(() => null)
+      }
+      if (err instanceof CouponServiceError) {
+        throw new OrderPrepareError(err.status, err.code, err.message)
+      }
+      throw err
+    }
+  }
+
   return {
     ok: true,
     status: result.deduplicated ? 200 : 201,
@@ -943,7 +1045,16 @@ export async function prepareOrder(
       orderStatus: result.order_status,
       subtotalAmount: result.subtotal_amount,
       shippingFee: result.shipping_fee,
+      discountAmount,
       totalAmount: result.total_amount,
+      appliedCoupon: evaluatedCoupon
+        ? {
+            couponId: evaluatedCoupon.couponId,
+            couponName: evaluatedCoupon.couponName,
+            couponCode: evaluatedCoupon.couponCode,
+            discountAmount: evaluatedCoupon.discountAmount,
+          }
+        : null,
       items: preparedItems,
       ...(guestAccessToken && !result.deduplicated ? { guestAccessToken } : {}),
     },

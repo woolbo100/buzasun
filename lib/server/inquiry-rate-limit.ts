@@ -21,7 +21,7 @@ function hashBucketKey(scope: string, rawIdentifier: string): string {
  * - DB RPC 미적용/일시 오류 시 기존 인메모리 checkRateLimit으로 안전 폴백
  */
 export async function checkSharedInquiryRateLimit(
-  scope: 'inq_create_ip' | 'inq_guest_ip' | 'inq_guest_email',
+  scope: 'inq_create_ip' | 'inq_guest_ip' | 'inq_guest_email' | 'coupon_validate_ip',
   rawIdentifier: string,
   maxRequests: number,
   windowSeconds: number

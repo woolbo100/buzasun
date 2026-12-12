@@ -2,6 +2,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { triggerMemberWelcomeAndAdminEmailsSafe } from '@/lib/server/email-outbox-repo'
+import { issueSignupAutoCouponsSafe } from '@/lib/server/coupons-service'
 import {
   RECOVERY_COOKIE_NAME,
   createSignedRecoveryToken,
@@ -66,6 +67,10 @@ export async function GET(request: Request) {
         // 비밀번호 복구 및 이메일 변경 콜백에서는 가입 환영 메일을 중복 트리거하지 않는다.
         if (!isRecoveryOrEmailChange) {
           await triggerMemberWelcomeAndAdminEmailsSafe(data.user)
+          await issueSignupAutoCouponsSafe({
+            id: data.user.id,
+            created_at: data.user.created_at,
+          })
         }
       }
       const response = NextResponse.redirect(`${origin}${safeNext}`)

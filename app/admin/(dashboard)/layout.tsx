@@ -11,6 +11,7 @@ import {
   Inbox,
   Image as ImageIcon,
   Layers,
+  Ticket,
   Package, 
   FileText, 
   Settings, 
@@ -40,6 +41,7 @@ export default function DashboardLayout({
     { title: "1:1 문의 관리", href: "/admin/inquiries", icon: Inbox },
     { title: "이벤트 배너 관리", href: "/admin/banners", icon: ImageIcon },
     { title: "이벤트 팝업 관리", href: "/admin/popups", icon: Layers },
+    { title: "쿠폰 관리", href: "/admin/coupons", icon: Ticket },
     { title: "리포트 제작소", href: "/admin/reports", icon: FileText },
     { title: "설정", href: "/admin/settings", icon: Settings },
   ];

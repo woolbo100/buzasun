@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server'
 import { triggerOrderEmailByMerchantUidSafe } from '@/lib/server/email-outbox-repo'
+import {
+  confirmCouponForOrderSafe,
+  restoreCouponOnFullRefundSafe,
+} from '@/lib/server/coupons-service'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { getPortOnePaymentByImpUid } from '@/lib/server/portone'
 import { checkRateLimit } from '@/lib/server/rate-limit'
@@ -88,6 +92,7 @@ function createSupabaseWebhookRepo(): PaymentWebhookRepo {
         }
         throw new Error(`apply_verified_payment RPC failed: ${error.message}`)
       }
+      await confirmCouponForOrderSafe(params.orderId)
     },
 
     async applyVerifiedRefund(params) {
@@ -106,6 +111,9 @@ function createSupabaseWebhookRepo(): PaymentWebhookRepo {
       })
       if (error) {
         throw new Error(`apply_verified_refund RPC failed: ${error.message}`)
+      }
+      if (!params.isPartial) {
+        await restoreCouponOnFullRefundSafe(params.orderId, params.reason || 'webhook_full_refund')
       }
     },
   }

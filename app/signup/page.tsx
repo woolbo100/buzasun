@@ -40,9 +40,15 @@ export default function SignupPage() {
 
       if (error) throw error;
 
-      // 이메일 인증이 비활성화된 경우 즉시 세션이 발급되므로 바로 마이페이지로 이동
+      // 이메일 인증이 비활성화된 경우 즉시 세션이 발급되므로 환영 메일 및 신규 가입 쿠폰 자동 발급 트리거 후 마이페이지로 이동
       if (data.session) {
-        router.push('/mypage');
+        await fetch('/api/auth/welcome', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${data.session.access_token}`,
+          },
+        }).catch(() => null);
+        router.push('/mypage?tab=coupons');
         router.refresh();
         return;
       }

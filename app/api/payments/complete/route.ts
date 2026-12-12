@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { triggerOrderEmailSafe } from '@/lib/server/email-outbox-repo'
+import { confirmCouponForOrderSafe } from '@/lib/server/coupons-service'
 import { isServerPaymentEnabled, getPaymentMaintenanceResponse } from '@/lib/server/payment-config'
 import { createSupabaseAdminClient, getAuthenticatedServerUser } from '@/lib/server/supabase-admin'
 import { getPortOnePaymentByImpUid } from '@/lib/server/portone'
@@ -117,6 +118,7 @@ export async function POST(request: Request) {
     const repo = createSupabasePaymentCompleteRepo()
     const result = await completeVerifiedPayment(body, authenticatedUser, repo)
     if (result.ok && result.orderId) {
+      await confirmCouponForOrderSafe(result.orderId)
       await triggerOrderEmailSafe({
         orderId: result.orderId,
         emailType: 'purchase_complete',
