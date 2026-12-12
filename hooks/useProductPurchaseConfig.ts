@@ -8,6 +8,7 @@ import {
   setDirectCheckoutItems,
   type CartItem,
 } from '@/hooks/useCart'
+import { usePreloadedPurchaseConfig } from '@/components/PurchaseConfigPreloadProvider'
 
 export interface PurchaseConfigOption {
   id: string
@@ -109,8 +110,9 @@ export function useProductPurchaseConfig(params: {
   isActive?: boolean
 }) {
   const router = useRouter()
-  const [config, setConfig] = useState<PublicPurchaseConfig | null>(null)
-  const [loading, setLoading] = useState(true)
+  const preloadedConfig = usePreloadedPurchaseConfig(params.slug)
+  const [config, setConfig] = useState<PublicPurchaseConfig | null>(() => preloadedConfig)
+  const [loading, setLoading] = useState(() => !preloadedConfig)
   const [fetchError, setFetchError] = useState<string | null>(null)
 
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null)
@@ -121,13 +123,20 @@ export function useProductPurchaseConfig(params: {
 
   useEffect(() => {
     let cancelled = false
+    if (preloadedConfig) {
+      setConfig(preloadedConfig)
+      setLoading(false)
+      setFetchError(null)
+    }
     async function load() {
       if (!params.slug) {
         setLoading(false)
         return
       }
       try {
-        setLoading(true)
+        if (!preloadedConfig) {
+          setLoading(true)
+        }
         setFetchError(null)
         const res = await fetch(`/api/products/${encodeURIComponent(params.slug)}/purchase-config`, {
           cache: 'no-store',
@@ -135,12 +144,16 @@ export function useProductPurchaseConfig(params: {
         const json = await res.json().catch(() => null)
         if (cancelled) return
         if (!res.ok || !json?.ok) {
-          setFetchError(json?.message || '상품 구매 구성을 불러오지 못했습니다.')
+          if (!preloadedConfig) {
+            setFetchError(json?.message || '상품 구매 구성을 불러오지 못했습니다.')
+          }
           return
         }
         setConfig(json as PublicPurchaseConfig)
       } catch {
-        if (!cancelled) setFetchError('네트워크 오류로 상품 구매 구성을 불러오지 못했습니다.')
+        if (!cancelled && !preloadedConfig) {
+          setFetchError('네트워크 오류로 상품 구매 구성을 불러오지 못했습니다.')
+        }
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -149,7 +162,7 @@ export function useProductPurchaseConfig(params: {
     return () => {
       cancelled = true
     }
-  }, [params.slug])
+  }, [params.slug, preloadedConfig])
 
   const multiReportEnabled = Boolean(config?.reportPurchasePolicy?.multiReportEnabled)
   const baseType = config?.product?.type || params.fallbackType || 'digital_report'

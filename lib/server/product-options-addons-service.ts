@@ -602,3 +602,144 @@ export async function getPublicProductPurchaseConfig(slugOrId: string) {
     },
   }
 }
+
+/**
+ * 상세페이지 최초 SSR 렌더링 시 레이아웃 시프트(추가 구매 영역 뒤늦은 출현)를 방지하기 위해
+ * 활성 상품 전체의 공개 구매 설정(옵션·추가 구매·현재가)을 한 번에 조회해 식별자별 맵으로 반환한다.
+ * 조회 실패 시 빈 객체를 반환하여 클라이언트 API 폴백으로 안전하게 동작한다.
+ */
+export async function getAllPublicProductPurchaseConfigsMap(): Promise<Record<string, any>> {
+  try {
+    const admin = createSupabaseAdminClient()
+    const [{ data: activeProducts, error: prodErr }, multiReportEnabled] = await Promise.all([
+      admin
+        .from('products')
+        .select(
+          'id, slug, product_id, name, type, price, sale_price, is_sale_active, sale_start_at, sale_end_at, is_active, main_image, options'
+        )
+        .eq('is_active', true),
+      isMultiReportPurchaseActive(),
+    ])
+
+    if (prodErr || !activeProducts || activeProducts.length === 0) {
+      return {}
+    }
+
+    const allProductIds = activeProducts.map((p: any) => p.id)
+    const productById = new Map<string, any>()
+    for (const p of activeProducts) {
+      productById.set(p.id, p)
+    }
+
+    const [optionsMap, addonsMap] = await Promise.all([
+      listProductOptionsByProductIds(allProductIds),
+      listProductAddonsByBaseIds(allProductIds),
+    ])
+
+    const resultMap: Record<string, any> = {}
+
+    for (const baseProduct of activeProducts) {
+      const basePricing = resolveEffectiveProductPricing(baseProduct)
+      const allBaseOptions = optionsMap.get(baseProduct.id) || []
+      const activeBaseOptions = allBaseOptions.filter((o) => o.is_active)
+      const activeAddonsRaw = (addonsMap.get(baseProduct.id) || []).filter((a) => a.is_active)
+
+      const addons = activeAddonsRaw
+        .map((a) => {
+          const target = productById.get(a.addon_product_id)
+          if (!target) return null
+          const targetPricing = resolveEffectiveProductPricing(target)
+          const targetAllOpts = optionsMap.get(target.id) || []
+          const targetActiveOpts = targetAllOpts.filter((o) => o.is_active)
+          const hasRequiredOpt = targetAllOpts.some((o) => o.is_required)
+          const savingsAmount = Math.max(0, targetPricing.effectivePrice - a.addon_price)
+          const savingsPercent =
+            savingsAmount > 0 && targetPricing.effectivePrice > 0
+              ? Math.round((savingsAmount / targetPricing.effectivePrice) * 100)
+              : 0
+
+          return {
+            addonId: a.id,
+            productId: target.id,
+            slug: (target.slug || target.product_id || target.id).trim(),
+            name: target.name.trim(),
+            type: target.type,
+            mainImage: target.main_image || null,
+            normalPrice: targetPricing.effectivePrice,
+            basePrice: targetPricing.basePrice,
+            addonPrice: a.addon_price,
+            savingsAmount,
+            savingsPercent,
+            maxQuantity: a.max_quantity,
+            notice: a.notice,
+            sortOrder: a.sort_order,
+            hasRequiredOption: hasRequiredOpt,
+            options: targetActiveOpts.map((o) => ({
+              id: o.id,
+              groupName: o.group_name,
+              optionName: o.option_name,
+              additionalPrice: o.additional_price,
+              isRequired: o.is_required,
+              inStock: o.stock_quantity === null || o.stock_quantity > 0,
+              sortOrder: o.sort_order,
+            })),
+          }
+        })
+        .filter(Boolean)
+
+      const config = {
+        product: {
+          id: baseProduct.id,
+          slug: (baseProduct.slug || baseProduct.product_id || baseProduct.id).trim(),
+          name: baseProduct.name.trim(),
+          type: baseProduct.type,
+          isActive: Boolean(baseProduct.is_active),
+          mainImage: baseProduct.main_image || null,
+          basePrice: basePricing.basePrice,
+          effectivePrice: basePricing.effectivePrice,
+          salePrice: basePricing.salePrice,
+          isSaleApplied: basePricing.isSaleApplied,
+          discountPercent: basePricing.discountPercent,
+        },
+        hasConfiguredOptions: allBaseOptions.length > 0,
+        hasRequiredOption: allBaseOptions.some((o) => o.is_required),
+        options: activeBaseOptions.map((o) => ({
+          id: o.id,
+          groupName: o.group_name,
+          optionName: o.option_name,
+          additionalPrice: o.additional_price,
+          isRequired: o.is_required,
+          inStock: o.stock_quantity === null || o.stock_quantity > 0,
+          sortOrder: o.sort_order,
+        })),
+        legacyOptions:
+          allBaseOptions.length === 0 && Array.isArray(baseProduct.options) ? baseProduct.options : [],
+        addons,
+        reportPurchasePolicy: {
+          multiReportEnabled,
+          maxReportsPerOrder: multiReportEnabled ? null : 1,
+          multiReportNote: multiReportEnabled
+            ? '한 주문에 포함된 개별 리포트는 동일한 분의 출생정보를 기준으로 제작됩니다. 다른 분의 리포트를 구매하실 경우 별도로 주문해 주세요.'
+            : '현재 시스템은 주문당 리포트 1건 제작 구조로 운영되며, 서로 다른 리포트 복수 주문은 별도 승인 후 활성화됩니다.',
+        },
+      }
+
+      const keys = [baseProduct.slug, baseProduct.product_id, baseProduct.id]
+      for (const rawKey of keys) {
+        if (typeof rawKey === 'string' && rawKey.trim()) {
+          const clean = rawKey.trim()
+          resultMap[clean] = config
+          resultMap[clean.toLowerCase()] = config
+        }
+      }
+    }
+
+    return resultMap
+  } catch (err) {
+    console.error(
+      '[getAllPublicProductPurchaseConfigsMap] preload fallback:',
+      err instanceof Error ? err.message : 'unknown'
+    )
+    return {}
+  }
+}
