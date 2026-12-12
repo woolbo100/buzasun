@@ -162,7 +162,7 @@ export default function SignupPage() {
               </div>
             </div>
 
-            <form onSubmit={handleSignup} className="space-y-5">
+            <form onSubmit={handleSignup} className="customer-rose-inputs space-y-5">
               <div>
                 <label className="block text-xs font-medium text-accent-gold/70 mb-1.5 ml-1 uppercase tracking-wider">이메일 주소</label>
                 <input

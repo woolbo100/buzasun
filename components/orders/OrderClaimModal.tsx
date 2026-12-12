@@ -283,7 +283,7 @@ export default function OrderClaimModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 overflow-y-auto">
-      <div className="w-full max-w-lg rounded-2xl bg-[#FCFBF8] border border-[#D8C7AE] shadow-2xl overflow-hidden text-[#2B211E]">
+      <div className="customer-rose-inputs w-full max-w-lg rounded-2xl bg-[#FCFBF8] border border-[#D8C7AE] shadow-2xl overflow-hidden text-[#2B211E]">
         <div className="flex items-center justify-between px-5 py-4 bg-[#F7F1E5] border-b border-[#D8C7AE]">
           <div>
             <h3 className="text-base font-bold text-[#6B1D2F]">

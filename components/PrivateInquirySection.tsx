@@ -257,7 +257,7 @@ export default function PrivateInquirySection() {
 
   return (
     <section id="private-inquiry" className="mt-16 md:mt-24 scroll-mt-28">
-      <div className="rounded-[16px] p-7 md:p-11 border border-[rgba(212,178,167,0.24)] bg-[linear-gradient(135deg,rgba(26,15,46,0.62)_0%,rgba(12,6,24,0.68)_100%)] backdrop-blur-[10px] shadow-[0_14px_40px_rgba(0,0,0,0.45)]">
+      <div className="customer-rose-inputs rounded-[16px] p-7 md:p-11 border border-[rgba(212,178,167,0.24)] bg-[linear-gradient(135deg,rgba(26,15,46,0.62)_0%,rgba(12,6,24,0.68)_100%)] backdrop-blur-[10px] shadow-[0_14px_40px_rgba(0,0,0,0.45)]">
         {/* 헤더 */}
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 border-b border-[rgba(212,178,167,0.18)] pb-6">
           <div>
@@ -389,7 +389,7 @@ export default function PrivateInquirySection() {
                       type="button"
                       onClick={() => setShowWritePassword((v) => !v)}
                       aria-label={showWritePassword ? '비밀번호 숨기기' : '비밀번호 보기'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#EDE6DA]/60 hover:text-[var(--accent-gold)]"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6F6259] hover:text-[#6E2334]"
                     >
                       {showWritePassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
@@ -544,7 +544,7 @@ export default function PrivateInquirySection() {
                         type="button"
                         onClick={() => setShowLookupPassword((v) => !v)}
                         aria-label={showLookupPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#EDE6DA]/60 hover:text-[var(--accent-gold)]"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6F6259] hover:text-[#6E2334]"
                       >
                         {showLookupPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>

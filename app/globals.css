@@ -1191,13 +1191,52 @@ html.pc-door-pending .pc-door-overlay {
   }
 }
 
-/* 결제 페이지 입력창 자동완성/입력됨/포커스 로즈핑크 배경 스타일 (Chrome/Edge autofill 포함) */
-.checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):not(:placeholder-shown),
-.checkout-hanji-inputs textarea:not(:placeholder-shown) {
+/* 고객용 화면 공통 연한 로즈핑크 입력 스타일 (회원정보·배송지·결제·취소/반품·로그인·회원가입·비회원조회·1:1문의 통일)
+   - 관리자(.admin-dashboard-shell) 화면에는 절대 영향 없음 */
+.customer-rose-inputs input:not([type='checkbox']):not([type='radio']):not([type='hidden']),
+.customer-rose-inputs textarea,
+.customer-rose-inputs select,
+.checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):not([type='hidden']),
+.checkout-hanji-inputs textarea,
+.checkout-hanji-inputs select {
   background-color: #FFF3F4 !important;
-  color: #2B211E;
+  color: #2B211E !important;
+  caret-color: #6E2334 !important;
+  border-color: #DFC2C8 !important;
+  color-scheme: light;
 }
 
+.customer-rose-inputs input:not([type='checkbox']):not([type='radio'])::placeholder,
+.customer-rose-inputs textarea::placeholder,
+.checkout-hanji-inputs input:not([type='checkbox']):not([type='radio'])::placeholder,
+.checkout-hanji-inputs textarea::placeholder {
+  color: #8C7276 !important;
+  opacity: 1 !important;
+}
+
+.customer-rose-inputs input:not([type='checkbox']):not([type='radio']):read-only,
+.customer-rose-inputs input:not([type='checkbox']):not([type='radio']):disabled,
+.customer-rose-inputs textarea:read-only,
+.customer-rose-inputs textarea:disabled,
+.customer-rose-inputs select:disabled,
+.checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):read-only,
+.checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):disabled,
+.checkout-hanji-inputs textarea:read-only,
+.checkout-hanji-inputs textarea:disabled,
+.checkout-hanji-inputs select:disabled {
+  background-color: #F8ECEF !important;
+  color: #5C474B !important;
+}
+
+.customer-rose-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill,
+.customer-rose-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill:hover,
+.customer-rose-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill:active,
+.customer-rose-inputs textarea:-webkit-autofill,
+.customer-rose-inputs textarea:-webkit-autofill:hover,
+.customer-rose-inputs textarea:-webkit-autofill:active,
+.customer-rose-inputs select:-webkit-autofill,
+.customer-rose-inputs select:-webkit-autofill:hover,
+.customer-rose-inputs select:-webkit-autofill:active,
 .checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill,
 .checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill:hover,
 .checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill:active,
@@ -1211,17 +1250,26 @@ html.pc-door-pending .pc-door-overlay {
   box-shadow: 0 0 0 1000px #FFF3F4 inset !important;
   background-color: #FFF3F4 !important;
   -webkit-text-fill-color: #2B211E !important;
-  caret-color: #2B211E;
+  caret-color: #6E2334 !important;
   transition: background-color 99999s ease-out 0s;
 }
 
+.customer-rose-inputs input:not([type='checkbox']):not([type='radio']):focus,
+.customer-rose-inputs textarea:focus,
+.customer-rose-inputs select:focus,
 .checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):focus,
 .checkout-hanji-inputs textarea:focus,
 .checkout-hanji-inputs select:focus {
   background-color: #FBE9ED !important;
-  color: #2B211E;
+  color: #2B211E !important;
+  border-color: #6E2334 !important;
+  box-shadow: 0 0 0 3px rgba(110, 35, 52, 0.14) !important;
+  outline: none !important;
 }
 
+.customer-rose-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill:focus,
+.customer-rose-inputs textarea:-webkit-autofill:focus,
+.customer-rose-inputs select:-webkit-autofill:focus,
 .checkout-hanji-inputs input:not([type='checkbox']):not([type='radio']):-webkit-autofill:focus,
 .checkout-hanji-inputs textarea:-webkit-autofill:focus,
 .checkout-hanji-inputs select:-webkit-autofill:focus {
@@ -1229,7 +1277,24 @@ html.pc-door-pending .pc-door-overlay {
   box-shadow: 0 0 0 1000px #FBE9ED inset !important;
   background-color: #FBE9ED !important;
   -webkit-text-fill-color: #2B211E !important;
-  caret-color: #2B211E;
+  caret-color: #6E2334 !important;
+}
+
+.customer-rose-inputs input[aria-invalid='true'],
+.customer-rose-inputs textarea[aria-invalid='true'],
+.customer-rose-inputs select[aria-invalid='true'],
+.checkout-hanji-inputs input[aria-invalid='true'],
+.checkout-hanji-inputs textarea[aria-invalid='true'],
+.checkout-hanji-inputs select[aria-invalid='true'] {
+  border-color: #B42318 !important;
+  background-color: #FFF3F4 !important;
+  color: #2B211E !important;
+}
+
+.customer-rose-inputs select option,
+.checkout-hanji-inputs select option {
+  background-color: #FFF9FA !important;
+  color: #2B211E !important;
 }
 
 /* 관리자 영역 전체 select / option 드롭다운 가독성 보장 (고객용 페이지 미영향) */

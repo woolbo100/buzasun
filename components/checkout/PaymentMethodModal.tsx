@@ -206,7 +206,7 @@ export default function PaymentMethodModal({
     >
       <div
         ref={modalRef}
-        className="w-full max-w-[540px] max-h-[92vh] flex flex-col rounded-2xl bg-[#FCFBF8] border-2 border-[#C7A97A] shadow-[0_24px_60px_rgba(43,33,30,0.28)] overflow-hidden"
+        className="customer-rose-inputs w-full max-w-[540px] max-h-[92vh] flex flex-col rounded-2xl bg-[#FCFBF8] border-2 border-[#C7A97A] shadow-[0_24px_60px_rgba(43,33,30,0.28)] overflow-hidden"
       >
         {/* 모달 헤더 */}
         <div className="flex items-start justify-between gap-4 px-5 sm:px-8 pt-6 pb-4 border-b border-[#DED5C5] shrink-0">

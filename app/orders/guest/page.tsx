@@ -333,7 +333,7 @@ function GuestOrderLookupContent() {
   const ttlMinutes = Math.max(1, Math.round(otpTtlSeconds / 60))
 
   return (
-    <main className="relative min-h-screen bg-[#F7F3EB] text-[#2B211E] overflow-x-clip">
+    <main className="customer-rose-inputs relative min-h-screen bg-[#F7F3EB] text-[#2B211E] overflow-x-clip">
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 opacity-[0.14]"
