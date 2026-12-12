@@ -5,6 +5,7 @@ import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
 import Reveal from '@/components/Reveal'
+import PrivateInquirySection from '@/components/PrivateInquirySection'
 import {
   Mail,
   MessageCircle,
@@ -481,6 +482,9 @@ export default function CustomerCenterContent() {
                 </div>
               </Reveal>
             </section>
+
+            {/* 비공개 1:1 문의 영역 (공지사항 아래) */}
+            <PrivateInquirySection />
           </div>
         </div>
 

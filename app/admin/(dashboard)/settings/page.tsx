@@ -95,6 +95,7 @@ export default function AdminSettingsPage() {
         notify_new_member: data?.notify_new_member ?? true,
         notify_new_order: data?.notify_new_order ?? true,
         notify_order_cancel_refund: data?.notify_order_cancel_refund ?? true,
+        notify_new_inquiry: data?.notify_new_inquiry ?? true,
       });
     } catch (err: any) {
       console.error(err.message);
@@ -269,6 +270,7 @@ export default function AdminSettingsPage() {
         delete payload.notify_new_member;
         delete payload.notify_new_order;
         delete payload.notify_order_cancel_refund;
+        delete payload.notify_new_inquiry;
       } else {
         const notifEmail = String(settings.admin_notification_email || '').trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(notifEmail)) {
@@ -279,6 +281,9 @@ export default function AdminSettingsPage() {
         payload.notify_new_member = Boolean(settings.notify_new_member);
         payload.notify_new_order = Boolean(settings.notify_new_order);
         payload.notify_order_cancel_refund = Boolean(settings.notify_order_cancel_refund);
+        if ('notify_new_inquiry' in settings) {
+          payload.notify_new_inquiry = Boolean(settings.notify_new_inquiry);
+        }
       }
 
       const { error } = await supabase
@@ -794,6 +799,20 @@ export default function AdminSettingsPage() {
                 className={`w-14 h-7 rounded-full transition-all relative shrink-0 ${settings.notify_order_cancel_refund ? 'bg-emerald-500' : 'bg-white/10'}`}
               >
                 <div className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${settings.notify_order_cancel_refund ? 'left-8' : 'left-1'}`} />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between gap-4 rounded-2xl bg-white/5 border border-white/10 px-4 py-3">
+              <div>
+                <span className="text-sm text-white/90 font-medium block">신규 1:1 문의 접수 알림</span>
+                <span className="text-[11px] text-white/40">고객센터 비공개 1:1 문의가 새로 접수될 때 알림 발송</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSettings({ ...settings, notify_new_inquiry: !settings.notify_new_inquiry })}
+                className={`w-14 h-7 rounded-full transition-all relative shrink-0 ${settings.notify_new_inquiry ? 'bg-emerald-500' : 'bg-white/10'}`}
+              >
+                <div className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${settings.notify_new_inquiry ? 'left-8' : 'left-1'}`} />
               </button>
             </div>
           </div>

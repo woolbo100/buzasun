@@ -136,8 +136,29 @@ export async function GET(request: Request) {
       { period: rawPeriod, mode: rawMode }
     )
 
+    // 미답변 1:1 문의 건수 집계 (오류 발생 시 대시보드 전체 실패 방지 + 정상 0건으로 위장하지 않음)
+    let inquiriesSummary: { unansweredCount: number | null; loadError: boolean } = {
+      unansweredCount: null,
+      loadError: false,
+    }
+    try {
+      const { count, error: inqErr } = await admin
+        .from('inquiries')
+        .select('id', { count: 'exact', head: true })
+        .in('status', ['received', 'in_progress'])
+      if (inqErr) {
+        console.error('[GET /api/admin/dashboard] inquiries count error:', inqErr.message)
+        inquiriesSummary = { unansweredCount: null, loadError: true }
+      } else {
+        inquiriesSummary = { unansweredCount: count ?? 0, loadError: false }
+      }
+    } catch (inqEx) {
+      console.error('[GET /api/admin/dashboard] inquiries exception:', inqEx instanceof Error ? inqEx.message : 'unknown')
+      inquiriesSummary = { unansweredCount: null, loadError: true }
+    }
+
     return NextResponse.json(
-      { ok: true, dashboard },
+      { ok: true, dashboard: { ...dashboard, inquiries: inquiriesSummary } },
       { status: 200, headers: NO_CACHE_HEADERS }
     )
   } catch (err) {

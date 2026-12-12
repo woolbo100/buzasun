@@ -716,27 +716,32 @@ export default function AdminDashboardPage() {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               {[
-                { label: '무통장 입금 확인 대기', count: d.alerts.awaitingDeposit, href: `/admin/orders?filter=WAITING_DEPOSIT${modeQuery}` },
-                { label: '신규 리포트 제작 대기', count: d.alerts.reportReceived, href: `/admin/reports?status=received${modeQuery}` },
-                { label: '리포트 검수 대기', count: d.alerts.reportPendingReview, href: `/admin/reports?status=pending_review${modeQuery}` },
-                { label: '실물 배송 처리 대기', count: shippingPendingTotal, href: `/admin/orders?filter=SHIPPING_PENDING${modeQuery}` },
-                { label: '환불 요청·검토 필요', count: d.alerts.refundReviewNeeded, href: `/admin/orders?claimStatus=PENDING${modeQuery}` },
-                { label: '이메일 발송 실패', count: d.alerts.emailFailed, href: `/admin/orders${modeOnlyQuery}` },
-                { label: '이메일 재시도 대기', count: d.alerts.emailRetryWaiting, href: `/admin/orders${modeOnlyQuery}` },
-                { label: '다운로드 링크 발급 오류', count: d.alerts.downloadLinkFailed, href: `/admin/orders${modeOnlyQuery}` },
-                { label: '판매 준비 미완료 상품', count: d.alerts.notReadyProducts, href: '/admin/products' },
+                { label: '미답변 1:1 문의', count: (d as any).inquiries?.unansweredCount ?? 0, isError: Boolean((d as any).inquiries?.loadError), href: '/admin/inquiries?status=unanswered' },
+                { label: '무통장 입금 확인 대기', count: d.alerts.awaitingDeposit, isError: false, href: `/admin/orders?filter=WAITING_DEPOSIT${modeQuery}` },
+                { label: '신규 리포트 제작 대기', count: d.alerts.reportReceived, isError: false, href: `/admin/reports?status=received${modeQuery}` },
+                { label: '리포트 검수 대기', count: d.alerts.reportPendingReview, isError: false, href: `/admin/reports?status=pending_review${modeQuery}` },
+                { label: '실물 배송 처리 대기', count: shippingPendingTotal, isError: false, href: `/admin/orders?filter=SHIPPING_PENDING${modeQuery}` },
+                { label: '환불 요청·검토 필요', count: d.alerts.refundReviewNeeded, isError: false, href: `/admin/orders?claimStatus=PENDING${modeQuery}` },
+                { label: '이메일 발송 실패', count: d.alerts.emailFailed, isError: false, href: `/admin/orders${modeOnlyQuery}` },
+                { label: '이메일 재시도 대기', count: d.alerts.emailRetryWaiting, isError: false, href: `/admin/orders${modeOnlyQuery}` },
+                { label: '다운로드 링크 발급 오류', count: d.alerts.downloadLinkFailed, isError: false, href: `/admin/orders${modeOnlyQuery}` },
+                { label: '판매 준비 미완료 상품', count: d.alerts.notReadyProducts, isError: false, href: '/admin/products' },
               ].map((al) => (
                 <Link
                   key={al.label}
                   href={al.href}
                   className={`rounded-2xl border p-3 flex items-center justify-between transition-all ${
-                    al.count > 0
+                    al.isError
+                      ? 'border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'
+                      : al.count > 0
                       ? 'border-amber-400/40 bg-amber-500/10 text-amber-100 hover:bg-amber-500/20'
                       : 'border-white/10 bg-white/5 text-[#FAF8F3]/70 hover:border-white/25'
                   }`}
                 >
                   <span>{al.label}</span>
-                  <span className="font-bold text-sm">{al.count}</span>
+                  <span className="font-bold text-sm">
+                    {al.isError ? '조회 오류' : al.count}
+                  </span>
                 </Link>
               ))}
             </div>
