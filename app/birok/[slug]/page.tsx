@@ -8,6 +8,7 @@ import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
 import Reveal from '@/components/Reveal'
 import MarkdownRenderer from '@/components/MarkdownRenderer'
+import NewsletterSignupSection from '@/components/newsletter/NewsletterSignupSection'
 import { getBicheopPostBySlug, getBicheopPosts } from '@/lib/bicheop'
 import { Calendar, BookOpen, ArrowLeft, ArrowRight } from 'lucide-react'
 
@@ -121,9 +122,14 @@ export default function BicheopPostDetailPage({ params }: PostDetailPageProps) {
 
             {/* 본문 콘텐츠 영역 (유리상자 대신 글자가 잘 보이는 연한 베이비핑크 샴페인 골드 톤의 상자 배치) */}
             <Reveal delayMs={200}>
-              <article className="p-8 md:p-16 border border-[#BA8D7E]/20 rounded-[32px] bg-[linear-gradient(180deg,rgba(255,240,242,0.96),rgba(244,227,215,0.96))] shadow-[0_25px_60px_rgba(45,10,30,0.12)] mb-20">
+              <article className="p-8 md:p-16 border border-[#BA8D7E]/20 rounded-[32px] bg-[linear-gradient(180deg,rgba(255,240,242,0.96),rgba(244,227,215,0.96))] shadow-[0_25px_60px_rgba(45,10,30,0.12)] mb-14">
                 <MarkdownRenderer content={post.content} isLight={true} />
               </article>
+            </Reveal>
+
+            {/* 비록 게시글 하단 슬림 뉴스레터 구독 글래스 카드 */}
+            <Reveal delayMs={220}>
+              <NewsletterSignupSection variant="birok" source="birok_article" />
             </Reveal>
 
             {/* 하단 관련 추천 글 영역 */}
