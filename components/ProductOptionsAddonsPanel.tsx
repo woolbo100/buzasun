@@ -558,19 +558,19 @@ export default function ProductOptionsAddonsPanel({
         </div>
       )}
 
-      {/* 5. 선택 합계 금액 (옵션 추가금 또는 추가 구매 선택 시 표시) */}
-      {(selectedAddonCount > 0 || (purchase.selectedBaseOption?.additionalPrice || 0) > 0 || quantity > 1) && (
+      {/* 5. 선택 합계 금액 (추가 구매 상품이 등록된 상세페이지는 미선택 시에도 기본 표시하여 높이 변동 방지) */}
+      {(showAddons || selectedAddonCount > 0 || (purchase.selectedBaseOption?.additionalPrice || 0) > 0 || quantity > 1) && (
         <div
-          className={`px-4 py-3 rounded-xl border flex items-center justify-between ${
+          className={`px-4 py-3 rounded-xl border flex items-center justify-between gap-2 ${
             isDark
               ? 'bg-[#87465B]/22 border-[#E5C4BB]/45 text-[#FAF7F2]'
               : 'bg-[#FAF5EC] border-[#6E2334]/35 text-[#2B211E]'
           }`}
         >
-          <span className="text-[13px] font-semibold">
-            총 결제 예정 금액 {selectedAddonCount > 0 ? `(추가 ${selectedAddonCount}건 포함)` : ''}
+          <span className="text-[13px] font-semibold truncate">
+            총 결제 예정 금액{selectedAddonCount > 0 ? `(추가 ${selectedAddonCount}건 포함)` : ''}
           </span>
-          <span className={`text-[18px] font-elegant font-bold ${isDark ? 'text-[#E5C4BB]' : 'text-[#6E2334]'}`}>
+          <span className={`text-[18px] font-elegant font-bold whitespace-nowrap shrink-0 ${isDark ? 'text-[#E5C4BB]' : 'text-[#6E2334]'}`}>
             {totalPrice.toLocaleString()}원
           </span>
         </div>
