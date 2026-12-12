@@ -1054,10 +1054,11 @@ export default function AbundanceReportPage() {
               </Reveal>
             </section>
 
-            {/* 브랜드 시그니처 엔딩 섹션 (최종 구매 CTA 아래, 공통 푸터 위) */}
-            <BrandSignatureEnding theme="abundance" />
-
+            {/* 추천 상품 영역 (최종 CTA 아래, 브랜드 시그니처 엔딩 위) */}
             <RecommendedProductsSection productSlug="abundance-report" />
+
+            {/* 브랜드 시그니처 엔딩 섹션 (공통 푸터 바로 위) */}
+            <BrandSignatureEnding theme="abundance" />
 
           </div>
         </div>

@@ -3467,6 +3467,8 @@ export default function AbundanceSecretPage() {
               </div>
             </section>
 
+            <RecommendedProductsSection productSlug="abundance-secret-guide" />
+
             {/* ═══════════════════════════════════════════════════════════════
                 Policy Links (기존 정책 링크 보존)
                ═══════════════════════════════════════════════════════════════ */}
@@ -3479,8 +3481,6 @@ export default function AbundanceSecretPage() {
                 </div>
               </Reveal>
             </section>
-
-            <RecommendedProductsSection productSlug="abundance-secret-guide" />
 
           </div>
         </div>

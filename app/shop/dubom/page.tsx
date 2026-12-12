@@ -805,6 +805,8 @@ Golden Age가 아닌,
               </div>
             </section>
 
+            <RecommendedProductsSection productSlug="dubom" />
+
             {/* Policy Links */}
             <section className="pb-16 text-center">
               <Reveal>
@@ -821,8 +823,6 @@ Golden Age가 아닌,
                 </div>
               </Reveal>
             </section>
-
-            <RecommendedProductsSection productSlug="dubom" />
 
           </div>
         </div>

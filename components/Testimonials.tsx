@@ -1,143 +1,164 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Reveal from './Reveal'
-
-const testimonials = [
-  {
-    content: "항상 비슷한 사람에게 끌리는 이유가 딱 보였어요. 정리된 구조를 보니 마음이 차분해졌습니다.",
-    tags: ['#반복패턴', '#이상형'],
-    author: "익명 A님 · 30대",
-    rating: "★★★★★",
-  },
-  {
-    content: "'나에게 맞는 인연 vs 피해야 할 인연' 구분이 제일 강력했어요. 이제 기준이 생겼어요.",
-    tags: ['#타이밍', '#이상형'],
-    author: "익명 B님 · 직장인",
-    rating: "★★★★★",
-  },
-  {
-    content: "타이밍 파트가 진짜 현실적… 연락/만남/거리두기 판단이 쉬워졌어요.",
-    tags: ['#타이밍', '#반복패턴'],
-    author: "익명 C님 · 20대",
-    rating: "★★★★★",
-  },
-  {
-    content: "감정 상담이 아니라 분석이라 좋았어요. 읽고 나서 선택이 빨라졌습니다.",
-    tags: ['#반복패턴', '#남자복'],
-    author: "익명 D님 · 30대",
-    rating: "★★★★★",
-  },
-  {
-    content: "남자복이라는 말이 막연했는데, 내 코드 기준으로 설명해줘서 납득됐어요.",
-    tags: ['#남자복', '#이상형'],
-    author: "익명 E님 · 20대",
-    rating: "★★★★★",
-  },
-  {
-    content: "연애가 흔들릴 때마다 다시 펼쳐볼 '매뉴얼' 같은 느낌이에요.",
-    tags: ['#타이밍', '#반복패턴'],
-    author: "익명 F님 · 30대",
-    rating: "★★★★★",
-  },
-]
+import {
+  translateReviewTypeLabel,
+  type PublicMainReviewItem,
+} from '@/lib/review-privacy'
 
 export default function Testimonials() {
+  const [reviews, setReviews] = useState<PublicMainReviewItem[]>([])
+
+  useEffect(() => {
+    let cancelled = false
+    async function loadMainReviews() {
+      try {
+        const res = await fetch('/api/reviews/main', { cache: 'no-store' })
+        if (!res.ok) return
+        const json = await res.json().catch(() => null)
+        if (!cancelled && json?.ok && Array.isArray(json.reviews)) {
+          setReviews(json.reviews as PublicMainReviewItem[])
+        }
+      } catch {
+        // 후기 로드 실패 시 영역을 안전하게 숨김
+      }
+    }
+    loadMainReviews()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // 공개 승인된 메인 후기가 없으면 영역과 구분선·여백 모두 숨김
+  if (reviews.length === 0) {
+    return null
+  }
+
+  const gridClass =
+    reviews.length === 1
+      ? 'mt-20 grid grid-cols-1 max-w-md mx-auto gap-10'
+      : reviews.length === 2
+      ? 'mt-20 grid grid-cols-1 md:grid-cols-2 max-w-4xl mx-auto gap-10'
+      : 'mt-20 grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-3'
+
   return (
-    <section className="relative w-full overflow-hidden py-[var(--main-gap-section-half)]" style={{ background: 'transparent' }}>
-      <div className="container-premium">
-        {/* 상단: 배지 + 타이틀 */}
-        <div className="text-center">
-          <Reveal delayMs={100}>
-            <div className="mb-6 inline-block">
-              <div
-                className="rounded-full p-[1px]"
-                style={{
-                  background: 'linear-gradient(135deg, var(--accent-gold), #D4B2A7)',
-                  boxShadow: '0 2px 12px rgba(212, 178, 167, 0.15)',
-                }}
-              >
-                <p 
-                  className="px-6 py-2 rounded-full"
+    <>
+      <div className="gold-divider my-0" />
+      <section
+        className="relative w-full overflow-hidden py-[var(--main-gap-section-half)]"
+        style={{ background: 'transparent' }}
+      >
+        <div className="container-premium">
+          {/* 상단: 배지 + 타이틀 (기존 디자인·크기·여백 유지) */}
+          <div className="text-center">
+            <Reveal delayMs={100}>
+              <div className="mb-6 inline-block">
+                <div
+                  className="rounded-full p-[1px]"
                   style={{
-                    color: '#f3eefe',
-                    letterSpacing: '0.2em',
-                    fontSize: '0.8rem',
-                    fontWeight: 500,
-                    background: 'rgba(59, 15, 27, 0.6)',
+                    background: 'linear-gradient(135deg, var(--accent-gold), #D4B2A7)',
+                    boxShadow: '0 2px 12px rgba(212, 178, 167, 0.15)',
                   }}
                 >
-                  실제 구매자 후기
-                </p>
-              </div>
-            </div>
-          </Reveal>
-          
-          <Reveal delayMs={200}>
-            <h2 className="text-[27px] md:text-[43px] lg:text-[54px] font-elegant font-bold mt-4 text-[#F5F5F5] leading-[1.3]">
-              후기로 증명된 '구조 해석' 리포트
-            </h2>
-          </Reveal>
-
-          <Reveal delayMs={300}>
-            <p className="text-base md:text-lg max-w-3xl mx-auto mt-10 text-[#EDE6DA] opacity-80 leading-relaxed">
-              감정 위로가 아니라, 관계의 패턴을 '명확히' 정리해준다는 평가가 많아요.
-            </p>
-          </Reveal>
-        </div>
-
-        {/* 후기 카드 그리드 */}
-        <div className="mt-20 grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-3">
-            {testimonials.map((testimonial, index) => (
-              <Reveal key={index} delayMs={400 + index * 100}>
-                <div className="main-card-glass w-full p-8 h-full flex flex-col justify-between">
-                  <div>
-                    {/* 별점 - 골드 */}
-                    <div className="mb-4">
-                      <div className="flex items-center gap-1">
-                        <span 
-                          className="text-xl tracking-wide"
-                          style={{
-                            color: 'var(--accent-gold)',
-                            filter: 'drop-shadow(0 0 4px var(--accent-gold-soft))',
-                          }}
-                        >
-                          {testimonial.rating}
-                        </span>
-                      </div>
-                    </div>
-
-                    <p className="text-base md:text-lg mb-8 leading-relaxed text-[#F5F5F5] font-light italic">
-                      "{testimonial.content}"
-                    </p>
-                  </div>
-
-                  <div>
-                    {/* 태그 - 차분한 버건디 톤 */}
-                    <div className="flex flex-wrap gap-2 mb-4">
-                      {testimonial.tags.map((tag, tagIndex) => (
-                        <span
-                          key={tagIndex}
-                          className="px-3 py-1 rounded-full text-xs border"
-                          style={{
-                            background: 'var(--accent-gold-soft)',
-                            borderColor: 'rgba(212, 178, 167, 0.15)',
-                            color: 'var(--accent-gold)',
-                          }}
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-
-                    <p className="text-xs text-[#EDE6DA] opacity-50">
-                      {testimonial.author}
-                    </p>
-                  </div>
+                  <p
+                    className="px-6 py-2 rounded-full"
+                    style={{
+                      color: '#f3eefe',
+                      letterSpacing: '0.2em',
+                      fontSize: '0.8rem',
+                      fontWeight: 500,
+                      background: 'rgba(59, 15, 27, 0.6)',
+                    }}
+                  >
+                    실제 구매자 후기
+                  </p>
                 </div>
-              </Reveal>
-            ))}
+              </div>
+            </Reveal>
+
+            <Reveal delayMs={200}>
+              <h2 className="text-[27px] md:text-[43px] lg:text-[54px] font-elegant font-bold mt-4 text-[#F5F5F5] leading-[1.3]">
+                후기로 증명된 &apos;구조 해석&apos; 리포트
+              </h2>
+            </Reveal>
+
+            <Reveal delayMs={300}>
+              <p className="text-base md:text-lg max-w-3xl mx-auto mt-10 text-[#EDE6DA] opacity-80 leading-relaxed">
+                감정 위로가 아니라, 관계의 패턴을 &apos;명확히&apos; 정리해준다는 평가가 많아요.
+              </p>
+            </Reveal>
+          </div>
+
+          {/* 후기 카드 그리드 (기존 main-card-glass 카드 디자인 그대로 유지) */}
+          <div className={gridClass}>
+            {reviews.map((review, index) => {
+              const safeRating = Math.min(5, Math.max(1, Math.trunc(review.rating || 5)))
+              const stars = '★'.repeat(safeRating) + '☆'.repeat(5 - safeRating)
+              return (
+                <Reveal key={review.id} delayMs={400 + index * 100}>
+                  <div className="main-card-glass w-full p-8 h-full flex flex-col justify-between">
+                    <div>
+                      {/* 별점 - 골드 */}
+                      <div className="mb-4">
+                        <div className="flex items-center gap-1">
+                          <span
+                            className="text-xl tracking-wide"
+                            style={{
+                              color: 'var(--accent-gold)',
+                              filter: 'drop-shadow(0 0 4px var(--accent-gold-soft))',
+                            }}
+                          >
+                            {stars}
+                          </span>
+                        </div>
+                      </div>
+
+                      <p className="text-base md:text-lg mb-8 leading-relaxed text-[#F5F5F5] font-light italic whitespace-pre-wrap break-keep">
+                        &ldquo;{review.content}&rdquo;
+                      </p>
+                    </div>
+
+                    <div>
+                      {/* 상품명 / 체험단 구분 태그 (기존 버건디·골드 톤 유지) */}
+                      <div className="flex flex-wrap gap-2 mb-4">
+                        {review.product_name && (
+                          <span
+                            className="px-3 py-1 rounded-full text-xs border"
+                            style={{
+                              background: 'var(--accent-gold-soft)',
+                              borderColor: 'rgba(212, 178, 167, 0.15)',
+                              color: 'var(--accent-gold)',
+                            }}
+                          >
+                            #{review.product_name}
+                          </span>
+                        )}
+                        {review.review_type === 'experience_group' && (
+                          <span
+                            className="px-3 py-1 rounded-full text-xs border"
+                            style={{
+                              background: 'rgba(110, 35, 52, 0.35)',
+                              borderColor: 'rgba(212, 178, 167, 0.2)',
+                              color: '#EDE6DA',
+                            }}
+                          >
+                            {translateReviewTypeLabel(review.review_type)}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-[#EDE6DA] opacity-55">
+                        {review.display_name}
+                      </p>
+                    </div>
+                  </div>
+                </Reveal>
+              )
+            })}
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </>
   )
 }

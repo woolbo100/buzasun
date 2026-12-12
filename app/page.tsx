@@ -73,7 +73,6 @@ export default function Home() {
             {/* 선천코드 풍요 리포트 배너 */}
             <AbundanceReportBanner />
             
-            <div className="gold-divider my-0" />
             <Testimonials />
             
             <div className="gold-divider my-0" />

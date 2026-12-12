@@ -3726,6 +3726,8 @@ export default function LoveSecretEbookPage() {
               </div>
             </section>
 
+            <RecommendedProductsSection productSlug="love-secret-ebook" />
+
             {/* ═══════════════════════════════════════════════════════════════
                 Policy Links (기존 정책 링크 보존)
                ═══════════════════════════════════════════════════════════════ */}
@@ -3738,8 +3740,6 @@ export default function LoveSecretEbookPage() {
                 </div>
               </Reveal>
             </section>
-
-            <RecommendedProductsSection productSlug="love-secret-ebook" />
 
           </div>
         </div>

@@ -3455,6 +3455,8 @@ export default function ReunionSecretPage() {
               </Reveal>
             </section>
 
+            <RecommendedProductsSection productSlug="reunion-secret-method" />
+
             <RedThreadDivider />
 
             {/* ═══════════════════════════════════════════════════════════════
@@ -3469,8 +3471,6 @@ export default function ReunionSecretPage() {
                 <Link href="/refund" className="hover:text-[#C2A477] transition-colors">배송 및 환불정책</Link>
               </div>
             </section>
-
-            <RecommendedProductsSection productSlug="reunion-secret-method" />
 
           </div>
         </div>

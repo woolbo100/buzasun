@@ -636,6 +636,8 @@ export default function PinkLadyDetailPage() {
             </section>
 
 
+            <RecommendedProductsSection productSlug="pink-lady" />
+
             {/* Policy Links */}
             <section className="pb-10 text-center border-t border-white/5 pt-10">
               <Reveal>
@@ -646,8 +648,6 @@ export default function PinkLadyDetailPage() {
                 </div>
               </Reveal>
             </section>
-
-            <RecommendedProductsSection productSlug="pink-lady" />
 
           </div>
         </div>

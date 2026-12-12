@@ -4244,6 +4244,8 @@ export default function SeoncheonCodeBigiPage() {
               </Reveal>
             </section>
 
+            <RecommendedProductsSection productSlug="seoncheon-code-bigi" />
+
             <AntiqueDivider />
 
             {/* ═══════════════════════════════════════════════════════════════
@@ -4258,8 +4260,6 @@ export default function SeoncheonCodeBigiPage() {
                 <Link href="/refund" className="hover:text-[#B7A18A] transition-colors">배송 및 환불정책</Link>
               </div>
             </section>
-
-            <RecommendedProductsSection productSlug="seoncheon-code-bigi" />
 
           </div>
         </div>
