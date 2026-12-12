@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { calculateCouponDiscount, normalizeCouponCode, type CouponDiscountPolicy } from '../lib/coupon'
 import { validateCouponInput, CouponServiceError } from '../lib/server/coupons-service'
+import { prepareOrder, OrderPrepareError, type OrderPrepareRepo } from '../lib/server/order-prepare-service'
 
 const BASE_POLICY: CouponDiscountPolicy = {
   discountType: 'fixed',
@@ -234,6 +235,164 @@ async function runTests() {
     assert.equal(valid.valid_days, 30)
     assert.equal(valid.starts_at, null)
     assert.equal(valid.ends_at, null)
+  })
+
+  await test('8. prepareOrder 회귀: 쿠폰 미사용 주문 및 클라이언트 임의 discountAmount 조작 무시', async () => {
+    let capturedDiscount = -1
+    let capturedTotal = -1
+    const mockRepo: OrderPrepareRepo = {
+      async findProductByIdentifier() {
+        return {
+          id: '11111111-1111-4111-8111-111111111111',
+          product_id: 'love-secret-ebook',
+          slug: 'love-secret-ebook',
+          name: '연애비급',
+          price: 19000,
+          type: 'digital_ebook',
+          is_active: true,
+        }
+      },
+      async findActiveEbookByProductId() {
+        return {
+          id: '22222222-2222-4222-8222-222222222222',
+          slug: 'love-secret',
+          product_id: '11111111-1111-4111-8111-111111111111',
+          title: '연애비급',
+          version: '1.0',
+          is_active: true,
+        }
+      },
+      async findBundleEbooksByProductId() {
+        return []
+      },
+      async createOrderAtomic(params) {
+        capturedDiscount = params.discount_amount
+        capturedTotal = params.total_amount
+        return {
+          deduplicated: false,
+          order_id: '33333333-3333-4333-8333-333333333333',
+          merchant_uid: params.merchant_uid,
+          payment_status: '결제대기',
+          order_status: 'pending',
+          subtotal_amount: params.subtotal_amount,
+          shipping_fee: params.shipping_fee,
+          total_amount: params.total_amount,
+        }
+      },
+    }
+
+    // 클라이언트가 악의적으로 discountAmount: 10000을 주입해도 서버는 무시하고 0원 할인/19000원 확정
+    const res = await prepareOrder(
+      {
+        buyerType: 'member',
+        paymentMethod: 'card',
+        customerName: '테스터',
+        customerEmail: 'tester@example.com',
+        customerPhone: '01012345678',
+        idempotencyKey: 'idem_test_no_coupon_12345678',
+        discountAmount: 10000,
+        items: [{ productId: 'love-secret-ebook', quantity: 1 }],
+      } as any,
+      { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+      mockRepo
+    )
+    assert.equal(res.ok, true)
+    assert.equal(capturedDiscount, 0)
+    assert.equal(capturedTotal, 19000)
+  })
+
+  await test('9. prepareOrder 회귀: 쿠폰 예약 실패 시 미결제 주문 즉시 롤백 및 차단', async () => {
+    let rolledBackOrderId: string | null = null
+    const mockRepo: OrderPrepareRepo = {
+      async findProductByIdentifier() {
+        return {
+          id: '11111111-1111-4111-8111-111111111111',
+          product_id: 'love-secret-ebook',
+          slug: 'love-secret-ebook',
+          name: '연애비급',
+          price: 19000,
+          type: 'digital_ebook',
+          is_active: true,
+        }
+      },
+      async findActiveEbookByProductId() {
+        return {
+          id: '22222222-2222-4222-8222-222222222222',
+          slug: 'love-secret',
+          product_id: '11111111-1111-4111-8111-111111111111',
+          title: '연애비급',
+          version: '1.0',
+          is_active: true,
+        }
+      },
+      async findBundleEbooksByProductId() {
+        return []
+      },
+      async evaluateCoupon() {
+        return {
+          couponId: '55555555-5555-4555-8555-555555555555',
+          userCouponId: '66666666-6666-4666-8666-666666666666',
+          couponName: '3000원 할인',
+          couponCode: null,
+          discountType: 'fixed',
+          discountValue: 3000,
+          maxDiscountAmount: null,
+          eligibleSubtotal: 19000,
+          discountAmount: 3000,
+          finalTotalAmount: 16000,
+          itemAllocations: [{ productId: '11111111-1111-4111-8111-111111111111', productName: '연애비급', lineTotal: 19000, allocatedDiscount: 3000 }],
+          isFirstPurchase: false,
+          isRepurchase: true,
+        }
+      },
+      async createOrderAtomic(params) {
+        assert.equal(params.discount_amount, 3000)
+        assert.equal(params.total_amount, 16000)
+        return {
+          deduplicated: false,
+          order_id: '77777777-7777-4777-8777-777777777777',
+          merchant_uid: params.merchant_uid,
+          payment_status: '결제대기',
+          order_status: 'pending',
+          subtotal_amount: params.subtotal_amount,
+          shipping_fee: params.shipping_fee,
+          total_amount: params.total_amount,
+        }
+      },
+      async reserveCoupon() {
+        throw new CouponServiceError(409, 'COUPON_ALREADY_USED', '이미 사용 중이거나 사용한 쿠폰입니다.')
+      },
+      async rollbackUnpaidOrder(orderId: string) {
+        rolledBackOrderId = orderId
+      },
+    }
+
+    await assert.rejects(
+      () =>
+        prepareOrder(
+          {
+            buyerType: 'member',
+            paymentMethod: 'bank_transfer_manual',
+            depositorName: '홍길동',
+            bankSnapshot: {
+              bankName: '국민은행',
+              bankAccount: '123-456',
+              accountHolder: '이끌림',
+              paymentNotice: '입금 안내',
+            },
+            customerName: '테스터',
+            customerEmail: 'tester@example.com',
+            customerPhone: '01012345678',
+            idempotencyKey: 'idem_test_reserve_fail_12345678',
+            userCouponId: '66666666-6666-4666-8666-666666666666',
+            items: [{ productId: 'love-secret-ebook', quantity: 1 }],
+          },
+          { id: '44444444-4444-4444-8444-444444444444', email: 'tester@example.com' },
+          mockRepo
+        ),
+      (err: unknown) => err instanceof OrderPrepareError && err.code === 'COUPON_ALREADY_USED'
+    )
+    assert.equal(rolledBackOrderId, '77777777-7777-4777-8777-777777777777')
   })
 
   console.log(`\n총 ${passed}건 테스트 통과`)

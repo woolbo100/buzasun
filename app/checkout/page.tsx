@@ -39,6 +39,7 @@ function CheckoutContent() {
   const isDirectMode = checkoutMode === 'direct'
   const [product, setProduct] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [isPaymentSubmitting, setIsPaymentSubmitting] = useState(false)
   const [availabilityError, setAvailabilityError] = useState<string | null>(null)
   const [priceChangedNotice, setPriceChangedNotice] = useState<string | null>(null)
   const [user, setUser] = useState<any>(null)
@@ -600,7 +601,7 @@ const PAYMENT_MAINTENANCE_MODE = false;
       alert(availabilityError);
       return;
     }
-    if (loading || isSubmittingRef.current) return;
+    if (loading || isPaymentSubmitting || isSubmittingRef.current) return;
 
     if (!formData.name || !formData.email || !formData.phone) {
       alert("주문자 정보를 모두 입력해주세요.");
@@ -668,7 +669,7 @@ const PAYMENT_MAINTENANCE_MODE = false;
       alert("현재 결제 시스템 보안 점검 중으로 신규 결제가 일시 중단되었습니다.");
       return;
     }
-    if (loading || isSubmittingRef.current) return;
+    if (loading || isPaymentSubmitting || isSubmittingRef.current) return;
     if (method === 'bank_transfer_manual') {
       const cleanDepositor = (depositorName || '').trim();
       if (!cleanDepositor) {
@@ -856,7 +857,7 @@ const PAYMENT_MAINTENANCE_MODE = false;
         return;
       }
       isSubmittingRef.current = true;
-      setLoading(true);
+      setIsPaymentSubmitting(true);
       try {
         const res = await fetch('/api/orders/bank-transfer', {
           method: 'POST',
@@ -924,10 +925,11 @@ const PAYMENT_MAINTENANCE_MODE = false;
         }
         router.push(`/order-success?merchant_uid=${encodeURIComponent(serverUid)}${isCart ? (isDirectMode ? '&direct_buy=1' : '&from_cart=1') : ''}`);
       } catch (err: any) {
+        setIsPaymentSubmitting(false);
         alert(err?.message || '무통장 입금 주문 접수 중 오류가 발생했습니다.');
       } finally {
         isSubmittingRef.current = false;
-        setLoading(false);
+        setIsPaymentSubmitting(false);
       }
       return;
     }
@@ -938,24 +940,24 @@ const PAYMENT_MAINTENANCE_MODE = false;
     }
 
     isSubmittingRef.current = true;
-    setLoading(true);
+    setIsPaymentSubmitting(true);
 
     try {
       const storeCode = process.env.NEXT_PUBLIC_PORTONE_STORE_CODE;
       const envPgId = process.env.NEXT_PUBLIC_PORTONE_PG_ID;
 
       if (!storeCode || storeCode === 'imp_your_store_id' || storeCode === 'imp00000000' || storeCode.includes('undefined')) {
+        setIsPaymentSubmitting(false);
         alert("결제 설정 오류: 가맹점 식별코드(NEXT_PUBLIC_PORTONE_STORE_CODE)가 올바르지 않습니다.");
         isSubmittingRef.current = false;
-        setLoading(false);
         return;
       }
 
       const pgProvider = envPgId;
       if (!pgProvider || pgProvider === 'kakaopay.TC0ONETIME' || pgProvider === 'html5_inicis.INIpayTest' || pgProvider.includes('undefined')) {
+        setIsPaymentSubmitting(false);
         alert("결제 설정 오류: PG사 식별코드(NEXT_PUBLIC_PORTONE_PG_ID)가 올바르게 설정되지 않았습니다.");
         isSubmittingRef.current = false;
-        setLoading(false);
         return;
       }
 
@@ -1078,13 +1080,13 @@ const PAYMENT_MAINTENANCE_MODE = false;
           alert('결제 검증 요청 중 네트워크 오류가 발생했습니다. 잠시 후 주문 조회 화면에서 확인해 주세요.');
         } finally {
           isSubmittingRef.current = false;
-          setLoading(false);
+          setIsPaymentSubmitting(false);
         }
       });
     } catch (err: any) {
+      setIsPaymentSubmitting(false);
       alert(err?.message || "결제 처리 중 오류가 발생했습니다.");
       isSubmittingRef.current = false;
-      setLoading(false);
     }
   };
 
@@ -1107,6 +1109,7 @@ const PAYMENT_MAINTENANCE_MODE = false;
     PAYMENT_MAINTENANCE_MODE ||
     Boolean(availabilityError) ||
     loading ||
+    isPaymentSubmitting ||
     !agreements.terms ||
     !agreements.refund ||
     Boolean(product.options && product.options.length > 0 && !checkoutOption)
@@ -2223,7 +2226,7 @@ const PAYMENT_MAINTENANCE_MODE = false;
                 <span>
                   {PAYMENT_MAINTENANCE_MODE
                     ? '결제 시스템 점검 중'
-                    : loading
+                    : isPaymentSubmitting
                     ? '결제 처리 중...'
                     : `${finalTotalAmount.toLocaleString()}원 결제하기`}
                 </span>
@@ -2244,7 +2247,7 @@ const PAYMENT_MAINTENANCE_MODE = false;
         onClose={() => setIsPaymentModalOpen(false)}
         onSelectMethod={handleSelectPaymentMethod}
         amount={finalTotalAmount}
-        isProcessing={loading}
+        isProcessing={isPaymentSubmitting}
         defaultDepositorName={(() => {
           if (buyerType !== 'member') return '';
           const candidate = String(
