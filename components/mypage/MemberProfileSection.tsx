@@ -6,6 +6,7 @@ import Script from 'next/script'
 import { supabase } from '@/lib/supabase'
 import { authFetch } from '@/lib/auth-fetch'
 import { translateAuthErrorToKorean } from '@/lib/auth-error-ko'
+import { CRM_MARKETING_CONSENT_NOTICE, CRM_MARKETING_CONSENT_VERSION } from '@/lib/crm'
 import {
   User,
   MapPin,
@@ -101,6 +102,15 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
   const [changingPw, setChangingPw] = useState(false)
   const [pwMsg, setPwMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
 
+  // 이메일 마케팅 수신 동의 상태 (선택 항목 · 언제든 동의/철회 가능)
+  const [marketingConsentStatus, setMarketingConsentStatus] = useState<
+    'agreed' | 'declined' | 'no_history' | 'withdrawn'
+  >('no_history')
+  const [marketingConsentUpdatedAt, setMarketingConsentUpdatedAt] = useState<string | null>(null)
+  const [marketingMigrationPending, setMarketingMigrationPending] = useState(false)
+  const [savingMarketing, setSavingMarketing] = useState(false)
+  const [marketingMsg, setMarketingMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null)
+
   const onEmailSyncedRef = useRef(onEmailSynced)
   useEffect(() => {
     onEmailSyncedRef.current = onEmailSynced
@@ -125,9 +135,10 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
     try {
       setLoading(true)
       setLoadError(null)
-      const [profRes, wdRes] = await Promise.all([
+      const [profRes, wdRes, mktRes] = await Promise.all([
         authFetch('/api/mypage/profile', { cache: 'no-store' }),
         authFetch('/api/mypage/withdraw', { cache: 'no-store' }),
+        authFetch('/api/mypage/marketing-consent', { cache: 'no-store' }),
       ])
       const profJson = await profRes.json().catch(() => null)
       if (!profRes.ok || !profJson?.ok || !profJson.profile) {
@@ -139,6 +150,13 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
       if (wdRes.ok && wdJson?.ok && wdJson.eligibility) {
         setEligibility(wdJson.eligibility)
       }
+
+      const mktJson = await mktRes.json().catch(() => null)
+      if (mktRes.ok && mktJson?.ok && mktJson.consent) {
+        setMarketingConsentStatus(mktJson.consent.status || 'no_history')
+        setMarketingConsentUpdatedAt(mktJson.consent.updatedAt || null)
+        setMarketingMigrationPending(Boolean(mktJson.migrationPending))
+      }
     } catch (err: any) {
       setLoadError(err?.message || '회원 정보를 불러오는 중 오류가 발생했습니다.')
     } finally {
@@ -149,6 +167,37 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
   useEffect(() => {
     loadProfileAndEligibility()
   }, [loadProfileAndEligibility])
+
+  const handleToggleMarketingConsent = async (nextAgreed: boolean) => {
+    setMarketingMsg(null)
+    setSavingMarketing(true)
+    try {
+      const res = await authFetch('/api/mypage/marketing-consent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agreed: nextAgreed }),
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.ok || !json.consent) {
+        throw new Error(json?.message || '마케팅 수신 동의 설정을 변경하지 못했습니다.')
+      }
+      setMarketingConsentStatus(json.consent.status)
+      setMarketingConsentUpdatedAt(json.consent.updatedAt || null)
+      setMarketingMsg({
+        type: 'ok',
+        text: nextAgreed
+          ? '이메일 마케팅 정보 수신에 동의하셨습니다.'
+          : '이메일 마케팅 정보 수신 동의가 철회되었습니다.',
+      })
+    } catch (err: any) {
+      setMarketingMsg({
+        type: 'err',
+        text: err?.message || '마케팅 수신 동의 변경 중 오류가 발생했습니다.',
+      })
+    } finally {
+      setSavingMarketing(false)
+    }
+  }
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -745,6 +794,99 @@ export default function MemberProfileSection({ onEmailSynced }: { onEmailSynced?
           )}
         </section>
       </div>
+
+      {/* 4-2. 이메일 마케팅 정보 수신 동의 관리 (선택 항목 · 서비스 알림과 분리) */}
+      <section className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] p-6 sm:p-8 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Mail className="w-5 h-5 text-[#6B1D2F]" />
+            <h2 className="text-base font-bold text-[#3B151E]">이메일 마케팅 수신 동의 (선택)</h2>
+          </div>
+          <span
+            className={`text-xs font-bold px-3 py-1 rounded-full border ${
+              marketingConsentStatus === 'agreed'
+                ? 'bg-[#E9F5EC] border-[#A7D3B3] text-[#235732]'
+                : marketingConsentStatus === 'withdrawn'
+                ? 'bg-[#FDEFEF] border-[#E5B8BE] text-[#8F2438]'
+                : 'bg-[#F7F1E5] border-[#D8C7AE] text-[#5B453C]'
+            }`}
+          >
+            {marketingConsentStatus === 'agreed'
+              ? '수신 동의'
+              : marketingConsentStatus === 'withdrawn'
+              ? '수신 철회'
+              : marketingConsentStatus === 'declined'
+              ? '수신 미동의'
+              : '동의 이력 없음'}
+          </span>
+        </div>
+
+        <div className="text-xs text-[#5B453C] leading-relaxed space-y-1">
+          <p>• 이용 목적: {CRM_MARKETING_CONSENT_NOTICE.purpose}</p>
+          <p>• 이용 항목: {CRM_MARKETING_CONSENT_NOTICE.items}</p>
+          <p>• 보유 기간: {CRM_MARKETING_CONSENT_NOTICE.retention}</p>
+          <p>• 철회 방법: {CRM_MARKETING_CONSENT_NOTICE.withdrawal}</p>
+          <p className="text-[#3B151E] font-medium pt-0.5">
+            {CRM_MARKETING_CONSENT_NOTICE.refusal} 주문·결제·환불·1:1 문의 답변 등 필수 서비스 안내는 마케팅 수신 동의 여부와 관계없이 정상 발송됩니다.
+          </p>
+          <p className="text-[11px] text-[#7A6358]">
+            계정 이메일을 변경하신 경우 새 이메일 주소의 수신을 위해 다시 동의해 주셔야 합니다. (동의 기준 버전: {CRM_MARKETING_CONSENT_VERSION})
+          </p>
+        </div>
+
+        {marketingConsentUpdatedAt && (
+          <p className="text-[11px] text-[#7A6358]">
+            최근 변경 일시:{' '}
+            {new Date(marketingConsentUpdatedAt).toLocaleString('ko-KR', {
+              timeZone: 'Asia/Seoul',
+              year: 'numeric',
+              month: '2-digit',
+              day: '2-digit',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          </p>
+        )}
+
+        {marketingMsg && (
+          <div
+            className={`p-3 rounded-xl text-xs border ${
+              marketingMsg.type === 'ok'
+                ? 'bg-[#E9F5EC] border-[#A7D3B3] text-[#235732]'
+                : 'bg-[#FDEFEF] border-[#E5B8BE] text-[#8F2438]'
+            }`}
+          >
+            {marketingMsg.text}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2.5 pt-1">
+          {marketingConsentStatus === 'agreed' ? (
+            <button
+              type="button"
+              disabled={savingMarketing || marketingMigrationPending}
+              onClick={() => handleToggleMarketingConsent(false)}
+              className="px-4 py-2 rounded-xl border border-[#C68A96] bg-[#FFF5F6] hover:bg-[#FBE9ED] text-[#6B1D2F] text-xs font-bold transition-colors disabled:opacity-50"
+            >
+              {savingMarketing ? '처리 중...' : '이메일 마케팅 수신 철회'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={savingMarketing || marketingMigrationPending}
+              onClick={() => handleToggleMarketingConsent(true)}
+              className="px-4 py-2 rounded-xl bg-[#6B1D2F] hover:bg-[#531523] text-[#FAF5EC] text-xs font-bold transition-colors disabled:opacity-50"
+            >
+              {savingMarketing ? '처리 중...' : '이메일 마케팅 수신 동의하기'}
+            </button>
+          )}
+          {marketingMigrationPending && (
+            <span className="text-[11px] text-[#7A6358]">
+              (시스템 준비 완료 후 설정 저장이 활성화됩니다)
+            </span>
+          )}
+        </div>
+      </section>
 
       {/* 5. 회원 탈퇴 안내 (안전 정책 확정 전까지 자가 탈퇴 실행 비활성화 유지) */}
       <section className="rounded-3xl bg-[#FFFDF8] border border-[#D8C7AE] p-6 sm:p-8 shadow-sm space-y-4">

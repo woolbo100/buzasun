@@ -8,12 +8,14 @@ import { supabase } from '@/lib/supabase';
 import SocialAuthButtons from '@/components/auth/SocialAuthButtons';
 import Navigation from '@/components/Navigation';
 import { translateAuthErrorToKorean } from '@/lib/auth-error-ko';
+import { CRM_MARKETING_CONSENT_NOTICE, CRM_MARKETING_CONSENT_VERSION } from '@/lib/crm';
 
 export default function SignupPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [marketingEmailAgreed, setMarketingEmailAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -43,13 +45,27 @@ export default function SignupPage() {
 
       if (error) throw error;
 
-      // 이메일 인증이 비활성화된 경우 즉시 세션이 발급되므로 환영 메일 및 신규 가입 쿠폰 자동 발급 트리거
+      // 이메일 인증이 비활성화된 경우 즉시 세션이 발급되므로 환영 메일·쿠폰 및 선택 마케팅 동의·UTM 기록
       if (data.session) {
+        const sp = new URLSearchParams(window.location.search);
+        const attribution = {
+          utmSource: sp.get('utm_source'),
+          utmMedium: sp.get('utm_medium'),
+          utmCampaign: sp.get('utm_campaign'),
+          utmContent: sp.get('utm_content'),
+          utmTerm: sp.get('utm_term'),
+          referralCode: sp.get('ref') || sp.get('referral'),
+        };
         const welcomeRes = await fetch('/api/auth/welcome', {
           method: 'POST',
           headers: {
+            'Content-Type': 'application/json',
             Authorization: `Bearer ${data.session.access_token}`,
           },
+          body: JSON.stringify({
+            marketingEmailAgreed,
+            attribution,
+          }),
         })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null);
@@ -198,6 +214,29 @@ export default function SignupPage() {
                   placeholder="비밀번호를 다시 입력하세요"
                   className="w-full bg-white/5 border border-white/10 rounded-2xl px-5 py-3.5 text-white placeholder:text-white/20 focus:outline-none focus:border-accent-gold/50 focus:ring-1 focus:ring-accent-gold/50 transition-all duration-300"
                 />
+              </div>
+
+              {/* 선택 마케팅 수신 동의 (기본값 미선택 · 필수 서비스 이용과 분리) */}
+              <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 space-y-2">
+                <label className="flex items-start gap-2.5 cursor-pointer text-xs text-white/85">
+                  <input
+                    type="checkbox"
+                    checked={marketingEmailAgreed}
+                    onChange={(e) => setMarketingEmailAgreed(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded accent-[#E5C4BB] shrink-0"
+                  />
+                  <span className="leading-relaxed">
+                    <strong className="text-[#E5C4BB]">{CRM_MARKETING_CONSENT_NOTICE.title}</strong>
+                    <span className="block text-[11px] text-white/60 mt-1 space-y-0.5">
+                      <span className="block">• 목적: {CRM_MARKETING_CONSENT_NOTICE.purpose}</span>
+                      <span className="block">• 항목: {CRM_MARKETING_CONSENT_NOTICE.items}</span>
+                      <span className="block">• 보유: {CRM_MARKETING_CONSENT_NOTICE.retention}</span>
+                      <span className="block">• 철회: {CRM_MARKETING_CONSENT_NOTICE.withdrawal}</span>
+                      <span className="block text-white/75">{CRM_MARKETING_CONSENT_NOTICE.refusal}</span>
+                      <span className="block text-[10px] text-white/40 pt-0.5">동의 기준 버전: {CRM_MARKETING_CONSENT_VERSION}</span>
+                    </span>
+                  </span>
+                </label>
               </div>
 
               <button

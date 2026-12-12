@@ -17,7 +17,8 @@ import {
   Settings, 
   LogOut,
   Menu,
-  X
+  X,
+  UserCheck
 } from "lucide-react";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
@@ -44,6 +45,11 @@ export default function DashboardLayout({
     { title: "쿠폰 관리", href: "/admin/coupons", icon: Ticket },
     { title: "리포트 제작소", href: "/admin/reports", icon: FileText },
     { title: "설정", href: "/admin/settings", icon: Settings },
+  ];
+
+  // 마케팅 관리 그룹 (향후 뉴스레터·추천인 관리·마케팅 성과 분석 확장 구조)
+  const marketingMenuItems = [
+    { title: "CRM 고객 관리", href: "/admin/crm", icon: UserCheck },
   ];
 
   const handleLogout = async () => {
@@ -84,7 +90,7 @@ export default function DashboardLayout({
           <h1 className="text-xl font-bold text-white tracking-tight">백도화 관리자</h1>
         </div>
 
-        <nav className="flex-1 px-4 space-y-2">
+        <nav className="flex-1 px-4 space-y-2 overflow-y-auto pb-4">
           {menuItems.map((item) => {
             const isActive = pathname === item.href;
             return (
@@ -104,6 +110,31 @@ export default function DashboardLayout({
               </Link>
             );
           })}
+
+          <div className="pt-4 mt-4 border-t border-white/10 space-y-1.5">
+            <p className="px-4 text-[11px] font-bold tracking-widest uppercase text-accent-gold/60">
+              마케팅 관리
+            </p>
+            {marketingMenuItems.map((item) => {
+              const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className={`
+                    flex items-center gap-3 px-4 py-3 rounded-2xl transition-all group
+                    ${isActive 
+                      ? "bg-accent-gold/10 text-accent-gold border border-accent-gold/20" 
+                      : "text-white/50 hover:bg-white/5 hover:text-white"}
+                  `}
+                >
+                  <item.icon className={`w-5 h-5 ${isActive ? "text-accent-gold" : "text-white/40 group-hover:text-white"}`} />
+                  <span className="font-medium">{item.title}</span>
+                </Link>
+              );
+            })}
+          </div>
         </nav>
 
         <div className="p-4 border-t border-white/5 mt-auto">
