@@ -36,6 +36,7 @@ export async function GET(request: Request) {
 
   if (code) {
     const cookieStore = cookies()
+    const pendingCookies: Array<{ name: string; value: string; options: CookieOptions }> = []
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -45,10 +46,20 @@ export async function GET(request: Request) {
             return cookieStore.get(name)?.value
           },
           set(name: string, value: string, options: CookieOptions) {
-            cookieStore.set({ name, value, ...options })
+            pendingCookies.push({ name, value, options })
+            try {
+              cookieStore.set({ name, value, ...options })
+            } catch {
+              // 리다이렉트 응답 헤더에 아래에서 명시적으로 반영
+            }
           },
           remove(name: string, options: CookieOptions) {
-            cookieStore.delete({ name, ...options })
+            pendingCookies.push({ name, value: '', options: { ...options, maxAge: 0 } })
+            try {
+              cookieStore.delete({ name, ...options })
+            } catch {
+              // 리다이렉트 응답 헤더에 아래에서 명시적으로 반영
+            }
           },
         },
       }
@@ -75,6 +86,9 @@ export async function GET(request: Request) {
         }
       }
       const response = NextResponse.redirect(`${origin}${safeNext}`)
+      for (const c of pendingCookies) {
+        response.cookies.set(c.name, c.value, c.options)
+      }
       if (data?.user && (flowType === 'recovery' || safeNext.startsWith('/reset-password'))) {
         response.cookies.set(RECOVERY_COOKIE_NAME, createSignedRecoveryToken(data.user.id), {
           httpOnly: true,
@@ -86,6 +100,9 @@ export async function GET(request: Request) {
       }
       return response
     }
+    console.error('[GET /auth/callback] exchangeCodeForSession failed:', error.code || error.status || 'unknown_error')
+  } else {
+    console.error('[GET /auth/callback] missing OAuth code parameter')
   }
 
   if (isEmailChangeFlow) {
