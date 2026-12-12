@@ -55,16 +55,16 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
     const [profilesRes, ordersRes] = await Promise.all([
       userIds.length > 0
-        ? admin.from('profiles').select('id, full_name, email').in('id', userIds)
+        ? admin.from('profiles').select('id, name, email').in('id', userIds)
         : Promise.resolve({ data: [] }),
       orderIds.length > 0
         ? admin.from('orders').select('id, merchant_uid, customer_name, payment_status, order_status').in('id', orderIds)
         : Promise.resolve({ data: [] }),
     ])
 
-    const profileMap = new Map<string, { full_name: string | null; email: string | null }>()
-    for (const p of (profilesRes.data || []) as Array<{ id: string; full_name: string | null; email: string | null }>) {
-      profileMap.set(p.id, { full_name: p.full_name, email: p.email })
+    const profileMap = new Map<string, { name: string | null; email: string | null }>()
+    for (const p of (profilesRes.data || []) as Array<{ id: string; name: string | null; email: string | null }>) {
+      profileMap.set(p.id, { name: p.name, email: p.email })
     }
 
     const orderMap = new Map<string, { merchant_uid: string; customer_name: string | null; payment_status: string; order_status: string }>()
@@ -76,7 +76,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
       const p = profileMap.get(String(row.user_id))
       return {
         ...row,
-        memberName: p?.full_name || '-',
+        memberName: p?.name || '-',
         memberEmail: p?.email || '-',
       }
     })
@@ -87,7 +87,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
       return {
         ...row,
         merchantUid: o?.merchant_uid || '-',
-        customerName: o?.customer_name || p?.full_name || '-',
+        customerName: o?.customer_name || p?.name || '-',
         orderPaymentStatus: o?.payment_status || '-',
         orderStatus: o?.order_status || '-',
       }

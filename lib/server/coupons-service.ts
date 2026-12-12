@@ -773,6 +773,30 @@ export async function issueCouponToMembers(params: {
     throw new CouponServiceError(400, 'COUPON_EXPIRED', '사용 기간이 이미 종료된 쿠폰은 발급할 수 없습니다.')
   }
 
+  // 첫 구매 / 재구매 전용 쿠폰은 서버에서 실제 구매 이력 자격을 검증 (정책 우회 차단)
+  if (coupon.issue_type === 'first_purchase' || coupon.issue_type === 'repurchase') {
+    const serverIsTest =
+      process.env.PORTONE_TEST_MODE === 'true' ||
+      process.env.NEXT_PUBLIC_PAYMENT_TEST_MODE === 'true'
+    for (const uid of uniqueUserIds) {
+      const completedCount = await countCompletedPurchasesForUser(uid, serverIsTest)
+      if (coupon.issue_type === 'first_purchase' && completedCount > 0) {
+        throw new CouponServiceError(
+          400,
+          'NOT_FIRST_PURCHASE',
+          '선택한 회원 중 이미 구매 이력이 있는 회원이 포함되어 있어 첫 구매 전용 쿠폰을 발급할 수 없습니다.'
+        )
+      }
+      if (coupon.issue_type === 'repurchase' && completedCount === 0) {
+        throw new CouponServiceError(
+          400,
+          'NOT_REPURCHASE',
+          '선택한 회원 중 기존 구매 이력이 없는 회원이 포함되어 있어 재구매 전용 쿠폰을 발급할 수 없습니다.'
+        )
+      }
+    }
+  }
+
   // 기존 미사용(available/reserved) 보유 중복 방지
   const { data: existingRows } = await admin
     .from('user_coupons')

@@ -93,9 +93,11 @@ interface ProductOptionItem {
 
 interface MemberCandidate {
   id: string
-  full_name: string | null
+  name: string | null
   email: string | null
-  paidOrderCount?: number
+  validOrderCount: number
+  purchaseSegment: 'none' | 'first' | 'repeat'
+  accountStatus: 'active' | 'withdrawn'
 }
 
 interface CouponFormState {
@@ -192,6 +194,7 @@ export default function AdminCouponsPage() {
   const [issueMemo, setIssueMemo] = useState('')
   const [issuing, setIssuing] = useState(false)
   const [loadingMembers, setLoadingMembers] = useState(false)
+  const [memberLoadError, setMemberLoadError] = useState<string | null>(null)
 
   // 발급/사용 내역 모달
   const [historyModalCoupon, setHistoryModalCoupon] = useState<AdminCouponItem | null>(null)
@@ -364,29 +367,45 @@ export default function AdminCouponsPage() {
     else await fetchCoupons()
   }
 
+  const fetchMemberCandidates = useCallback(async () => {
+    setLoadingMembers(true)
+    setMemberLoadError(null)
+    try {
+      const res = await authFetch('/api/admin/members?status=active', { cache: 'no-store' })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.message || '회원 목록을 불러오지 못했습니다.')
+      }
+      const rawList = Array.isArray(json.items)
+        ? json.items
+        : Array.isArray(json.members)
+        ? json.members
+        : []
+      setMembers(
+        rawList.map((m: any) => ({
+          id: String(m.id),
+          name: typeof m.name === 'string' && m.name.trim() ? m.name.trim() : null,
+          email: typeof m.email === 'string' && m.email.trim() ? m.email.trim() : null,
+          validOrderCount: Number(m.validOrderCount ?? m.paidOrderCount ?? 0),
+          purchaseSegment: m.purchaseSegment || 'none',
+          accountStatus: m.accountStatus === 'withdrawn' ? 'withdrawn' : 'active',
+        }))
+      )
+    } catch (err: any) {
+      setMembers([])
+      setMemberLoadError(err?.message || '회원 목록 조회 중 서버 오류가 발생했습니다.')
+    } finally {
+      setLoadingMembers(false)
+    }
+  }, [])
+
   const openIssueModal = async (c: AdminCouponItem) => {
     setIssueModalCoupon(c)
     setSelectedUserIds([])
     setIssueMemo('')
     setMemberSearch('')
     setOnlyRepurchaseMembers(c.issue_type === 'repurchase')
-    setLoadingMembers(true)
-    try {
-      const res = await authFetch('/api/admin/members?pageSize=200', { cache: 'no-store' })
-      const json = await res.json().catch(() => null)
-      if (res.ok && json?.ok && Array.isArray(json.members)) {
-        setMembers(
-          json.members.map((m: any) => ({
-            id: m.id,
-            full_name: m.full_name || m.name || null,
-            email: m.email || null,
-            paidOrderCount: Number(m.paidOrderCount ?? m.orderCount ?? 0),
-          }))
-        )
-      }
-    } finally {
-      setLoadingMembers(false)
-    }
+    await fetchMemberCandidates()
   }
 
   const handleIssueSubmit = async () => {
@@ -434,11 +453,24 @@ export default function AdminCouponsPage() {
     }
   }
 
+  const getMemberIneligibleReason = (m: MemberCandidate, coupon: AdminCouponItem | null): string | null => {
+    if (!coupon) return null
+    if (m.accountStatus === 'withdrawn') return '탈퇴한 회원'
+    if (coupon.issue_type === 'first_purchase' && m.validOrderCount >= 1) {
+      return '첫 구매 전용 쿠폰 (구매 이력 있음)'
+    }
+    if (coupon.issue_type === 'repurchase' && m.validOrderCount < 1) {
+      return '재구매 전용 쿠폰 (구매 이력 없음)'
+    }
+    return null
+  }
+
+  const normalizedMemberSearch = memberSearch.trim().toLowerCase()
   const filteredMembers = members.filter((m) => {
-    if (onlyRepurchaseMembers && (m.paidOrderCount || 0) < 1) return false
-    if (memberSearch.trim()) {
-      const q = memberSearch.trim().toLowerCase()
-      return `${m.full_name || ''} ${m.email || ''}`.toLowerCase().includes(q)
+    if (onlyRepurchaseMembers && m.validOrderCount < 1) return false
+    if (normalizedMemberSearch) {
+      const hay = `${m.name || ''} ${m.email || ''}`.toLowerCase()
+      return hay.includes(normalizedMemberSearch)
     }
     return true
   })
@@ -650,48 +682,66 @@ export default function AdminCouponsPage() {
                         </button>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="flex items-center justify-end gap-1">
+                        <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => openEditModal(c)}
-                            className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/80"
+                            className="group relative p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/80"
                             title="수정"
+                            aria-label="쿠폰 수정"
                           >
                             <Pencil className="w-3.5 h-3.5" />
+                            <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#120720] border border-white/15 px-2 py-0.5 text-[10px] text-white opacity-0 group-hover:opacity-100 transition-opacity shadow-lg z-20">
+                              수정
+                            </span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleDuplicate(c)}
-                            className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/80"
+                            className="group relative p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/80"
                             title="복제"
+                            aria-label="쿠폰 복제"
                           >
                             <Copy className="w-3.5 h-3.5" />
+                            <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#120720] border border-white/15 px-2 py-0.5 text-[10px] text-white opacity-0 group-hover:opacity-100 transition-opacity shadow-lg z-20">
+                              복제
+                            </span>
                           </button>
                           {!c.is_archived && c.is_active && (
                             <button
                               type="button"
                               onClick={() => openIssueModal(c)}
-                              className="p-2 rounded-lg bg-[var(--accent-gold)]/15 hover:bg-[var(--accent-gold)]/25 text-[var(--accent-gold)]"
-                              title="회원 직접 발급"
+                              className="group relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--accent-gold)]/15 hover:bg-[var(--accent-gold)]/25 border border-[var(--accent-gold)]/30 text-[var(--accent-gold)] text-[11px] font-semibold whitespace-nowrap"
+                              title="쿠폰 발급"
+                              aria-label="쿠폰 발급"
                             >
-                              <Send className="w-3.5 h-3.5" />
+                              <Send className="w-3 h-3" />
+                              <span>쿠폰 발급</span>
                             </button>
                           )}
                           <button
                             type="button"
                             onClick={() => openHistoryModal(c)}
-                            className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/80"
+                            className="group relative p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/80"
                             title="발급·사용 내역"
+                            aria-label="발급·사용 내역"
                           >
                             <History className="w-3.5 h-3.5" />
+                            <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#120720] border border-white/15 px-2 py-0.5 text-[10px] text-white opacity-0 group-hover:opacity-100 transition-opacity shadow-lg z-20">
+                              발급·사용 내역
+                            </span>
                           </button>
                           <button
                             type="button"
                             onClick={() => handleArchiveOrDelete(c)}
-                            className="p-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300"
+                            className="group relative p-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-300"
                             title={hasHistory ? '보관 처리' : '삭제'}
+                            aria-label={hasHistory ? '쿠폰 보관 처리' : '쿠폰 삭제'}
                           >
                             {hasHistory ? <Archive className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" />}
+                            <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md bg-[#120720] border border-white/15 px-2 py-0.5 text-[10px] text-white opacity-0 group-hover:opacity-100 transition-opacity shadow-lg z-20">
+                              {hasHistory ? '보관' : '삭제'}
+                            </span>
                           </button>
                         </div>
                       </td>
@@ -1168,36 +1218,77 @@ export default function AdminCouponsPage() {
 
             <div className="max-h-60 overflow-y-auto space-y-1.5 border border-white/10 rounded-xl p-2 bg-black/20">
               {loadingMembers ? (
-                <div className="py-8 text-center text-xs text-white/50">회원 목록을 불러오는 중...</div>
+                <div className="py-8 flex items-center justify-center gap-2 text-xs text-white/55">
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-gold)]" />
+                  <span>회원 목록을 불러오는 중입니다...</span>
+                </div>
+              ) : memberLoadError ? (
+                <div className="py-6 px-4 text-center space-y-2.5">
+                  <p className="text-xs text-rose-300">회원 목록 조회 오류: {memberLoadError}</p>
+                  <button
+                    type="button"
+                    onClick={fetchMemberCandidates}
+                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] text-white"
+                  >
+                    다시 불러오기
+                  </button>
+                </div>
               ) : filteredMembers.length === 0 ? (
-                <div className="py-8 text-center text-xs text-white/50">조건에 맞는 회원이 없습니다.</div>
+                <div className="py-8 text-center text-xs text-white/50 space-y-1">
+                  <p>
+                    {normalizedMemberSearch
+                      ? `"${memberSearch.trim()}" 검색 결과가 없습니다.`
+                      : onlyRepurchaseMembers
+                      ? '구매 이력이 있는 회원이 없습니다.'
+                      : '등록된 활성 회원이 없습니다.'}
+                  </p>
+                  {onlyRepurchaseMembers && issueModalCoupon.issue_type !== 'repurchase' && (
+                    <p className="text-[11px] text-white/40">
+                      상단의 &ldquo;구매 이력 회원만&rdquo; 체크를 해제하면 전체 회원을 볼 수 있습니다.
+                    </p>
+                  )}
+                </div>
               ) : (
                 filteredMembers.map((m) => {
+                  const ineligibleReason = getMemberIneligibleReason(m, issueModalCoupon)
                   const checked = selectedUserIds.includes(m.id)
                   return (
                     <label
                       key={m.id}
-                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg cursor-pointer text-xs ${
-                        checked ? 'bg-[var(--accent-gold)]/15 border border-[var(--accent-gold)]/40' : 'hover:bg-white/5'
+                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs ${
+                        ineligibleReason
+                          ? 'opacity-55 cursor-not-allowed bg-white/[0.02]'
+                          : checked
+                          ? 'bg-[var(--accent-gold)]/15 border border-[var(--accent-gold)]/40 cursor-pointer'
+                          : 'hover:bg-white/5 cursor-pointer'
                       }`}
                     >
-                      <span className="flex items-center gap-2">
+                      <span className="flex items-center gap-2 min-w-0">
                         <input
                           type="checkbox"
+                          disabled={Boolean(ineligibleReason)}
                           checked={checked}
                           onChange={(e) => {
+                            if (ineligibleReason) return
                             setSelectedUserIds(
                               e.target.checked
                                 ? [...selectedUserIds, m.id]
                                 : selectedUserIds.filter((id) => id !== m.id)
                             )
                           }}
-                          className="accent-[#D4B2A7]"
+                          className="accent-[#D4B2A7] shrink-0"
                         />
-                        <span className="font-medium text-white">{m.full_name || '이름 미등록'}</span>
-                        <span className="text-white/50">{m.email}</span>
+                        <span className="font-medium text-white shrink-0">{m.name || '이름 미등록'}</span>
+                        <span className="text-white/55 truncate">{m.email || '이메일 없음'}</span>
                       </span>
-                      <span className="text-[11px] text-white/45">구매 {m.paidOrderCount || 0}건</span>
+                      <span className="flex items-center gap-2 shrink-0">
+                        {ineligibleReason && (
+                          <span className="px-2 py-0.5 rounded bg-rose-500/15 text-rose-200 text-[10px]">
+                            {ineligibleReason}
+                          </span>
+                        )}
+                        <span className="text-[11px] text-white/45">구매 {m.validOrderCount}건</span>
+                      </span>
                     </label>
                   )
                 })
