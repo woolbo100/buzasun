@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
+import RecommendedProductsSection from '@/components/shop/RecommendedProductsSection'
 import Reveal from '@/components/Reveal'
 import GlobalBackground from '@/components/GlobalBackground'
 import Link from 'next/link'
@@ -992,6 +993,8 @@ export default function BaekdohwaReportPage() {
 
             {/* 브랜드 시그니처 엔딩 섹션 (최종 구매 CTA 아래, 공통 푸터 위) */}
             <BrandSignatureEnding theme="love" />
+
+            <RecommendedProductsSection productSlug="baekdohwa-report" />
 
           </div>
         </div>

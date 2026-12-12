@@ -2,6 +2,7 @@
 
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
+import RecommendedProductsSection from '@/components/shop/RecommendedProductsSection'
 import Reveal from '@/components/Reveal'
 import GlobalBackground from '@/components/GlobalBackground'
 import BaekdohwaFlowerMark from '@/components/BaekdohwaFlowerMark'
@@ -761,6 +762,9 @@ export default function PhysicalProductDetail({
                 </Reveal>
               </div>
             </section>
+
+            {/* 추천 상품 영역 (미설정·비활성 시 자동 숨김) */}
+            <RecommendedProductsSection productSlug={productId} />
 
             {/* Policy Links */}
             <section className="pb-16 text-center">

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
+import RecommendedProductsSection from '@/components/shop/RecommendedProductsSection'
 import Reveal from '@/components/Reveal'
 import GlobalBackground from '@/components/GlobalBackground'
 import Link from 'next/link'
@@ -3468,6 +3469,8 @@ export default function ReunionSecretPage() {
                 <Link href="/refund" className="hover:text-[#C2A477] transition-colors">배송 및 환불정책</Link>
               </div>
             </section>
+
+            <RecommendedProductsSection productSlug="reunion-secret-method" />
 
           </div>
         </div>

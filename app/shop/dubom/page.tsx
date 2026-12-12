@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
+import RecommendedProductsSection from '@/components/shop/RecommendedProductsSection'
 import Reveal from '@/components/Reveal'
 import GlobalBackground from '@/components/GlobalBackground'
 import BaekdohwaFlowerMark from '@/components/BaekdohwaFlowerMark'
@@ -820,6 +821,8 @@ Golden Age가 아닌,
                 </div>
               </Reveal>
             </section>
+
+            <RecommendedProductsSection productSlug="dubom" />
 
           </div>
         </div>

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useParams } from 'next/navigation'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
+import RecommendedProductsSection from '@/components/shop/RecommendedProductsSection'
 import Reveal from '@/components/Reveal'
 import GlobalBackground from '@/components/GlobalBackground'
 import Link from 'next/link'
@@ -675,6 +676,8 @@ export default function DynamicReportPage() {
                 </div>
               </Reveal>
             </section>
+
+            <RecommendedProductsSection productSlug={slug} />
 
           </div>
         </div>

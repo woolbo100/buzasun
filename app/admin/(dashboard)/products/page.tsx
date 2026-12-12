@@ -12,6 +12,7 @@ import {
 import Image from "next/image";
 import EbookBundleManager from "@/components/admin/EbookBundleManager";
 import ProductOptionsAddonsEditor from "@/components/admin/ProductOptionsAddonsEditor";
+import ProductRecommendationsEditor from "@/components/admin/ProductRecommendationsEditor";
 import AdminDateTimeInput from "@/components/admin/AdminDateTimeInput";
 import { isoToKstDateTimeLocal, kstDateTimeLocalToIso, resolveEffectiveProductPricing } from "@/lib/pricing";
 
@@ -750,10 +751,13 @@ export default function AdminProductsPage() {
 
                 {/* [신규 상품 옵션(추가금액·품절) 및 추가 구매 상품 관리 - 기존 상품 수정 시] */}
                 {editingId ? (
-                  <ProductOptionsAddonsEditor productId={editingId} />
+                  <>
+                    <ProductOptionsAddonsEditor productId={editingId} />
+                    <ProductRecommendationsEditor productId={editingId} />
+                  </>
                 ) : (
                   <div className="p-4 rounded-xl bg-white/[0.02] border border-white/10 text-xs text-white/40">
-                    ※ 신규 상품을 먼저 등록한 뒤 수정 화면에서 옵션 추가 금액 및 추가 구매 상품 연결을 자유롭게 설정할 수 있습니다.
+                    ※ 신규 상품을 먼저 등록한 뒤 수정 화면에서 옵션 추가 금액, 추가 구매 상품 및 추천 상품 연결을 자유롭게 설정할 수 있습니다.
                   </div>
                 )}
 

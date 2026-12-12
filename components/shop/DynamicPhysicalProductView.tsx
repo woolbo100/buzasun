@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, ShoppingBag } from 'lucide-react'
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
+import RecommendedProductsSection from '@/components/shop/RecommendedProductsSection'
 import GlobalBackground from '@/components/GlobalBackground'
 import InactiveProductBanner from '@/components/InactiveProductBanner'
 import ProductOptionDropdown, { type UnifiedProductOption } from '@/components/ProductOptionDropdown'
@@ -273,6 +274,8 @@ export default function DynamicPhysicalProductView({
                   <li>개봉 후 단순 변심에 의한 교환·반품은 제한될 수 있습니다.</li>
                 </ul>
               </div>
+
+              <RecommendedProductsSection productSlug={product.slug || product.product_id || product.id} />
             </div>
           </section>
         </div>
