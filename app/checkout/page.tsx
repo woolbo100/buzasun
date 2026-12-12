@@ -52,6 +52,8 @@ function CheckoutContent() {
 
   // 쿠폰 상태 (회원 보유 쿠폰 선택 + 코드 입력 / 비회원 공용 코드 입력)
   const [myAvailableCoupons, setMyAvailableCoupons] = useState<MyCouponViewItem[]>([])
+  const [couponLoadError, setCouponLoadError] = useState<string | null>(null)
+  const [couponLoadingList, setCouponLoadingList] = useState(false)
   const [selectedUserCouponId, setSelectedUserCouponId] = useState('')
   const [couponCodeInput, setCouponCodeInput] = useState('')
   const [couponApplying, setCouponApplying] = useState(false)
@@ -389,6 +391,66 @@ function CheckoutContent() {
     setFormData(prev => ({ ...prev, [name]: value }))
   }
 
+  const loadMyAvailableCoupons = async () => {
+    if (buyerType !== 'member' || !user) {
+      setMyAvailableCoupons([])
+      setSelectedUserCouponId('')
+      setCouponLoadError(null)
+      return
+    }
+    setCouponLoadingList(true)
+    setCouponLoadError(null)
+    try {
+      const { data: s } = await supabase.auth.getSession()
+      const token = s.session?.access_token
+      if (!token) {
+        setMyAvailableCoupons([])
+        return
+      }
+      const res = await fetch('/api/mypage/coupons', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.ok || !Array.isArray(json.coupons)) {
+        throw new Error(json?.message || '보유 쿠폰 목록을 불러오지 못했습니다.')
+      }
+      const safeCoupons = (json.coupons as MyCouponViewItem[]).filter(
+        (c) => Boolean(c && c.userCouponId && c.status === 'available')
+      )
+      setMyAvailableCoupons(safeCoupons)
+    } catch (err: any) {
+      setMyAvailableCoupons([])
+      setCouponLoadError(err?.message || '보유 쿠폰 목록을 불러오지 못했습니다.')
+    } finally {
+      setCouponLoadingList(false)
+    }
+  }
+
+  // React Hook 규칙 준수: 모든 useEffect는 반드시 early return(if (loading)) 위쪽에 배치
+  useEffect(() => {
+    let active = true
+    if (buyerType !== 'member' || !user) {
+      setMyAvailableCoupons([])
+      setSelectedUserCouponId('')
+      setCouponLoadError(null)
+      return
+    }
+    ;(async () => {
+      if (!active) return
+      await loadMyAvailableCoupons()
+    })()
+    return () => {
+      active = false
+    }
+  }, [buyerType, user])
+
+  // 수량·구매방식·장바구니 구성이 바뀌면 적용된 쿠폰 초기화하여 오계산 방지
+  useEffect(() => {
+    setAppliedCoupon(null)
+    setCouponError(null)
+  }, [quantity, buyerType, isCart, cartItems.length])
+
   if (loading) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
@@ -442,44 +504,6 @@ function CheckoutContent() {
     : 0
   const couponDiscountAmount = appliedCoupon?.discountAmount ?? 0
   const finalTotalAmount = Math.max(0, productSubtotal + currentShippingFee - couponDiscountAmount)
-
-  // 로그인 회원의 사용 가능 쿠폰 목록 조회
-  useEffect(() => {
-    if (buyerType !== 'member' || !user) {
-      setMyAvailableCoupons([])
-      setSelectedUserCouponId('')
-      return
-    }
-    let cancelled = false
-    ;(async () => {
-      try {
-        const { data: s } = await supabase.auth.getSession()
-        const token = s.session?.access_token
-        if (!token) return
-        const res = await fetch('/api/mypage/coupons', {
-          headers: { Authorization: `Bearer ${token}` },
-          cache: 'no-store',
-        })
-        const json = await res.json().catch(() => null)
-        if (!cancelled && res.ok && json?.ok && Array.isArray(json.coupons)) {
-          setMyAvailableCoupons(
-            (json.coupons as MyCouponViewItem[]).filter((c) => c.status === 'available')
-          )
-        }
-      } catch {
-        // ignore
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [buyerType, user])
-
-  // 수량·구매방식·장바구니 구성이 바뀌면 적용된 쿠폰 초기화하여 오계산 방지
-  useEffect(() => {
-    setAppliedCoupon(null)
-    setCouponError(null)
-  }, [quantity, buyerType, isCart, cartItems.length])
 
   const buildValidateItemsPayload = () => {
     if (isCart) {
@@ -1999,6 +2023,20 @@ const PAYMENT_MAINTENANCE_MODE = false;
                   </button>
                 )}
               </div>
+
+              {buyerType === 'member' && user && couponLoadError && (
+                <div className="flex items-center justify-between gap-2 p-3 rounded-xl bg-[#FFF5F5] border border-[#E5B4B4] text-[12px] text-[#8A2432]">
+                  <span>{couponLoadError} (쿠폰 없이 결제를 계속하실 수 있습니다.)</span>
+                  <button
+                    type="button"
+                    disabled={couponLoadingList}
+                    onClick={loadMyAvailableCoupons}
+                    className="px-2.5 py-1 rounded-lg bg-[#6E2334] text-[#FAF8F3] font-semibold shrink-0 disabled:opacity-50"
+                  >
+                    다시 시도
+                  </button>
+                </div>
+              )}
 
               {buyerType === 'member' && user && myAvailableCoupons.length > 0 && (
                 <div className="space-y-1.5">
