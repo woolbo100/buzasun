@@ -4,6 +4,7 @@ import {
   ALL_FUNNEL_EVENTS,
   MARKETING_FUNNEL_DEFAULT_BRAND,
   buildFunnelDedupKeyPure,
+  parseSanitizedAttributionHeaderPure,
   resolveFunnelChannelAndLumoraPure,
   sanitizeFunnelPathPure,
   type MarketingFunnelEventType,
@@ -40,6 +41,7 @@ export interface RecordFunnelEventParams {
   brand?: string
   eventType: MarketingFunnelEventType
   visitorSeed: string
+  visitorHashOverride?: string | null
   userId?: string | null
   buyerType?: 'member' | 'guest'
   path?: string | null
@@ -79,7 +81,10 @@ export async function recordMarketingFunnelEventSafe(
     }
 
     const brand = params.brand || MARKETING_FUNNEL_DEFAULT_BRAND
-    const visitorHash = hashFunnelVisitorSeed(params.visitorSeed || 'anonymous')
+    const visitorHash =
+      params.visitorHashOverride && /^[a-f0-9]{16,64}$/i.test(params.visitorHashOverride)
+        ? params.visitorHashOverride
+        : hashFunnelVisitorSeed(params.visitorSeed || 'anonymous')
     const safePath = sanitizeFunnelPathPure(params.path)
     const contentSlug = sanitizeUtmToken(params.contentSlug, 100)
     const productId = sanitizeUtmToken(params.productId, 100)
@@ -167,10 +172,62 @@ export async function recordMarketingFunnelEventSafe(
 }
 
 /**
+ * 주문 생성(/api/orders/prepare, /api/orders/bank-transfer) 직후 체크아웃 귀속 스냅샷을
+ * order_id가 연결된 begin_checkout 이벤트로 비차단 저장한다.
+ * - 회원·비회원 모두 결제 시점의 정확한 visitor_hash와 검증된 UTM·루모라 유입 정보를 고정한다.
+ * - 이후 PG 승인·웹훅·무통장 입금확인 어디에서 결제가 완료되어도 동일한 귀속 기준이 일관되게 적용된다.
+ * - MARKETING_FUNNEL_ENABLED가 OFF이면 아무것도 기록하지 않으며, 오류가 나도 주문을 방해하지 않는다.
+ */
+export async function recordPreparedOrderCheckoutFunnelSafe(params: {
+  orderId: string
+  isTestOrder?: boolean
+  userId?: string | null
+  buyerType: 'member' | 'guest'
+  visitorSeed: string
+  productId?: string | null
+  amount?: number | null
+  rawAttributionHeader?: string | null
+  brand?: string
+}): Promise<{ recorded: boolean; deduplicated?: boolean; disabled?: boolean }> {
+  if (params.isTestOrder || !params.orderId) {
+    return { recorded: false }
+  }
+  if (!isMarketingFunnelEnabled()) {
+    return { recorded: false, disabled: true }
+  }
+  try {
+    const attr = parseSanitizedAttributionHeaderPure(params.rawAttributionHeader)
+    return await recordMarketingFunnelEventSafe({
+      brand: params.brand || MARKETING_FUNNEL_DEFAULT_BRAND,
+      eventType: 'begin_checkout',
+      visitorSeed: params.visitorSeed,
+      userId: params.userId || null,
+      buyerType: params.buyerType,
+      path: '/checkout',
+      productId: params.productId || null,
+      utmSource: attr?.utmSource || null,
+      utmMedium: attr?.utmMedium || null,
+      utmCampaign: attr?.utmCampaign || null,
+      utmContent: attr?.utmContent || null,
+      utmTerm: attr?.utmTerm || null,
+      lumoraTestKey: attr?.lumoraTestKey || null,
+      referralCode: attr?.referralCode || null,
+      referrerHost: attr?.referrerHost || null,
+      orderId: params.orderId,
+      amount: typeof params.amount === 'number' ? params.amount : null,
+    })
+  } catch {
+    return { recorded: false }
+  }
+}
+
+/**
  * 서버 검증 완료된 결제(PG 승인·웹훅·무통장 입금확인)에서만 호출되는 구매 완료 퍼널 이벤트.
  * - 테스트 주문(isTestOrder === true)은 제외한다.
  * - dedup_key = purchase:<orderId> 로 웹훅/클라이언트 중복 호출 시 멱등성을 100% 보장한다.
- * - 기존 CRM 유입(crm_attributions) 및 추천인 스냅샷과 안전하게 결합하며, 결제 흐름을 절대 방해하지 않는다.
+ * - 1순위: 주문 생성 시점에 기록된 해당 order_id의 begin_checkout 스냅샷(정확한 visitor_hash + 검증된 UTM)을 재사용한다.
+ *   (비회원 구매 및 이미 로그인된 회원의 최근 루모라 유입을 타 브라우저·타 방문 혼입 없이 일관되게 귀속)
+ * - 2순위(폴백): 기존 CRM 유입(crm_attributions) 및 추천인 원장(affiliate_order_commissions)을 보강 참조한다.
  */
 export async function recordPurchaseCompleteFunnelEventSafe(params: {
   orderId: string
@@ -196,15 +253,43 @@ export async function recordPurchaseCompleteFunnelEventSafe(params: {
       return { recorded: false }
     }
 
-    // 기존 CRM 유입 및 추천인 원장에서 캠페인·UTM·추천코드 보강 (실패 시 무시)
+    let visitorHashOverride: string | null = null
     let utmSource: string | null = null
     let utmMedium: string | null = null
     let utmCampaign: string | null = null
     let utmContent: string | null = null
     let utmTerm: string | null = null
+    let lumoraTestKey: string | null = null
     let referralCode: string | null = null
+    let referrerHost: string | null = null
 
-    if (order.user_id) {
+    // 1순위: 동일 order_id의 체크아웃 시점 귀속 스냅샷 우선 사용 (PG 승인·웹훅·무통장 공통)
+    const { data: checkoutSnap } = await admin
+      .from('marketing_funnel_events')
+      .select(
+        'visitor_hash, utm_source, utm_medium, utm_campaign, utm_content, utm_term, lumora_test_key, referral_code, referrer_host'
+      )
+      .eq('brand', brand)
+      .eq('order_id', params.orderId)
+      .eq('event_type', 'begin_checkout')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (checkoutSnap) {
+      visitorHashOverride = checkoutSnap.visitor_hash || null
+      utmSource = checkoutSnap.utm_source || null
+      utmMedium = checkoutSnap.utm_medium || null
+      utmCampaign = checkoutSnap.utm_campaign || null
+      utmContent = checkoutSnap.utm_content || null
+      utmTerm = checkoutSnap.utm_term || null
+      lumoraTestKey = checkoutSnap.lumora_test_key || null
+      referralCode = checkoutSnap.referral_code || null
+      referrerHost = checkoutSnap.referrer_host || null
+    }
+
+    // 2순위(폴백): 체크아웃 스냅샷에 UTM이 없는 회원 주문만 CRM 유입 원장 참조
+    if (!utmSource && !referrerHost && order.user_id) {
       const { data: crmAttr } = await admin
         .from('crm_attributions')
         .select('utm_source, utm_medium, utm_campaign, utm_content, utm_term, referral_code')
@@ -217,7 +302,7 @@ export async function recordPurchaseCompleteFunnelEventSafe(params: {
         utmCampaign = crmAttr.utm_campaign || null
         utmContent = crmAttr.utm_content || null
         utmTerm = crmAttr.utm_term || null
-        referralCode = crmAttr.referral_code || null
+        if (!referralCode) referralCode = crmAttr.referral_code || null
       }
     }
 
@@ -235,6 +320,7 @@ export async function recordPurchaseCompleteFunnelEventSafe(params: {
       brand,
       eventType: 'purchase_complete',
       visitorSeed: order.user_id ? `user:${order.user_id}` : `order:${order.id}`,
+      visitorHashOverride,
       userId: order.user_id || null,
       buyerType: order.buyer_type === 'member' || order.user_id ? 'member' : 'guest',
       path: '/order-success',
@@ -244,7 +330,9 @@ export async function recordPurchaseCompleteFunnelEventSafe(params: {
       utmCampaign,
       utmContent,
       utmTerm,
+      lumoraTestKey,
       referralCode,
+      referrerHost,
       orderId: order.id,
       amount: Number(order.total_amount || 0),
     })

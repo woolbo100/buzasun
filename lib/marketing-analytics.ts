@@ -12,6 +12,8 @@
  * - 개인정보(이메일·전화번호·이름 등)는 분석 결과에 절대 포함하지 않는다.
  */
 
+import { classifyLumoraArrivalTypePure } from './marketing-funnel'
+
 export type AnalyticsPeriodPreset =
   | 'today'
   | 'yesterday'
@@ -519,6 +521,7 @@ export interface MarketingAnalyticsRawInput {
     'orders' | 'funnel' | 'crm' | 'newsletter' | 'affiliate' | 'profiles',
     string
   >>
+  paginationTruncatedDomains?: string[]
 }
 
 // ============================================================================
@@ -625,6 +628,7 @@ export interface MarketingAnalyticsResult {
     lumora: DataSectionStatus
   }
   sectionErrors: MarketingAnalyticsRawInput['sectionErrors']
+  paginationTruncatedDomains: string[]
   overview: {
     uniqueEventSessions: number | null
     uniqueEventSessionsDelta: number | null
@@ -786,6 +790,22 @@ export interface MarketingAnalyticsResult {
     conversionRate: number | null
     byTestKey: Array<{
       testKey: string
+      uniqueSessions: number
+      productViews: number
+      attributedOrders: number
+      attributedNetSales: number
+    }>
+    byBlogPost: Array<{
+      blogSlug: string
+      campaign: string
+      uniqueSessions: number
+      productViews: number
+      attributedOrders: number
+      attributedNetSales: number
+    }>
+    byLeadMagnet: Array<{
+      campaign: string
+      blogSlug: string
       uniqueSessions: number
       productViews: number
       attributedOrders: number
@@ -1333,7 +1353,7 @@ export function computeMarketingAnalyticsPure(
     .sort((a, b) => b.netRevenue - a.netRevenue || b.clicks - a.clicks)
     .slice(0, 10)
 
-  // 9. 루모라(www.lumoracode.kr) → 백도화 유입 전용 분석
+  // 9. 루모라(www.lumoracode.kr) → 백도화 유입 전용 분석 (무료 테스트 / 블로그 / 무료 전자책 3유형 분리)
   const lumoraEvents = curEvents.filter(
     (e) =>
       classifyMarketingChannelPure({
@@ -1350,29 +1370,75 @@ export function computeMarketingAnalyticsPure(
     string,
     { sessions: Set<string>; productViews: number; orderIds: Set<string> }
   >()
+  const lumoraBlogMap = new Map<
+    string,
+    { blogSlug: string; campaign: string; sessions: Set<string>; productViews: number; orderIds: Set<string> }
+  >()
+  const lumoraLeadMagnetMap = new Map<
+    string,
+    { campaign: string; blogSlug: string; sessions: Set<string>; productViews: number; orderIds: Set<string> }
+  >()
   const lumoraCampaignMap = new Map<string, { sessions: Set<string>; orderIds: Set<string> }>()
   const lumoraProductViewsMap = new Map<string, number>()
 
   for (const e of lumoraEvents) {
-    const tk = e.lumora_test_key || '미지정'
-    const tb = lumoraTestMap.get(tk) || { sessions: new Set(), productViews: 0, orderIds: new Set() }
-    tb.sessions.add(e.visitor_hash)
-    if (e.event_type === 'product_view') {
-      tb.productViews++
-      if (e.product_id) {
-        lumoraProductViewsMap.set(e.product_id, (lumoraProductViewsMap.get(e.product_id) || 0) + 1)
-      }
+    const arrivalType = classifyLumoraArrivalTypePure({
+      utmMedium: e.utm_medium,
+      utmCampaign: e.utm_campaign,
+    })
+    const isVerifiedPurchase = Boolean(
+      e.event_type === 'purchase_complete' && e.order_id && liveOrderById.has(e.order_id)
+    )
+    if (e.event_type === 'product_view' && e.product_id) {
+      lumoraProductViewsMap.set(e.product_id, (lumoraProductViewsMap.get(e.product_id) || 0) + 1)
     }
-    if (e.event_type === 'purchase_complete' && e.order_id && liveOrderById.has(e.order_id)) {
+    if (isVerifiedPurchase && e.order_id) {
       lumoraOrderIds.add(e.order_id)
-      tb.orderIds.add(e.order_id)
     }
-    lumoraTestMap.set(tk, tb)
+
+    if (arrivalType === 'free_test') {
+      const tk = e.lumora_test_key || e.utm_content || '미지정'
+      const tb = lumoraTestMap.get(tk) || { sessions: new Set(), productViews: 0, orderIds: new Set() }
+      tb.sessions.add(e.visitor_hash)
+      if (e.event_type === 'product_view') tb.productViews++
+      if (isVerifiedPurchase && e.order_id) tb.orderIds.add(e.order_id)
+      lumoraTestMap.set(tk, tb)
+    } else if (arrivalType === 'lead_magnet') {
+      const camp = e.utm_campaign || 'lead_magnet_미지정'
+      const blogSlug = e.utm_content || '미지정'
+      const key = `${camp}::${blogSlug}`
+      const lb = lumoraLeadMagnetMap.get(key) || {
+        campaign: camp,
+        blogSlug,
+        sessions: new Set(),
+        productViews: 0,
+        orderIds: new Set(),
+      }
+      lb.sessions.add(e.visitor_hash)
+      if (e.event_type === 'product_view') lb.productViews++
+      if (isVerifiedPurchase && e.order_id) lb.orderIds.add(e.order_id)
+      lumoraLeadMagnetMap.set(key, lb)
+    } else if (arrivalType === 'blog') {
+      const blogSlug = e.utm_content || '미지정'
+      const camp = e.utm_campaign || '미지정'
+      const key = `${blogSlug}::${camp}`
+      const bb = lumoraBlogMap.get(key) || {
+        blogSlug,
+        campaign: camp,
+        sessions: new Set(),
+        productViews: 0,
+        orderIds: new Set(),
+      }
+      bb.sessions.add(e.visitor_hash)
+      if (e.event_type === 'product_view') bb.productViews++
+      if (isVerifiedPurchase && e.order_id) bb.orderIds.add(e.order_id)
+      lumoraBlogMap.set(key, bb)
+    }
 
     const camp = e.utm_campaign || '미지정'
     const cb = lumoraCampaignMap.get(camp) || { sessions: new Set(), orderIds: new Set() }
     cb.sessions.add(e.visitor_hash)
-    if (e.event_type === 'purchase_complete' && e.order_id && liveOrderById.has(e.order_id)) {
+    if (isVerifiedPurchase && e.order_id) {
       cb.orderIds.add(e.order_id)
     }
     lumoraCampaignMap.set(camp, cb)
@@ -1384,21 +1450,45 @@ export function computeMarketingAnalyticsPure(
     if (ord) lumoraNetSales += ord.money.netAmount
   }
 
+  const sumOrderIdsNet = (orderIds: Set<string>) => {
+    let net = 0
+    for (const oid of orderIds) {
+      const ord = liveOrderById.get(oid)
+      if (ord) net += ord.money.netAmount
+    }
+    return net
+  }
+
   const lumoraByTestKey = [...lumoraTestMap.entries()]
-    .map(([testKey, b]) => {
-      let net = 0
-      for (const oid of b.orderIds) {
-        const ord = liveOrderById.get(oid)
-        if (ord) net += ord.money.netAmount
-      }
-      return {
-        testKey,
-        uniqueSessions: b.sessions.size,
-        productViews: b.productViews,
-        attributedOrders: b.orderIds.size,
-        attributedNetSales: net,
-      }
-    })
+    .map(([testKey, b]) => ({
+      testKey,
+      uniqueSessions: b.sessions.size,
+      productViews: b.productViews,
+      attributedOrders: b.orderIds.size,
+      attributedNetSales: sumOrderIdsNet(b.orderIds),
+    }))
+    .sort((a, b) => b.uniqueSessions - a.uniqueSessions)
+
+  const lumoraByBlogPost = [...lumoraBlogMap.values()]
+    .map((b) => ({
+      blogSlug: b.blogSlug,
+      campaign: b.campaign,
+      uniqueSessions: b.sessions.size,
+      productViews: b.productViews,
+      attributedOrders: b.orderIds.size,
+      attributedNetSales: sumOrderIdsNet(b.orderIds),
+    }))
+    .sort((a, b) => b.uniqueSessions - a.uniqueSessions)
+
+  const lumoraByLeadMagnet = [...lumoraLeadMagnetMap.values()]
+    .map((b) => ({
+      campaign: b.campaign,
+      blogSlug: b.blogSlug,
+      uniqueSessions: b.sessions.size,
+      productViews: b.productViews,
+      attributedOrders: b.orderIds.size,
+      attributedNetSales: sumOrderIdsNet(b.orderIds),
+    }))
     .sort((a, b) => b.uniqueSessions - a.uniqueSessions)
 
   const lumoraByCampaign = [...lumoraCampaignMap.entries()]
@@ -1451,6 +1541,7 @@ export function computeMarketingAnalyticsPure(
             : 'no_data',
     },
     sectionErrors: errs,
+    paginationTruncatedDomains: input.paginationTruncatedDomains || [],
     overview: {
       uniqueEventSessions: funnelHasData || safetySwitches.funnelCollectionEnabled ? curUniqueSessions.size : null,
       uniqueEventSessionsDelta:
@@ -1623,6 +1714,8 @@ export function computeMarketingAnalyticsPure(
       attributedNetSales: lumoraNetSales,
       conversionRate: calculateSafeRatePercentPure(lumoraOrderIds.size, lumoraSessions.size),
       byTestKey: lumoraByTestKey,
+      byBlogPost: lumoraByBlogPost,
+      byLeadMagnet: lumoraByLeadMagnet,
       byCampaign: lumoraByCampaign,
       topViewedProducts: lumoraTopViewedProducts,
       boundaryNote:

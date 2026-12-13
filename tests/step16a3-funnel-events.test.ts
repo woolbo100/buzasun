@@ -24,18 +24,38 @@ async function runTest(name: string, fn: () => void | Promise<void>) {
 }
 
 async function main() {
-  // 1. 루모라 유입 식별 및 CRM 채널 정규화
-  await runTest('1. 루모라 유입(utm_source 또는 lumoracode.kr 리퍼러)을 정확히 식별하고 테스트 키를 추출한다', () => {
-    const byUtm = resolveFunnelChannelAndLumoraPure({
+  // 1. 루모라 유입 식별 및 CRM 채널 정규화 (STEP 19-A: test_result만 lumora_test_key 저장, blog/lead_magnet 차단)
+  await runTest('1. 루모라 유입(무료 테스트·블로그·무료 전자책)을 정확히 식별하고 test_result만 테스트 키를 추출한다', () => {
+    const byTest = resolveFunnelChannelAndLumoraPure({
       utmSource: 'lumora',
       utmMedium: 'test_result',
-      utmCampaign: 'love_attachment_test',
+      utmCampaign: 'love_test_cta',
+      utmContent: 'love_attachment',
     })
-    assert.equal(byUtm.sourceChannel, 'lumora')
-    assert.equal(byUtm.lumoraTestKey, 'love_attachment_test')
+    assert.equal(byTest.sourceChannel, 'lumora')
+    assert.equal(byTest.lumoraTestKey, 'love_attachment')
+
+    const byBlog = resolveFunnelChannelAndLumoraPure({
+      utmSource: 'lumora',
+      utmMedium: 'blog',
+      utmCampaign: 'blog_reunion_guide',
+      utmContent: 'why-reunion-feels-anxious',
+    })
+    assert.equal(byBlog.sourceChannel, 'lumora')
+    assert.equal(byBlog.lumoraTestKey, null)
+
+    const byLeadMagnet = resolveFunnelChannelAndLumoraPure({
+      utmSource: 'lumora',
+      utmMedium: 'blog',
+      utmCampaign: 'lead_magnet_love_pdf',
+      utmContent: 'love-pattern-post',
+    })
+    assert.equal(byLeadMagnet.sourceChannel, 'lumora')
+    assert.equal(byLeadMagnet.lumoraTestKey, null)
 
     const byReferer = resolveFunnelChannelAndLumoraPure({
       referrerHost: 'www.lumoracode.kr',
+      utmMedium: 'test_result',
       utmContent: 'aura_type_03',
     })
     assert.equal(byReferer.sourceChannel, 'lumora')

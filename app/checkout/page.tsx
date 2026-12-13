@@ -17,6 +17,7 @@ import PaymentMethodModal from '@/components/checkout/PaymentMethodModal'
 import { ChevronDown, ShieldCheck, Lock, Minus, Plus, Info, Search, Ticket, X } from 'lucide-react'
 import { calculateShippingFee, DEFAULT_SHIPPING_POLICY, type ShippingPolicy } from '@/lib/pricing'
 import { formatCouponBenefit, type MyCouponViewItem } from '@/lib/coupon'
+import { buildAttributionRequestHeaderValue } from '@/lib/client/marketing-funnel-client'
 
 // TypeScript를 위한 전역 객체 선언
 declare global {
@@ -774,9 +775,11 @@ const PAYMENT_MAINTENANCE_MODE = false;
     const guestProof = effectiveBuyerType === 'guest' ? getOrCreateGuestProof() : undefined;
     const idempotencyKey = getOrCreateOrderIdempotencyKey();
 
+    const attributionHeader = buildAttributionRequestHeaderValue();
     const authHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
       ...(memberAccessToken ? { Authorization: `Bearer ${memberAccessToken}` } : {}),
+      ...(attributionHeader ? { 'x-bdh-attribution': attributionHeader } : {}),
     };
 
     const baseOrderBody = {

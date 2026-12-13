@@ -370,11 +370,18 @@ export default function AdminMarketingAnalyticsPage() {
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5 text-xs text-white/65 space-y-1.5">
             <p className="font-semibold text-white/90 flex items-center gap-1.5">
               <Info className="w-3.5 h-3.5 text-[var(--accent-gold)]" />
-              데이터 집계 원칙
+              데이터 집계 원칙 및 지표 기준
             </p>
             <p>• 모든 매출·주문·환불은 실제 결제 검증된 orders/payments 원장 기준이며, 퍼널 구매 이벤트와 중복 합산하지 않습니다.</p>
+            <p>• 고유 방문자(해시)는 회원 ID 또는 익명 IP·브라우저 조합 해시 기준이므로, 기기 변경·공용 네트워크 환경에 따라 실제 사람 수와 다를 수 있습니다.</p>
+            <p>• 구매 전환율은 (검증된 구매 완료 고유 방문자 수 ÷ 해당 단계/채널 고유 방문자 수) 기준으로 계산합니다.</p>
             <p>• 광고비·ROAS·CAC 등 비용 데이터와 GA4 외부 방문자 수는 현재 서버 연동 대상이 아니므로 임의로 추정 표시하지 않습니다.</p>
           </div>
+          {d.paginationTruncatedDomains.length > 0 && (
+            <div className="rounded-2xl border border-rose-400/35 bg-rose-500/10 px-5 py-3.5 text-xs text-rose-200">
+              조회 안전 상한에 도달한 영역이 있어 일부 과거 행이 제외되었습니다 ({d.paginationTruncatedDomains.join(', ')}). 더 짧은 기간으로 나누어 조회해 주세요.
+            </div>
+          )}
         </section>
       )}
 
@@ -391,12 +398,12 @@ export default function AdminMarketingAnalyticsPage() {
               <thead className="bg-white/5 text-white/70">
                 <tr>
                   <th className="px-4 py-3">유입 채널</th>
-                  <th className="px-4 py-3 text-right">고유 유입 세션</th>
+                  <th className="px-4 py-3 text-right">고유 방문자(해시)</th>
                   <th className="px-4 py-3 text-right">퍼널 이벤트 수</th>
                   <th className="px-4 py-3 text-right">CRM 유입 고객</th>
                   <th className="px-4 py-3 text-right">귀속 구매 건수</th>
                   <th className="px-4 py-3 text-right">귀속 순매출</th>
-                  <th className="px-4 py-3 text-right">세션 전환율</th>
+                  <th className="px-4 py-3 text-right">구매 전환율 (구매/방문자)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/5">
@@ -426,36 +433,103 @@ export default function AdminMarketingAnalyticsPage() {
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <KpiCard label="루모라 유입 세션" value={formatNum(d.lumora.uniqueSessions, '세션')} />
+              <KpiCard label="루모라 고유 방문자(해시)" value={formatNum(d.lumora.uniqueSessions, '명')} />
               <KpiCard label="귀속 구매 건수" value={formatNum(d.lumora.attributedOrders, '건')} />
               <KpiCard label="귀속 순매출" value={formatWon(d.lumora.attributedNetSales)} />
-              <KpiCard label="루모라 전환율" value={formatRate(d.lumora.conversionRate)} />
+              <KpiCard label="루모라 전환율 (구매/방문자)" value={formatRate(d.lumora.conversionRate)} />
             </div>
 
             {d.lumora.byTestKey.length > 0 && (
-              <div className="overflow-x-auto rounded-xl border border-white/10 bg-black/20">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-white/5 text-white/70">
-                    <tr>
-                      <th className="px-4 py-2.5">루모라 테스트 키 (lumora_test_key)</th>
-                      <th className="px-4 py-2.5 text-right">유입 세션</th>
-                      <th className="px-4 py-2.5 text-right">상품 조회</th>
-                      <th className="px-4 py-2.5 text-right">귀속 구매</th>
-                      <th className="px-4 py-2.5 text-right">귀속 매출</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {d.lumora.byTestKey.map((item) => (
-                      <tr key={item.testKey}>
-                        <td className="px-4 py-2.5 font-mono text-white">{item.testKey}</td>
-                        <td className="px-4 py-2.5 text-right">{item.uniqueSessions}</td>
-                        <td className="px-4 py-2.5 text-right">{item.productViews}</td>
-                        <td className="px-4 py-2.5 text-right">{item.attributedOrders}</td>
-                        <td className="px-4 py-2.5 text-right">{formatWon(item.attributedNetSales)}</td>
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-white/85">① 무료 테스트별 유입 (utm_medium=test_result)</p>
+                <div className="overflow-x-auto rounded-xl border border-white/10 bg-black/20">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-white/5 text-white/70">
+                      <tr>
+                        <th className="px-4 py-2.5">무료 테스트 키 (lumora_test_key)</th>
+                        <th className="px-4 py-2.5 text-right">고유 방문자(해시)</th>
+                        <th className="px-4 py-2.5 text-right">상품 조회</th>
+                        <th className="px-4 py-2.5 text-right">귀속 구매</th>
+                        <th className="px-4 py-2.5 text-right">귀속 매출</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {d.lumora.byTestKey.map((item) => (
+                        <tr key={item.testKey}>
+                          <td className="px-4 py-2.5 font-mono text-white">{item.testKey}</td>
+                          <td className="px-4 py-2.5 text-right">{item.uniqueSessions}</td>
+                          <td className="px-4 py-2.5 text-right">{item.productViews}</td>
+                          <td className="px-4 py-2.5 text-right">{item.attributedOrders}</td>
+                          <td className="px-4 py-2.5 text-right">{formatWon(item.attributedNetSales)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {d.lumora.byBlogPost.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-white/85">② 루모라 블로그 게시글별 유입 (utm_medium=blog)</p>
+                <div className="overflow-x-auto rounded-xl border border-white/10 bg-black/20">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-white/5 text-white/70">
+                      <tr>
+                        <th className="px-4 py-2.5">블로그 게시글 slug (utm_content)</th>
+                        <th className="px-4 py-2.5">캠페인</th>
+                        <th className="px-4 py-2.5 text-right">고유 방문자(해시)</th>
+                        <th className="px-4 py-2.5 text-right">상품 조회</th>
+                        <th className="px-4 py-2.5 text-right">귀속 구매</th>
+                        <th className="px-4 py-2.5 text-right">귀속 매출</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {d.lumora.byBlogPost.map((item) => (
+                        <tr key={`${item.blogSlug}-${item.campaign}`}>
+                          <td className="px-4 py-2.5 font-mono text-white">{item.blogSlug}</td>
+                          <td className="px-4 py-2.5 text-white/70">{item.campaign}</td>
+                          <td className="px-4 py-2.5 text-right">{item.uniqueSessions}</td>
+                          <td className="px-4 py-2.5 text-right">{item.productViews}</td>
+                          <td className="px-4 py-2.5 text-right">{item.attributedOrders}</td>
+                          <td className="px-4 py-2.5 text-right">{formatWon(item.attributedNetSales)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {d.lumora.byLeadMagnet.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-white/85">③ 무료 전자책 캠페인별 유입 (utm_campaign=lead_magnet_*)</p>
+                <div className="overflow-x-auto rounded-xl border border-white/10 bg-black/20">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-white/5 text-white/70">
+                      <tr>
+                        <th className="px-4 py-2.5">무료 전자책 캠페인</th>
+                        <th className="px-4 py-2.5">유입 게시글 slug</th>
+                        <th className="px-4 py-2.5 text-right">고유 방문자(해시)</th>
+                        <th className="px-4 py-2.5 text-right">상품 조회</th>
+                        <th className="px-4 py-2.5 text-right">귀속 구매</th>
+                        <th className="px-4 py-2.5 text-right">귀속 매출</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {d.lumora.byLeadMagnet.map((item) => (
+                        <tr key={`${item.campaign}-${item.blogSlug}`}>
+                          <td className="px-4 py-2.5 font-mono text-white">{item.campaign}</td>
+                          <td className="px-4 py-2.5 font-mono text-white/70">{item.blogSlug}</td>
+                          <td className="px-4 py-2.5 text-right">{item.uniqueSessions}</td>
+                          <td className="px-4 py-2.5 text-right">{item.productViews}</td>
+                          <td className="px-4 py-2.5 text-right">{item.attributedOrders}</td>
+                          <td className="px-4 py-2.5 text-right">{formatWon(item.attributedNetSales)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
           </div>
@@ -482,7 +556,7 @@ export default function AdminMarketingAnalyticsPage() {
                   <th className="px-4 py-3">게시글 제목</th>
                   <th className="px-3 py-3">카테고리</th>
                   <th className="px-3 py-3 text-right">조회</th>
-                  <th className="px-3 py-3 text-right">고유 세션</th>
+                  <th className="px-3 py-3 text-right">고유 방문자(해시)</th>
                   <th className="px-3 py-3 text-right">CTA 클릭</th>
                   <th className="px-3 py-3 text-right">CTA율</th>
                   <th className="px-3 py-3 text-right">공유 (카톡/복사/모바일)</th>
@@ -522,7 +596,7 @@ export default function AdminMarketingAnalyticsPage() {
       {tab === 'funnels' && (
         <section className="space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-white">구매 전환 퍼널 (고유 세션 기준)</h2>
+            <h2 className="text-lg font-bold text-white">구매 전환 퍼널 (고유 방문자 해시 기준)</h2>
             <StatusBadge status={d.funnels.status} />
           </div>
 
@@ -543,7 +617,7 @@ export default function AdminMarketingAnalyticsPage() {
                       <p className="text-[11px] text-white/50">단순 이벤트 {s.eventCount.toLocaleString()}회</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-base font-bold text-[var(--accent-gold)]">{s.uniqueSessions.toLocaleString()} 세션</p>
+                      <p className="text-base font-bold text-[var(--accent-gold)]">{s.uniqueSessions.toLocaleString()}명 (해시)</p>
                       {s.stepConversionRate !== null && (
                         <p className="text-[11px] text-emerald-300">전환율 {formatRate(s.stepConversionRate)}</p>
                       )}
@@ -569,7 +643,7 @@ export default function AdminMarketingAnalyticsPage() {
                       <p className="text-[11px] text-white/50">단순 이벤트 {s.eventCount.toLocaleString()}회</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-base font-bold text-[var(--accent-gold)]">{s.uniqueSessions.toLocaleString()} 세션</p>
+                      <p className="text-base font-bold text-[var(--accent-gold)]">{s.uniqueSessions.toLocaleString()}명 (해시)</p>
                       {s.stepConversionRate !== null && (
                         <p className="text-[11px] text-emerald-300">전환율 {formatRate(s.stepConversionRate)}</p>
                       )}
@@ -578,8 +652,9 @@ export default function AdminMarketingAnalyticsPage() {
                 ))}
               </div>
               <p className="text-[11px] text-white/55">
-                장바구니 미경유 직접 결제 시작: <strong>{d.funnels.productFunnel.directCheckoutSessions}세션</strong>
-                {' · '}직접 구매 완료: <strong>{d.funnels.productFunnel.directPurchaseSessions}세션</strong>
+                장바구니 미경유 직접 결제 시작: <strong>{d.funnels.productFunnel.directCheckoutSessions}명(해시)</strong>
+                {' · '}직접 구매 완료: <strong>{d.funnels.productFunnel.directPurchaseSessions}명(해시)</strong>
+                {' · '}전환율 분모: 각 이전 단계 고유 방문자(해시)
               </p>
             </div>
           </div>

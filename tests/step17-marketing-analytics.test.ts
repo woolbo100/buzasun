@@ -8,6 +8,13 @@ import {
   resolveAnalyticsDateRangePure,
   type MarketingAnalyticsRawInput,
 } from '../lib/marketing-analytics'
+import {
+  buildFunnelDedupKeyPure,
+  classifyLumoraArrivalTypePure,
+  parseSanitizedAttributionHeaderPure,
+} from '../lib/marketing-funnel'
+import { mergeAttributionStatePure } from '../lib/client/marketing-funnel-client'
+import { fetchPaginatedRowsPure } from '../lib/server/marketing-analytics-service'
 
 function runTest(name: string, fn: () => void) {
   try {
@@ -264,6 +271,7 @@ runTest('6. 루모라 유입·테스트 키 분류, 뉴스레터 전달/열람 �
           product_id: 'baekdohwa-report',
           source_channel: 'lumora',
           utm_source: 'lumora',
+          utm_medium: 'test_result',
           utm_campaign: 'test_result_cta',
           lumora_test_key: 'love_attachment',
           created_at: '2026-12-13T02:50:00.000Z',
@@ -276,6 +284,7 @@ runTest('6. 루모라 유입·테스트 키 분류, 뉴스레터 전달/열람 �
           amount: 39000,
           source_channel: 'lumora',
           utm_source: 'lumora',
+          utm_medium: 'test_result',
           utm_campaign: 'test_result_cta',
           lumora_test_key: 'love_attachment',
           created_at: '2026-12-13T03:00:02.000Z',
@@ -361,4 +370,149 @@ runTest('7. 퍼널 수집 OFF 상태, 조회 오류 상태가 명확히 구분�
   assert.equal(serialized.includes('secret-customer@example.com'), false)
 })
 
-console.log('ALL STEP 17 MARKETING ANALYTICS TESTS PASSED (7/7)')
+// 8. 루모라 3유형(무료 테스트 / 블로그 / 무료 전자책) 대시보드 분리 집계 검증
+runTest('8. 루모라 유입이 무료 테스트·블로그 게시글·무료 전자책 캠페인 3유형으로 정확히 분리 집계된다', () => {
+  assert.equal(classifyLumoraArrivalTypePure({ utmMedium: 'test_result', utmCampaign: 'c1' }), 'free_test')
+  assert.equal(classifyLumoraArrivalTypePure({ utmMedium: 'blog', utmCampaign: 'lead_magnet_wealth' }), 'lead_magnet')
+  assert.equal(classifyLumoraArrivalTypePure({ utmMedium: 'blog', utmCampaign: 'blog_seo' }), 'blog')
+
+  const res = computeMarketingAnalyticsPure(
+    createEmptyInput({
+      safetySwitches: { funnelCollectionEnabled: true, affiliateEnabled: false, newsletterLiveSendEnabled: false },
+      orders: [
+        { id: 'ord-t', user_id: 'u1', payment_status: 'paid', total_amount: 40000, is_test: false, created_at: '2026-12-13T03:00:00.000Z' },
+        { id: 'ord-b', user_id: null, customer_email: 'guest@test.com', payment_status: 'paid', total_amount: 30000, is_test: false, created_at: '2026-12-13T04:00:00.000Z' },
+        { id: 'ord-m', user_id: 'u2', payment_status: 'paid', total_amount: 50000, is_test: false, created_at: '2026-12-13T05:00:00.000Z' },
+      ],
+      funnelEvents: [
+        { id: 'f1', event_type: 'purchase_complete', visitor_hash: 'v-t', order_id: 'ord-t', source_channel: 'lumora', utm_source: 'lumora', utm_medium: 'test_result', utm_campaign: 'test_cta', utm_content: 'love_attachment', lumora_test_key: 'love_attachment', created_at: '2026-12-13T03:00:01.000Z' },
+        { id: 'f2', event_type: 'purchase_complete', visitor_hash: 'v-b', order_id: 'ord-b', source_channel: 'lumora', utm_source: 'lumora', utm_medium: 'blog', utm_campaign: 'blog_love', utm_content: 'love-pattern-post', lumora_test_key: null, created_at: '2026-12-13T04:00:01.000Z' },
+        { id: 'f3', event_type: 'purchase_complete', visitor_hash: 'v-m', order_id: 'ord-m', source_channel: 'lumora', utm_source: 'lumora', utm_medium: 'blog', utm_campaign: 'lead_magnet_love_guide', utm_content: 'love-ebook-post', lumora_test_key: null, created_at: '2026-12-13T05:00:01.000Z' },
+      ],
+    })
+  )
+
+  assert.equal(res.lumora.byTestKey.length, 1)
+  assert.equal(res.lumora.byTestKey[0].testKey, 'love_attachment')
+  assert.equal(res.lumora.byTestKey[0].attributedNetSales, 40000)
+
+  assert.equal(res.lumora.byBlogPost.length, 1)
+  assert.equal(res.lumora.byBlogPost[0].blogSlug, 'love-pattern-post')
+  assert.equal(res.lumora.byBlogPost[0].attributedNetSales, 30000)
+
+  assert.equal(res.lumora.byLeadMagnet.length, 1)
+  assert.equal(res.lumora.byLeadMagnet[0].campaign, 'lead_magnet_love_guide')
+  assert.equal(res.lumora.byLeadMagnet[0].attributedNetSales, 50000)
+})
+
+// 9. UTM 원자적 교체 및 최초·최근 유입 분리 보존 + 일반 이동 시 유지 검증
+runTest('9. 다른 캠페인 재유입 시 이전 UTM 필드가 섞이지 않고 최초/최근 유입이 분리 보존된다', () => {
+  const step1 = mergeAttributionStatePure({
+    existing: null,
+    urlSearch: '?utm_source=lumora&utm_medium=test_result&utm_campaign=c1&utm_content=love_test',
+    referrerHost: 'www.lumoracode.kr',
+    nowIso: '2026-12-14T01:00:00.000Z',
+  })
+  assert.equal(step1.first?.utmSource, 'lumora')
+  assert.equal(step1.last?.utmContent, 'love_test')
+  assert.equal(step1.last?.lumoraTestKey, 'love_test')
+
+  // 일반 내부 이동 (UTM 없음) -> 기존 유입 정보 그대로 유지
+  const step2 = mergeAttributionStatePure({
+    existing: step1,
+    urlSearch: '',
+    referrerHost: null,
+  })
+  assert.equal(step2.last?.utmSource, 'lumora')
+  assert.equal(step2.last?.utmContent, 'love_test')
+
+  // 새로운 캠페인 유입 (utm_content 없음) -> 이전 utm_content/lumoraTestKey가 절대 섞이지 않음
+  const step3 = mergeAttributionStatePure({
+    existing: step2,
+    urlSearch: '?utm_source=naver&utm_medium=cpc&utm_campaign=brand_kw',
+    referrerHost: 'search.naver.com',
+    nowIso: '2026-12-14T02:00:00.000Z',
+  })
+  assert.equal(step3.first?.utmSource, 'lumora') // 최초 유입 보존
+  assert.equal(step3.last?.utmSource, 'naver') // 최근 유입 원자적 교체
+  assert.equal(step3.last?.utmContent, null) // 이전 테스트 slug 혼입 차단
+  assert.equal(step3.last?.lumoraTestKey, null)
+})
+
+// 10. 체크아웃 귀속 헤더 파싱 보안(PII 차단) 및 주문별 멱등 키 검증
+runTest('10. 체크아웃 귀속 헤더에서 개인정보를 폐기하고 허용 UTM만 추출하며 주문별 체크아웃·구매 멱등 키가 정확하다', () => {
+  const raw = encodeURIComponent(
+    JSON.stringify({
+      utmSource: 'lumora',
+      utmMedium: 'blog',
+      utmCampaign: 'lead_magnet_ebook',
+      utmContent: 'post-slug-1',
+      email: 'pii@example.com',
+      birthDate: '1990-01-01',
+    })
+  )
+  const parsed = parseSanitizedAttributionHeaderPure(raw)
+  assert.ok(parsed)
+  assert.equal(parsed.utmSource, 'lumora')
+  assert.equal(parsed.utmMedium, 'blog')
+  assert.equal(parsed.lumoraTestKey, null) // 블로그/무료전자책은 테스트 키 차단
+  assert.equal('email' in (parsed as unknown as Record<string, unknown>), false)
+
+  assert.equal(
+    buildFunnelDedupKeyPure({ eventType: 'begin_checkout', visitorHash: 'h1', orderId: 'ord-99' }),
+    'checkout_order:ord-99'
+  )
+  assert.equal(
+    buildFunnelDedupKeyPure({ eventType: 'purchase_complete', visitorHash: 'h1', orderId: 'ord-99' }),
+    'purchase:ord-99'
+  )
+})
+
+// 11. 1,000행 초과 페이지네이션 + 경계 중복 제거 + 안전 상한(truncated) 및 오류 처리 검증
+async function runAsyncPaginationTests() {
+  // 11-a: 2,350행(3페이지) 정상 조회 + 경계 중복 ID 제거
+  const totalRows = Array.from({ length: 2350 }, (_, i) => ({ id: `row-${i}` }))
+  const resFull = await fetchPaginatedRowsPure({
+    pageSize: 1000,
+    maxPages: 5,
+    fetchPage: async (from, to) => {
+      const slice = totalRows.slice(from, to + 1)
+      // 2페이지 첫 행에 이전 페이지 중복 ID 1건 주입 테스트
+      if (from === 1000) return { data: [totalRows[999], ...slice.slice(0, 999)], error: null }
+      return { data: slice, error: null }
+    },
+  })
+  assert.equal(resFull.error, null)
+  assert.equal(resFull.truncated, false)
+  assert.equal(resFull.rows.length, 2349) // 중복 1건 제거 확인
+
+  // 11-b: 안전 상한 도달 시 truncated=true 반환
+  const resCap = await fetchPaginatedRowsPure({
+    pageSize: 1000,
+    maxPages: 2,
+    fetchPage: async (from, to) => ({ data: totalRows.slice(from, to + 1), error: null }),
+  })
+  assert.equal(resCap.truncated, true)
+  assert.equal(resCap.rows.length, 2000)
+
+  // 11-c: 중간 페이지 오류 발생 시 truncated=true + error 반환
+  const resErr = await fetchPaginatedRowsPure({
+    pageSize: 1000,
+    maxPages: 5,
+    fetchPage: async (from) => {
+      if (from === 1000) return { data: null, error: { message: 'timeout' } }
+      return { data: totalRows.slice(0, 1000), error: null }
+    },
+  })
+  assert.equal(resErr.error, 'timeout')
+  assert.equal(resErr.truncated, true)
+
+  console.log('PASS: 11. 1,000행 초과 페이지네이션·중복 제거·상한 도달(truncated)·부분 오류 처리를 검증했다')
+  console.log('ALL STEP 17 + 19-A MARKETING ANALYTICS TESTS PASSED (11/11)')
+}
+
+runAsyncPaginationTests().catch((err) => {
+  console.error('FAIL: 11. 페이지네이션 테스트 실패')
+  console.error(err)
+  process.exit(1)
+})

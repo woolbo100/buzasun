@@ -17,6 +17,7 @@ import {
   attachAffiliateToPreparedOrder,
   extractCookieValueFromHeader,
 } from '@/lib/server/affiliate-service'
+import { recordPreparedOrderCheckoutFunnelSafe } from '@/lib/server/marketing-funnel-service'
 import { resolvePaymentCompleteConfig } from '@/lib/server/payment-complete-service'
 import {
   prepareOrder,
@@ -280,6 +281,17 @@ export async function POST(request: Request) {
         })),
         orderDiscountAmount: Number(result.order.discountAmount || 0),
         orderShippingFee: Number(result.order.shippingFee || 0),
+      })
+      const userAgent = (request.headers.get('user-agent') || '').slice(0, 120)
+      await recordPreparedOrderCheckoutFunnelSafe({
+        orderId: result.order.orderId,
+        isTestOrder: resolvePaymentCompleteConfig().serverIsTestMode,
+        userId: authenticatedUser?.id || null,
+        buyerType: reqBody?.buyerType === 'member' && authenticatedUser ? 'member' : 'guest',
+        visitorSeed: authenticatedUser?.id ? `user:${authenticatedUser.id}` : `${clientIp}|${userAgent}`,
+        productId: result.order.items?.[0]?.product_id || null,
+        amount: Number(result.order.totalAmount || 0),
+        rawAttributionHeader: request.headers.get('x-bdh-attribution'),
       })
     }
     return NextResponse.json(result, { status: result.status })
