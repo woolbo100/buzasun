@@ -421,6 +421,97 @@ function addTwoYearsIso(fromDate: Date): string {
 }
 
 /**
+ * 신규 구독 완료 시 백도화 브랜드 디자인의 환영 이메일을 1회 자동 발송한다.
+ * - 구독 완료 사실을 알리는 기본 안내 메일 (상품 홍보/구매 유도 문구 제외)
+ * - 발송 실패 시에도 완료된 구독 상태는 유지하며, 성공/실패 결과를 반환해 액션 로그에 기록한다.
+ */
+async function sendNewsletterWelcomeEmail(params: {
+  email: string
+  originUrl?: string
+  nowMs: number
+  nowIso: string
+}): Promise<{
+  sent: boolean
+  providerMessageId: string | null
+  errorCode: string | null
+}> {
+  const cleanEmail = params.email.trim().toLowerCase()
+  const baseUrl = (params.originUrl || 'https://www.baekdohwa.com').replace(/\/+$/, '')
+  const homeUrl = 'https://www.baekdohwa.com'
+  const unsubToken = createSignedNewsletterToken({
+    purpose: 'unsubscribe',
+    email: cleanEmail,
+    ttlSeconds: 180 * 86_400,
+    nowMs: params.nowMs,
+  })
+  const unsubscribeUrl = `${baseUrl}/newsletter/unsubscribe?token=${encodeURIComponent(unsubToken)}`
+  const subject = '백도화의 비밀편지 구독을 환영합니다.'
+
+  const html = `<!DOCTYPE html><html lang="ko"><body style="margin:0;padding:24px;background:#F3ECE2;font-family:'Apple SD Gothic Neo','Malgun Gothic',sans-serif;">
+    <table role="presentation" width="100%" style="max-width:560px;margin:0 auto;background:#FFFDF8;border:1px solid #E5D8C6;border-radius:16px;overflow:hidden;">
+      <tr><td style="background:#2B1322;padding:26px 24px;text-align:center;border-bottom:2px solid #C7A97A;">
+        <div style="font-size:11px;letter-spacing:3px;color:#C7A97A;font-weight:700;">${escapeHtml(NEWSLETTER_BRAND.enBadge)}</div>
+        <div style="font-size:20px;font-weight:700;color:#F8EFE3;margin-top:6px;">${escapeHtml(NEWSLETTER_BRAND.koName)}</div>
+      </td></tr>
+      <tr><td style="padding:34px 28px 28px 28px;color:#3F2D34;font-size:15px;line-height:1.9;">
+        <p style="margin:0 0 18px 0;font-weight:700;font-size:17px;color:#2E1523;">백도화의 비밀편지에 오신 것을 환영합니다.</p>
+        <p style="margin:0 0 16px 0;">나를 이해하고, 사랑의 방향을 다시 쓰는 여정.</p>
+        <p style="margin:0 0 24px 0;">앞으로 당신의 마음에 작은 영감과 따뜻한 이야기를 전해드리겠습니다.</p>
+        <p style="margin:0;font-weight:700;color:#2E1523;">백도화 드림</p>
+      </td></tr>
+      <tr><td style="padding:20px 28px 26px 28px;background:#FAF5EC;border-top:1px solid #E5D8C6;text-align:center;">
+        <div style="margin-bottom:14px;font-size:13px;">
+          <a href="${escapeHtml(homeUrl)}" style="color:#6E2334;font-weight:700;text-decoration:underline;margin-right:16px;">백도화 홈페이지 바로가기</a>
+          <a href="${escapeHtml(unsubscribeUrl)}" style="color:#7A666E;text-decoration:underline;">수신 거부하기</a>
+        </div>
+        <p style="margin:0 0 6px 0;font-size:11px;color:#7A666E;line-height:1.6;">본 메일은 백도화의 비밀편지 구독 신청이 완료되어 발송된 안내 메일입니다.</p>
+        <p style="margin:0;font-size:11px;color:#8D7B82;line-height:1.6;">${escapeHtml(NEWSLETTER_BRAND.senderOrgInfo)}</p>
+      </td></tr>
+    </table>
+  </body></html>`
+
+  const text = [
+    '백도화의 비밀편지에 오신 것을 환영합니다.',
+    '',
+    '나를 이해하고, 사랑의 방향을 다시 쓰는 여정.',
+    '',
+    '앞으로 당신의 마음에 작은 영감과 따뜻한 이야기를 전해드리겠습니다.',
+    '',
+    '백도화 드림',
+    '',
+    '---',
+    `백도화 홈페이지 바로가기: ${homeUrl}`,
+    `수신 거부하기: ${unsubscribeUrl}`,
+    '본 메일은 백도화의 비밀편지 구독 신청이 완료되어 발송된 안내 메일입니다.',
+    NEWSLETTER_BRAND.senderOrgInfo,
+  ].join('\n')
+
+  try {
+    const sender = new ResendEmailSender()
+    const dayKey = params.nowIso.slice(0, 10)
+    const idempotencyKey = `nl_welcome_${hashToken(`${cleanEmail}:${dayKey}`).slice(0, 24)}`
+    const sendRes = await sender.sendTransactionalEmail({
+      toEmail: cleanEmail,
+      subject,
+      html,
+      text,
+      idempotencyKey,
+    })
+    return {
+      sent: Boolean(sendRes.sent),
+      providerMessageId: sendRes.providerMessageId || null,
+      errorCode: sendRes.errorCode || null,
+    }
+  } catch (err) {
+    return {
+      sent: false,
+      providerMessageId: null,
+      errorCode: err instanceof Error ? err.message.slice(0, 80) : 'WELCOME_MAIL_ERROR',
+    }
+  }
+}
+
+/**
  * 뉴스레터 구독 신청 처리 (회원·비회원 분리 처리)
  */
 export async function requestNewsletterSubscription(params: {
@@ -530,6 +621,13 @@ export async function requestNewsletterSubscription(params: {
       throw new NewsletterServiceError(500, 'DB_ERROR', '구독 상태 저장 중 오류가 발생했습니다.')
     }
 
+    const welcomeRes = await sendNewsletterWelcomeEmail({
+      email: memberEmail,
+      originUrl: params.originUrl,
+      nowMs: now.getTime(),
+      nowIso,
+    })
+
     await admin
       .from('newsletter_action_logs')
       .insert({
@@ -542,6 +640,9 @@ export async function requestNewsletterSubscription(params: {
           subscriber_type: 'member',
           consentVersion: CRM_MARKETING_CONSENT_VERSION,
           agreedAt: nowIso,
+          welcomeMailSent: welcomeRes.sent,
+          welcomeMailMessageId: welcomeRes.providerMessageId,
+          welcomeMailErrorCode: welcomeRes.errorCode,
         },
       })
       .then(() => null, () => null)
@@ -682,6 +783,13 @@ export async function requestNewsletterSubscription(params: {
       }).catch(() => null)
     }
 
+    const welcomeRes = await sendNewsletterWelcomeEmail({
+      email: cleanEmail,
+      originUrl: params.originUrl,
+      nowMs: now.getTime(),
+      nowIso,
+    })
+
     await admin
       .from('newsletter_action_logs')
       .insert({
@@ -694,6 +802,9 @@ export async function requestNewsletterSubscription(params: {
           optInMode: 'single_opt_in',
           consentVersion: CRM_MARKETING_CONSENT_VERSION,
           agreedAt: nowIso,
+          welcomeMailSent: welcomeRes.sent,
+          welcomeMailMessageId: welcomeRes.providerMessageId,
+          welcomeMailErrorCode: welcomeRes.errorCode,
         },
       })
       .then(() => null, () => null)
