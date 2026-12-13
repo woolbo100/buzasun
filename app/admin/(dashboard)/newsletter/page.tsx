@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { authFetch } from '@/lib/auth-fetch'
 import {
   DEFAULT_NEWSLETTER_PRESETS,
@@ -106,6 +106,7 @@ interface AdminNewsletterOverview {
     clicked_count: number
     unsubscribed_count: number
     created_at: string
+    updated_at?: string
   }>
   customTemplates: Array<{
     id: string
@@ -225,6 +226,9 @@ export default function AdminNewsletterPage() {
 
   // 사용자 지정 템플릿 저장 모달
   const [newTemplateName, setNewTemplateName] = useState('')
+  const [deletingCampaignId, setDeletingCampaignId] = useState<string | null>(null)
+  const restoredDraftRef = useRef(false)
+  const DRAFT_STORAGE_KEY = 'bdh_newsletter_active_draft_id'
 
   const loadOverview = useCallback(async () => {
     setLoading(true)
@@ -320,27 +324,111 @@ export default function AdminNewsletterPage() {
     setToast({ type: 'ok', text: `'${preset.name}' 디자인 프리셋을 편집기에 불러왔습니다.` })
   }
 
-  const loadCampaignToEditor = (c: AdminNewsletterOverview['campaigns'][number], asDuplicate = false) => {
-    setEditingCampaignId(asDuplicate ? null : c.id)
-    setInternalTitle(asDuplicate ? `${c.internal_title} (복제)` : c.internal_title)
-    setSubject(c.subject)
-    setPreheader(c.preheader || '')
-    setSenderName(c.sender_name || NEWSLETTER_BRAND.senderNameDefault)
-    setTemplateKey(c.template_key || 'secret_letter')
-    setTheme({ ...ROYAL_REVERIE_DEFAULT_THEME, ...(c.theme || {}) })
-    setBlocks(Array.isArray(c.blocks) ? c.blocks : [])
-    setUtmCampaign(asDuplicate ? `${c.utm_campaign || 'letter'}_copy` : c.utm_campaign || '')
-    setTargetType(c.target_config?.type || 'all_active')
-    setTargetSegmentId(c.target_config?.segmentId || '')
-    setTargetTagId(c.target_config?.tagId || '')
-    setTargetProductCategory(c.target_config?.productCategory || 'digital_report')
-    setScheduledAtInput(
-      !asDuplicate && c.scheduled_at
-        ? new Date(Date.parse(c.scheduled_at) + 9 * 3600 * 1000).toISOString().slice(0, 16)
-        : ''
-    )
-    setTab('editor')
+  const loadCampaignToEditor = useCallback(
+    (c: AdminNewsletterOverview['campaigns'][number], asDuplicate = false, silent = false) => {
+      setEditingCampaignId(asDuplicate ? null : c.id)
+      setInternalTitle(asDuplicate ? `${c.internal_title} (복제)` : c.internal_title)
+      setSubject(c.subject)
+      setPreheader(c.preheader || '')
+      setSenderName(c.sender_name || NEWSLETTER_BRAND.senderNameDefault)
+      setTemplateKey(c.template_key || 'secret_letter')
+      setTheme({ ...ROYAL_REVERIE_DEFAULT_THEME, ...(c.theme || {}) })
+      setBlocks(Array.isArray(c.blocks) ? c.blocks.map((b) => ({ ...b })) : [])
+      setUtmCampaign(asDuplicate ? `${c.utm_campaign || 'letter'}_copy` : c.utm_campaign || '')
+      setTargetType(c.target_config?.type || 'all_active')
+      setTargetSegmentId(c.target_config?.segmentId || '')
+      setTargetTagId(c.target_config?.tagId || '')
+      setTargetProductCategory(c.target_config?.productCategory || 'digital_report')
+      setScheduledAtInput(
+        !asDuplicate && c.scheduled_at
+          ? new Date(Date.parse(c.scheduled_at) + 9 * 3600 * 1000).toISOString().slice(0, 16)
+          : ''
+      )
+      setTab('editor')
+      if (typeof window !== 'undefined') {
+        if (asDuplicate) {
+          window.sessionStorage.removeItem(DRAFT_STORAGE_KEY)
+        } else {
+          window.sessionStorage.setItem(DRAFT_STORAGE_KEY, c.id)
+        }
+      }
+      if (!silent) {
+        setToast({
+          type: 'ok',
+          text: asDuplicate
+            ? `'${c.internal_title}' 초안을 복제해 새 작성 화면으로 불러왔습니다.`
+            : `'${c.internal_title}' 임시 저장본을 편집기에 불러왔습니다.`,
+        })
+      }
+    },
+    []
+  )
+
+  const resetEditorToNewDraft = () => {
+    setEditingCampaignId(null)
+    setInternalTitle('비밀편지 새 초안')
+    setSubject(DEFAULT_NEWSLETTER_PRESETS[0].defaultSubject)
+    setPreheader(DEFAULT_NEWSLETTER_PRESETS[0].defaultPreheader)
+    setSenderName(NEWSLETTER_BRAND.senderNameDefault)
+    setTemplateKey('secret_letter')
+    setUtmCampaign(`letter_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`)
+    setTheme({ ...ROYAL_REVERIE_DEFAULT_THEME })
+    setBlocks(DEFAULT_NEWSLETTER_PRESETS[0].blocks.map((b) => ({ ...b })))
+    setTargetType('all_active')
+    setTargetSegmentId('')
+    setTargetTagId('')
+    setTargetProductCategory('digital_report')
+    setScheduledAtInput('')
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem(DRAFT_STORAGE_KEY)
+    }
+    setToast({ type: 'ok', text: '새 뉴스레터 작성 화면으로 초기화했습니다.' })
   }
+
+  const handleDeleteCampaign = async (c: AdminNewsletterOverview['campaigns'][number]) => {
+    if (!confirm(`'${c.internal_title}' 임시 저장 초안을 삭제하시겠습니까?\n삭제된 초안은 복구할 수 없습니다.`)) {
+      return
+    }
+    setDeletingCampaignId(c.id)
+    setToast(null)
+    try {
+      const res = await authFetch(`/api/admin/newsletter/campaigns/${c.id}`, {
+        method: 'DELETE',
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.message || '삭제에 실패했습니다.')
+      }
+      if (editingCampaignId === c.id) {
+        setEditingCampaignId(null)
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.removeItem(DRAFT_STORAGE_KEY)
+        }
+      }
+      setToast({ type: 'ok', text: `'${c.internal_title}' 초안을 삭제했습니다.` })
+      await loadOverview()
+    } catch (err: any) {
+      setToast({ type: 'err', text: err?.message || '초안 삭제 중 오류가 발생했습니다.' })
+    } finally {
+      setDeletingCampaignId(null)
+    }
+  }
+
+  useEffect(() => {
+    if (!data || restoredDraftRef.current) return
+    restoredDraftRef.current = true
+    if (typeof window === 'undefined') return
+    const savedId = window.sessionStorage.getItem(DRAFT_STORAGE_KEY)
+    if (!savedId) return
+    const matched = data.campaigns.find(
+      (c) => c.id === savedId && c.status !== 'sent' && c.status !== 'sending'
+    )
+    if (matched) {
+      loadCampaignToEditor(matched, false, true)
+    } else {
+      window.sessionStorage.removeItem(DRAFT_STORAGE_KEY)
+    }
+  }, [data, loadCampaignToEditor])
 
   const handleSaveCampaign = async (mode: 'draft' | 'schedule') => {
     setToast(null)
@@ -385,9 +473,12 @@ export default function AdminNewsletterPage() {
         throw new Error(json?.message || '저장에 실패했습니다.')
       }
       setEditingCampaignId(json.campaign.id)
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem(DRAFT_STORAGE_KEY, json.campaign.id)
+      }
       setToast({
         type: 'ok',
-        text: mode === 'schedule' ? '예약 발송으로 저장되었습니다. (실행기 OFF 대기)' : '뉴스레터 초안이 저장되었습니다.',
+        text: mode === 'schedule' ? '예약 발송으로 저장되었습니다. (실행기 OFF 대기)' : '뉴스레터 초안이 DB에 임시 저장되었습니다. 상단 임시 저장 목록에서 언제든 이어서 편집할 수 있습니다.',
       })
       await loadOverview()
     } catch (err: any) {
@@ -520,6 +611,11 @@ export default function AdminNewsletterPage() {
 
   const scheduledCampaigns = useMemo(
     () => (data?.campaigns || []).filter((c) => c.status === 'scheduled'),
+    [data]
+  )
+
+  const draftCampaigns = useMemo(
+    () => (data?.campaigns || []).filter((c) => c.status === 'draft' || c.status === 'cancelled'),
     [data]
   )
 
@@ -760,6 +856,85 @@ export default function AdminNewsletterPage() {
 
       {/* TAB 3: ROYAL REVERIE 매거진 편집기 + 실시간 PC/모바일 미리보기 */}
       {data && tab === 'editor' && (
+        <div className="space-y-5">
+          {/* 임시 저장 초안 목록 (불러오기 · 이어서 편집 · 삭제) */}
+          <section className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-[#DFC295]">
+                  임시 저장 목록 ({draftCampaigns.length}건)
+                </h2>
+                <p className="text-[11px] text-white/60 mt-0.5">
+                  임시 저장한 뉴스레터는 DB에 보관되며, 아래 목록에서 언제든 본문·이미지·색상·링크를 그대로 불러와 이어서 편집할 수 있습니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={resetEditorToNewDraft}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                새 뉴스레터 작성
+              </button>
+            </div>
+
+            {draftCampaigns.length === 0 ? (
+              <div className="rounded-xl bg-black/20 border border-white/10 px-4 py-3 text-xs text-white/50">
+                아직 임시 저장된 초안이 없습니다. 아래에서 작성 후 <strong>[임시 저장]</strong>을 누르면 이곳에 자동 표시됩니다.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                {draftCampaigns.map((c) => {
+                  const isEditing = editingCampaignId === c.id
+                  return (
+                    <div
+                      key={c.id}
+                      className={`rounded-xl p-3.5 border flex flex-col justify-between gap-2.5 transition ${
+                        isEditing
+                          ? 'bg-[#36162A]/80 border-[#C7A97A]/70'
+                          : 'bg-black/25 border-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-white truncate">{c.internal_title}</p>
+                          {isEditing && (
+                            <span className="shrink-0 px-2 py-0.5 rounded-full bg-[#C7A97A]/20 text-[#DFC295] text-[10px] font-bold">
+                              편집 중
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-white/65 truncate">{c.subject}</p>
+                        <p className="text-[10px] text-white/45">
+                          저장 시각: {formatKst(c.updated_at || c.created_at)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => loadCampaignToEditor(c, false)}
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#6E2334] hover:bg-[#5A1B29] text-white text-[11px] font-bold border border-[#C7A97A]/40"
+                        >
+                          <Edit3 className="w-3 h-3" />
+                          이어서 편집
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingCampaignId === c.id}
+                          onClick={() => handleDeleteCampaign(c)}
+                          className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 text-[11px] font-bold border border-rose-400/25 disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          삭제
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* 왼쪽: 편집 패널 */}
           <div className="xl:col-span-6 space-y-5">
@@ -1393,6 +1568,7 @@ export default function AdminNewsletterPage() {
             </div>
           </div>
         </div>
+        </div>
       )}
 
       {/* TAB 4: 템플릿 관리 */}
@@ -1584,6 +1760,16 @@ export default function AdminNewsletterPage() {
                           >
                             <Copy className="w-3 h-3" /> 복제
                           </button>
+                          {c.status !== 'sent' && c.status !== 'sending' && (
+                            <button
+                              type="button"
+                              disabled={deletingCampaignId === c.id}
+                              onClick={() => handleDeleteCampaign(c)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-rose-500/15 hover:bg-rose-500/25 text-rose-200 text-[11px] disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3 h-3" /> 삭제
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
