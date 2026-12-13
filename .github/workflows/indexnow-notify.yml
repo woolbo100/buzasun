@@ -1,0 +1,31 @@
+name: IndexNow Post-Production Notify (Baekdohwa)
+
+on:
+  deployment_status:
+
+jobs:
+  notify-indexnow:
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.environment == 'Production'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: indexnow-baekdohwa-${{ github.event.deployment.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.deployment.sha }}
+          fetch-depth: 2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Notify IndexNow for changed public birok URLs
+        env:
+          INDEXNOW_ENABLED: ${{ vars.INDEXNOW_ENABLED || 'false' }}
+          INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
+          BASE_REF: HEAD~1
+          HEAD_REF: HEAD
+        run: node scripts/indexnow-notify.mjs
