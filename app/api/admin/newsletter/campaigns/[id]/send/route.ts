@@ -48,7 +48,7 @@ export async function POST(request: Request, context: { params: { id: string } }
           {
             ok: false,
             code: 'TEST_RECIPIENT_NOT_APPROVED',
-            message: '테스트 발송은 서버에서 승인된 관리자 본인 이메일 또는 허용 목록 주소로만 발송할 수 있습니다.',
+            message: `테스트 발송은 현재 로그인된 관리자 이메일(${adminUser.email || '확인 불가'}) 또는 허용 목록 주소로만 발송할 수 있습니다.`,
           },
           { status: 403, headers: NO_CACHE_HEADERS }
         )

@@ -212,6 +212,11 @@ export default function AdminNewsletterPage() {
   const [saving, setSaving] = useState(false)
   const [testEmail, setTestEmail] = useState('')
   const [sendingTest, setSendingTest] = useState(false)
+  const [testSendResult, setTestSendResult] = useState<{
+    type: 'ok' | 'err'
+    text: string
+    providerMessageId?: string | null
+  } | null>(null)
 
   // 이미지 업로드 / 재사용 라이브러리
   const [uploadedImages, setUploadedImages] = useState<Array<{ name: string; url: string }>>([])
@@ -516,8 +521,11 @@ export default function AdminNewsletterPage() {
 
   const handleSendTest = async () => {
     setToast(null)
+    setTestSendResult(null)
     if (!editingCampaignId) {
-      setToast({ type: 'err', text: '먼저 [임시 저장]을 눌러 캠페인을 저장한 뒤 테스트 발송을 진행해 주세요.' })
+      const msg = '먼저 [임시 저장]을 눌러 캠페인을 저장한 뒤 테스트 발송을 진행해 주세요.'
+      setToast({ type: 'err', text: msg })
+      setTestSendResult({ type: 'err', text: msg })
       return
     }
     setSendingTest(true)
@@ -528,10 +536,17 @@ export default function AdminNewsletterPage() {
         body: JSON.stringify({ mode: 'test', testEmail: testEmail.trim() }),
       })
       const json = await res.json().catch(() => null)
-      if (!res.ok || !json?.ok) throw new Error(json?.message || '테스트 발송 실패')
+      if (!res.ok || !json?.ok) throw new Error(json?.message || `테스트 발송 실패 (HTTP ${res.status})`)
       setToast({ type: 'ok', text: json.message })
+      setTestSendResult({
+        type: 'ok',
+        text: json.message,
+        providerMessageId: json.providerMessageId || null,
+      })
     } catch (err: any) {
-      setToast({ type: 'err', text: err?.message || '테스트 발송 오류' })
+      const msg = err?.message || '테스트 발송 오류'
+      setToast({ type: 'err', text: msg })
+      setTestSendResult({ type: 'err', text: msg })
     } finally {
       setSendingTest(false)
     }
@@ -1480,7 +1495,8 @@ export default function AdminNewsletterPage() {
               {/* 테스트 발송 */}
               <div className="pt-3 border-t border-white/10 space-y-2">
                 <p className="text-[11px] text-white/65">
-                  테스트 발송 (서버에서 승인된 관리자 본인 이메일 또는 허용 목록 주소로만 발송)
+                  테스트 발송 (승인된 관리자 본인 이메일:{' '}
+                  <strong className="text-[#DFC295]">{data.adminEmail || '로그인 계정 확인 필요'}</strong>)
                 </p>
                 <div className="flex gap-2">
                   <input
@@ -1494,12 +1510,33 @@ export default function AdminNewsletterPage() {
                     type="button"
                     disabled={sendingTest}
                     onClick={handleSendTest}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 text-xs font-bold"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 text-xs font-bold disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
                     {sendingTest ? '발송 중...' : '테스트 발송'}
                   </button>
                 </div>
+                {!editingCampaignId && (
+                  <p className="text-[11px] text-amber-200/80">
+                    ※ 테스트 발송 전에 위 [임시 저장]을 먼저 누르거나 상단 [임시 저장 목록]에서 초안을 불러와 주세요.
+                  </p>
+                )}
+                {testSendResult && (
+                  <div
+                    className={`rounded-xl px-3.5 py-2.5 text-xs border space-y-1 ${
+                      testSendResult.type === 'ok'
+                        ? 'bg-emerald-950/60 border-emerald-400/40 text-emerald-100'
+                        : 'bg-rose-950/70 border-rose-400/40 text-rose-100'
+                    }`}
+                  >
+                    <p className="font-semibold">{testSendResult.text}</p>
+                    {testSendResult.providerMessageId && (
+                      <p className="text-[11px] text-emerald-200/80 font-mono">
+                        Resend 발송 ID: {testSendResult.providerMessageId}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* 사용자 지정 템플릿 저장 */}
