@@ -12,7 +12,7 @@
  * - 개인정보(이메일·전화번호·이름 등)는 분석 결과에 절대 포함하지 않는다.
  */
 
-import { classifyLumoraArrivalTypePure } from './marketing-funnel'
+import { classifyLumoraArrivalTypePure, LUMORA_OFFICIAL_TEST_KEYS } from './marketing-funnel'
 
 export type AnalyticsPeriodPreset =
   | 'today'
@@ -1397,12 +1397,15 @@ export function computeMarketingAnalyticsPure(
     }
 
     if (arrivalType === 'free_test') {
-      const tk = e.lumora_test_key || e.utm_content || '미지정'
-      const tb = lumoraTestMap.get(tk) || { sessions: new Set(), productViews: 0, orderIds: new Set() }
-      tb.sessions.add(e.visitor_hash)
-      if (e.event_type === 'product_view') tb.productViews++
-      if (isVerifiedPurchase && e.order_id) tb.orderIds.add(e.order_id)
-      lumoraTestMap.set(tk, tb)
+      const candidateKey = String(e.lumora_test_key || e.utm_content || '').trim().toLowerCase()
+      // 공식 12종 무료 테스트 허용 목록에 해당하는 경우에만 테스트별 성과에 포함
+      if (LUMORA_OFFICIAL_TEST_KEYS.has(candidateKey)) {
+        const tb = lumoraTestMap.get(candidateKey) || { sessions: new Set(), productViews: 0, orderIds: new Set() }
+        tb.sessions.add(e.visitor_hash)
+        if (e.event_type === 'product_view') tb.productViews++
+        if (isVerifiedPurchase && e.order_id) tb.orderIds.add(e.order_id)
+        lumoraTestMap.set(candidateKey, tb)
+      }
     } else if (arrivalType === 'lead_magnet') {
       const camp = e.utm_campaign || 'lead_magnet_미지정'
       const blogSlug = e.utm_content || '미지정'

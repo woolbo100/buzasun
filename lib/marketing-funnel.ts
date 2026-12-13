@@ -34,7 +34,25 @@ export const ALL_FUNNEL_EVENTS = new Set<MarketingFunnelEventType>([
 
 export type LumoraArrivalType = 'free_test' | 'lead_magnet' | 'blog' | 'other'
 
-const SAFE_LUMORA_TEST_KEY_RE = /^[a-z0-9][a-z0-9_-]{1,59}$/i
+/**
+ * 루모라(www.lumoracode.kr) 공식 무료 테스트 12종 slug 허용 목록.
+ * - utm_source=lumora, utm_medium=test_result 및 이 허용 목록에 일치할 때만 lumora_test_key로 인정한다.
+ * - 블로그 slug나 비공식 테스트 키가 무료 테스트 성과로 오염되는 것을 원천 차단한다.
+ */
+export const LUMORA_OFFICIAL_TEST_KEYS = new Set<string>([
+  'saju',
+  'naming',
+  'love-code',
+  'egen-vs-teto',
+  'aura-code',
+  'tarot',
+  'attachment-code',
+  'relationship-pattern',
+  'reunion-test',
+  'attraction-code',
+  'dream',
+  'emotion',
+])
 
 /**
  * 루모라 유입 유형을 3가지(무료 테스트 / 무료 전자책 / 블로그) + 기타로 분류한다.
@@ -56,9 +74,8 @@ export function classifyLumoraArrivalTypePure(params: {
 
 /**
  * 루모라 무료 테스트 키 허용 여부 검증.
- * - 반드시 utm_medium === 'test_result' 인 경우에만 추출을 허용한다.
- * - 블로그(utm_medium=blog) 및 무료 전자책(lead_magnet_*) slug가 테스트 키로 저장되는 오염을 원천 차단한다.
- * - 안전한 ASCII slug 형식(영문·숫자·하이픈·언더스코어 2~60자)만 허용한다.
+ * - 반드시 utm_medium === 'test_result' 이고 공식 12종 허용 목록에 속하는 경우에만 추출을 허용한다.
+ * - 블로그(utm_medium=blog), 무료 전자책(lead_magnet_*), 비공식 테스트 키는 모두 null을 반환한다.
  */
 export function sanitizeLumoraTestKeyPure(params: {
   rawKey?: string | null
@@ -72,11 +89,10 @@ export function sanitizeLumoraTestKeyPure(params: {
   if (arrivalType !== 'free_test') {
     return null
   }
-  const token = sanitizeUtmToken(params.rawKey, 60)
+  const token = sanitizeUtmToken(params.rawKey, 60)?.toLowerCase()
   if (!token) return null
-  if (token.toLowerCase().startsWith('lead_magnet_')) return null
-  if (!SAFE_LUMORA_TEST_KEY_RE.test(token)) return null
-  return token.toLowerCase()
+  if (!LUMORA_OFFICIAL_TEST_KEYS.has(token)) return null
+  return token
 }
 
 /**

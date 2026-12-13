@@ -273,7 +273,7 @@ runTest('6. 루모라 유입·테스트 키 분류, 뉴스레터 전달/열람 �
           utm_source: 'lumora',
           utm_medium: 'test_result',
           utm_campaign: 'test_result_cta',
-          lumora_test_key: 'love_attachment',
+          lumora_test_key: 'attachment-code',
           created_at: '2026-12-13T02:50:00.000Z',
         },
         {
@@ -286,7 +286,7 @@ runTest('6. 루모라 유입·테스트 키 분류, 뉴스레터 전달/열람 �
           utm_source: 'lumora',
           utm_medium: 'test_result',
           utm_campaign: 'test_result_cta',
-          lumora_test_key: 'love_attachment',
+          lumora_test_key: 'attachment-code',
           created_at: '2026-12-13T03:00:02.000Z',
         },
       ],
@@ -326,7 +326,7 @@ runTest('6. 루모라 유입·테스트 키 분류, 뉴스레터 전달/열람 �
   assert.equal(res.lumora.uniqueSessions, 1)
   assert.equal(res.lumora.attributedOrders, 1)
   assert.equal(res.lumora.attributedNetSales, 39000)
-  assert.equal(res.lumora.byTestKey[0].testKey, 'love_attachment')
+  assert.equal(res.lumora.byTestKey[0].testKey, 'attachment-code')
 
   assert.equal(res.newsletter.activeSubscribers, 1)
   assert.equal(res.newsletter.unsubscribedInPeriod, 1)
@@ -385,7 +385,8 @@ runTest('8. 루모라 유입이 무료 테스트·블로그 게시글·무료 �
         { id: 'ord-m', user_id: 'u2', payment_status: 'paid', total_amount: 50000, is_test: false, created_at: '2026-12-13T05:00:00.000Z' },
       ],
       funnelEvents: [
-        { id: 'f1', event_type: 'purchase_complete', visitor_hash: 'v-t', order_id: 'ord-t', source_channel: 'lumora', utm_source: 'lumora', utm_medium: 'test_result', utm_campaign: 'test_cta', utm_content: 'love_attachment', lumora_test_key: 'love_attachment', created_at: '2026-12-13T03:00:01.000Z' },
+        { id: 'f1', event_type: 'purchase_complete', visitor_hash: 'v-t', order_id: 'ord-t', source_channel: 'lumora', utm_source: 'lumora', utm_medium: 'test_result', utm_campaign: 'test_cta', utm_content: 'love-code', lumora_test_key: 'love-code', created_at: '2026-12-13T03:00:01.000Z' },
+        { id: 'f1-unofficial', event_type: 'product_view', visitor_hash: 'v-un', source_channel: 'lumora', utm_source: 'lumora', utm_medium: 'test_result', utm_campaign: 'test_cta', utm_content: 'fake-unofficial-slug', lumora_test_key: null, created_at: '2026-12-13T03:05:01.000Z' },
         { id: 'f2', event_type: 'purchase_complete', visitor_hash: 'v-b', order_id: 'ord-b', source_channel: 'lumora', utm_source: 'lumora', utm_medium: 'blog', utm_campaign: 'blog_love', utm_content: 'love-pattern-post', lumora_test_key: null, created_at: '2026-12-13T04:00:01.000Z' },
         { id: 'f3', event_type: 'purchase_complete', visitor_hash: 'v-m', order_id: 'ord-m', source_channel: 'lumora', utm_source: 'lumora', utm_medium: 'blog', utm_campaign: 'lead_magnet_love_guide', utm_content: 'love-ebook-post', lumora_test_key: null, created_at: '2026-12-13T05:00:01.000Z' },
       ],
@@ -393,7 +394,7 @@ runTest('8. 루모라 유입이 무료 테스트·블로그 게시글·무료 �
   )
 
   assert.equal(res.lumora.byTestKey.length, 1)
-  assert.equal(res.lumora.byTestKey[0].testKey, 'love_attachment')
+  assert.equal(res.lumora.byTestKey[0].testKey, 'love-code')
   assert.equal(res.lumora.byTestKey[0].attributedNetSales, 40000)
 
   assert.equal(res.lumora.byBlogPost.length, 1)

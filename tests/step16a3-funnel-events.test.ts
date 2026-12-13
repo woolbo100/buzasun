@@ -24,16 +24,26 @@ async function runTest(name: string, fn: () => void | Promise<void>) {
 }
 
 async function main() {
-  // 1. 루모라 유입 식별 및 CRM 채널 정규화 (STEP 19-A: test_result만 lumora_test_key 저장, blog/lead_magnet 차단)
-  await runTest('1. 루모라 유입(무료 테스트·블로그·무료 전자책)을 정확히 식별하고 test_result만 테스트 키를 추출한다', () => {
+  // 1. 루모라 유입 식별 및 CRM 채널 정규화 (STEP 19-B: 공식 12종 무료 테스트 허용 목록 + test_result만 인정)
+  await runTest('1. 루모라 유입(공식 12종 무료 테스트·블로그·무료 전자책·비공식 키 차단)을 정확히 분류한다', () => {
     const byTest = resolveFunnelChannelAndLumoraPure({
       utmSource: 'lumora',
       utmMedium: 'test_result',
       utmCampaign: 'love_test_cta',
-      utmContent: 'love_attachment',
+      utmContent: 'love-code',
     })
     assert.equal(byTest.sourceChannel, 'lumora')
-    assert.equal(byTest.lumoraTestKey, 'love_attachment')
+    assert.equal(byTest.lumoraTestKey, 'love-code')
+
+    // 비공식 테스트 키 차단 확인
+    const unofficialTest = resolveFunnelChannelAndLumoraPure({
+      utmSource: 'lumora',
+      utmMedium: 'test_result',
+      utmCampaign: 'test_cta',
+      utmContent: 'unofficial-random-key',
+    })
+    assert.equal(unofficialTest.sourceChannel, 'lumora')
+    assert.equal(unofficialTest.lumoraTestKey, null)
 
     const byBlog = resolveFunnelChannelAndLumoraPure({
       utmSource: 'lumora',
@@ -56,10 +66,10 @@ async function main() {
     const byReferer = resolveFunnelChannelAndLumoraPure({
       referrerHost: 'www.lumoracode.kr',
       utmMedium: 'test_result',
-      utmContent: 'aura_type_03',
+      utmContent: 'aura-code',
     })
     assert.equal(byReferer.sourceChannel, 'lumora')
-    assert.equal(byReferer.lumoraTestKey, 'aura_type_03')
+    assert.equal(byReferer.lumoraTestKey, 'aura-code')
 
     const byReferral = resolveFunnelChannelAndLumoraPure({
       referralCode: 'BDH001',
