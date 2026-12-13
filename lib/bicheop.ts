@@ -6,6 +6,7 @@ export interface BicheopPost {
   slug: string;
   category: string;
   categoryName: string;
+  tags: string[];
   excerpt: string;
   thumbnail: string;
   date: string;
@@ -63,6 +64,23 @@ export function getIndexableBicheopPosts(): BicheopPost[] {
   return getBicheopPosts().filter(post => post.seoIndexable !== false)
 }
 
+function parseTags(raw: string | undefined): string[] {
+  if (!raw) return []
+  const cleaned = raw.trim().replace(/^\[|\]$/g, '')
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const part of cleaned.split(',')) {
+    const tag = part.trim().replace(/^['"]|['"]$/g, '').trim()
+    if (!tag) continue
+    const key = tag.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    result.push(tag)
+    if (result.length >= 10) break
+  }
+  return result
+}
+
 // 마크다운 파일 내용 중 머리말(Frontmatter)과 본문을 갈라냅니다
 function parseMarkdown(fileContent: string): BicheopPost | null {
   try {
@@ -98,6 +116,7 @@ function parseMarkdown(fileContent: string): BicheopPost | null {
       slug: metadata.slug || '',
       category: metadata.category || 'general',
       categoryName: metadata.categoryName || '기타',
+      tags: parseTags(metadata.tags),
       excerpt: metadata.excerpt || '',
       thumbnail: metadata.thumbnail || '',
       date: metadata.date || '',

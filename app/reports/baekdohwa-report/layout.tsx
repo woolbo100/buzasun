@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import DbProductJsonLd from '@/components/seo/DbProductJsonLd'
 
 export const metadata: Metadata = {
   title: '선천코드 연애 리포트 | 백도화 매력학당',
@@ -38,5 +39,18 @@ export default function BaekdohwaReportLayout({
 }: {
   children: React.ReactNode
 }) {
-  return children
+  return (
+    <>
+      <DbProductJsonLd
+        slug="baekdohwa-report"
+        sectionName="선천코드 리포트"
+        sectionPath="/reports"
+        path="/reports/baekdohwa-report"
+        fallbackName="선천코드 연애 리포트"
+        fallbackDescription="선천코드를 바탕으로 나의 연애 성향과 관계 패턴을 살펴보고, 나에게 맞는 관계 전략을 제안하는 개인 맞춤 리포트입니다."
+        fallbackImage="/image/baekdohwa-love-destiny.webp"
+      />
+      {children}
+    </>
+  )
 }

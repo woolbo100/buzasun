@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { createBrandMetadata, DEFAULT_OG_IMAGE } from '@/lib/seo'
+import DbProductJsonLd from '@/components/seo/DbProductJsonLd'
 
 export async function generateMetadata({
   params,
@@ -53,8 +54,21 @@ export async function generateMetadata({
 
 export default function DynamicReportLayout({
   children,
+  params,
 }: {
   children: React.ReactNode
+  params: { slug: string }
 }) {
-  return children
+  const cleanSlug = decodeURIComponent(String(params?.slug || '')).trim()
+  return (
+    <>
+      <DbProductJsonLd
+        slug={cleanSlug}
+        sectionName="선천코드 리포트"
+        sectionPath="/reports"
+        path={`/reports/${encodeURIComponent(cleanSlug)}`}
+      />
+      {children}
+    </>
+  )
 }

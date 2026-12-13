@@ -1,6 +1,8 @@
 import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
+import JsonLd from '@/components/seo/JsonLd'
+import { buildBreadcrumbJsonLd, buildFaqPageJsonLd } from '@/lib/jsonld'
 
 export const metadata = {
   alternates: { canonical: '/faq' },
@@ -30,6 +32,13 @@ export default function FAQPage() {
 
   return (
     <main className="relative min-h-screen">
+      <JsonLd data={buildFaqPageJsonLd(faqs)} />
+      <JsonLd
+        data={buildBreadcrumbJsonLd([
+          { name: '홈', path: '/' },
+          { name: '자주 묻는 질문', path: '/faq' },
+        ])}
+      />
       <GlobalBackground src="/image/main.png">
         <Navigation />
         

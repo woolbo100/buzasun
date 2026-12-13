@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { createBrandMetadata, DEFAULT_OG_IMAGE } from '@/lib/seo'
+import JsonLd from '@/components/seo/JsonLd'
+import { buildBreadcrumbJsonLd, buildProductJsonLd } from '@/lib/jsonld'
 import DynamicPhysicalProductView, {
   type DynamicPhysicalProductRecord,
 } from '@/components/shop/DynamicPhysicalProductView'
@@ -75,5 +77,44 @@ export default async function DynamicShopProductPage({
     notFound()
   }
 
-  return <DynamicPhysicalProductView product={data as DynamicPhysicalProductRecord} />
+  const product = data as DynamicPhysicalProductRecord
+  const isActive = product.is_active !== false
+  const effectivePrice =
+    product.is_sale_active && typeof product.sale_price === 'number' && product.sale_price > 0
+      ? product.sale_price
+      : Number(product.price || 0)
+  const productPath = `/shop/${encodeURIComponent(product.slug || cleanSlug)}`
+  const productDesc =
+    String(product.short_description || product.description || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 200) || `${product.name} - 백도화 매력학당 비밀상점 공식 상품입니다.`
+
+  return (
+    <>
+      {isActive && effectivePrice > 0 && (
+        <>
+          <JsonLd
+            data={buildProductJsonLd({
+              name: product.name,
+              description: productDesc,
+              path: productPath,
+              image: product.main_image,
+              price: effectivePrice,
+              inStock: product.in_stock !== false,
+              sku: product.product_id || product.slug,
+            })}
+          />
+          <JsonLd
+            data={buildBreadcrumbJsonLd([
+              { name: '홈', path: '/' },
+              { name: '비밀상점', path: '/shop' },
+              { name: product.name, path: productPath },
+            ])}
+          />
+        </>
+      )}
+      <DynamicPhysicalProductView product={product} />
+    </>
+  )
 }

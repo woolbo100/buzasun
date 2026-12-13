@@ -11,6 +11,8 @@ import MarkdownRenderer from '@/components/MarkdownRenderer'
 import NewsletterSignupSection from '@/components/newsletter/NewsletterSignupSection'
 import { getBicheopPostBySlug, getBicheopPosts } from '@/lib/bicheop'
 import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo'
+import JsonLd from '@/components/seo/JsonLd'
+import { buildBlogPostingJsonLd, buildBreadcrumbJsonLd } from '@/lib/jsonld'
 import { Calendar, BookOpen, ArrowLeft, ArrowRight } from 'lucide-react'
 
 interface PostDetailPageProps {
@@ -93,6 +95,18 @@ export default function BicheopPostDetailPage({ params }: PostDetailPageProps) {
 
   return (
     <main className="relative min-h-screen bg-[#0a0514] text-white selection:bg-[#BA8D7E] selection:text-black font-sans">
+      {post.seoIndexable !== false && (
+        <>
+          <JsonLd data={buildBlogPostingJsonLd(post)} />
+          <JsonLd
+            data={buildBreadcrumbJsonLd([
+              { name: '홈', path: '/' },
+              { name: '비록', path: '/birok' },
+              { name: post.title, path: `/birok/${post.slug}` },
+            ])}
+          />
+        </>
+      )}
       <GlobalBackground src="/image/love-code-bg.png" brightCenter={true}>
         <Navigation />
 
