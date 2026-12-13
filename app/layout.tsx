@@ -5,12 +5,30 @@ import Script from "next/script";
 
 import { BRAND_ICON, DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/seo";
 
+const naverVerification =
+  process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION?.trim() ||
+  "42431b293c3953b253d45c15b3e085b2a395caca";
+const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION?.trim();
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+const verificationOther: Record<string, string> = {};
+if (naverVerification) verificationOther["naver-site-verification"] = naverVerification;
+if (bingVerification) verificationOther["msvalidate.01"] = bingVerification;
+
 export const metadata: Metadata = {
   title: "백도화 매력학당 | 선천코드 분석 기반 연애·풍요 솔루션",
   description:
     "당신의 타고난 매력과 부의 그릇을 깨우세요. 선천코드 분석을 통한 맞춤형 연애·풍요 솔루션을 제안합니다. 백도화의 시크릿 아카이브.",
 
   metadataBase: new URL(SITE_URL),
+
+  ...(googleVerification || Object.keys(verificationOther).length > 0
+    ? {
+        verification: {
+          ...(googleVerification ? { google: googleVerification } : {}),
+          ...(Object.keys(verificationOther).length > 0 ? { other: verificationOther } : {}),
+        },
+      }
+    : {}),
 
   alternates: {
     types: {
