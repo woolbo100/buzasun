@@ -146,8 +146,10 @@ export default function BicheopListPage() {
           </div>
         </div>
 
-        <div className="relative z-10 pb-10">
-          <NewsletterSignupSection variant="full" source="birok_hub" />
+        <div className="relative z-10 pb-8">
+          <div className="container-premium max-w-7xl mx-auto px-6">
+            <NewsletterSignupSection variant="birok" source="birok_hub" />
+          </div>
         </div>
 
         <Footer />
