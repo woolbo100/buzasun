@@ -1,8 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import Link from 'next/link'
-import { Mail, CheckCircle2, AlertCircle, LogIn } from 'lucide-react'
+import { Mail, CheckCircle2, AlertCircle } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { NEWSLETTER_BRAND } from '@/lib/newsletter'
 import { CRM_MARKETING_CONSENT_NOTICE, CRM_MARKETING_CONSENT_VERSION } from '@/lib/crm'
@@ -23,17 +22,11 @@ export default function NewsletterSignupSection({
   const [result, setResult] = useState<{
     type: 'ok' | 'info' | 'err'
     text: string
-    requiresLogin?: boolean
   } | null>(null)
   const [showNoticeDetail, setShowNoticeDetail] = useState(false)
-  const [loginReturnUrl, setLoginReturnUrl] = useState('/login?returnUrl=%2Fbirok%23baekdohwa-letter')
 
   useEffect(() => {
     let active = true
-    if (typeof window !== 'undefined') {
-      const currentTarget = `${window.location.pathname}${window.location.search}#baekdohwa-letter`
-      setLoginReturnUrl(`/login?returnUrl=${encodeURIComponent(currentTarget)}`)
-    }
     const syncSession = (userEmail?: string | null) => {
       if (!active) return
       if (userEmail) {
@@ -98,12 +91,10 @@ export default function NewsletterSignupSection({
         return
       }
 
-      const requiresLogin = json.mode === 'member_login_required'
       const isInfo =
-        requiresLogin ||
         json.mode === 'member_already_subscribed' ||
         json.mode === 'guest_already_subscribed'
-      setResult({ type: isInfo ? 'info' : 'ok', text: json.message, requiresLogin })
+      setResult({ type: isInfo ? 'info' : 'ok', text: json.message })
       if (!isLoggedInMember && !isInfo) {
         setEmail('')
         setMarketingAgreed(false)
@@ -177,21 +168,12 @@ export default function NewsletterSignupSection({
               ) : (
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#C7A97A]" />
               )}
-              <div className="space-y-1.5 leading-relaxed">
+              <div className="space-y-0.5 leading-relaxed">
                 {result.text.split('\n').map((line, idx) => (
                   <p key={idx} className={idx === 0 && result.type === 'ok' ? 'font-bold' : ''}>
                     {line}
                   </p>
                 ))}
-                {result.requiresLogin && (
-                  <Link
-                    href={loginReturnUrl}
-                    className="inline-flex items-center gap-1.5 mt-1 px-3 py-1.5 rounded-lg bg-[#6E2334] hover:bg-[#5A1B29] text-white text-[11px] font-semibold border border-[#C7A97A]/50 transition-colors"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    로그인하고 이어서 구독하기
-                  </Link>
-                )}
               </div>
             </div>
           )}
@@ -285,21 +267,12 @@ export default function NewsletterSignupSection({
               ) : (
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#C7A97A]" />
               )}
-              <div className="space-y-1.5 leading-relaxed">
+              <div className="space-y-0.5 leading-relaxed">
                 {result.text.split('\n').map((line, idx) => (
                   <p key={idx} className={idx === 0 && result.type === 'ok' ? 'font-bold' : ''}>
                     {line}
                   </p>
                 ))}
-                {result.requiresLogin && (
-                  <Link
-                    href={loginReturnUrl}
-                    className="inline-flex items-center gap-1.5 mt-1 px-3 py-1.5 rounded-lg bg-[#6E2334] hover:bg-[#5A1B29] text-white text-[11px] font-semibold border border-[#C7A97A]/50 transition-colors"
-                  >
-                    <LogIn className="w-3.5 h-3.5" />
-                    로그인하고 이어서 구독하기
-                  </Link>
-                )}
               </div>
             </div>
           )}

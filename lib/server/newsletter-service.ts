@@ -486,7 +486,7 @@ export async function requestNewsletterSubscription(params: {
       if (!subRes.error && subRes.data?.status === 'active') {
         return {
           mode: 'member_already_subscribed',
-          message: '이미 백도화의 비밀편지를 구독 중이십니다.',
+          message: '이미 백도화의 비밀편지를 구독 중인 이메일입니다.',
         }
       }
     }
@@ -552,18 +552,52 @@ export async function requestNewsletterSubscription(params: {
     }
   }
 
-  // 2) 비회원 구독 처리: 기존 회원 이메일인지 먼저 확인 (타인이 회원 동의 상태 변경 금지!)
+  // 2) 비로그인 구독 처리 (회원·비회원 절차 통일, 회원 여부 외부 비노출, 기존 회원 계정 정보·동의 무단 변경 차단)
   const existingProfile = await admin
     .from('profiles')
-    .select('id')
+    .select('id, account_status')
     .ilike('email', cleanEmail)
     .limit(1)
     .maybeSingle()
 
-  if (!existingProfile.error && existingProfile.data?.id) {
-    return {
-      mode: 'member_login_required',
-      message: '이미 백도화 회원으로 등록된 이메일입니다. 로그인하시면 이 자리에서 바로 비밀편지를 구독하실 수 있습니다.',
+  const matchedMemberId = !existingProfile.error && existingProfile.data?.id ? String(existingProfile.data.id) : null
+  const isMatchedMemberWithdrawn =
+    !existingProfile.error && existingProfile.data?.account_status === 'withdrawn'
+
+  if (isMatchedMemberWithdrawn) {
+    throw new NewsletterServiceError(
+      400,
+      'EMAIL_SUPPRESSED',
+      '수신 제한 상태의 이메일 주소입니다. 고객센터로 문의해 주세요.'
+    )
+  }
+
+  if (matchedMemberId) {
+    const memberConsent = await admin
+      .from('crm_marketing_consents')
+      .select('status, email')
+      .eq('brand', CRM_BRAND)
+      .eq('customer_key', `member:${matchedMemberId}`)
+      .eq('channel', 'email')
+      .maybeSingle()
+
+    if (!memberConsent.error && memberConsent.data) {
+      if (memberConsent.data.status === 'withdrawn') {
+        throw new NewsletterServiceError(
+          400,
+          'EMAIL_UNSUBSCRIBED',
+          '이전에 수신 거부하신 이메일 주소입니다. 재구독이 필요하시면 고객센터로 문의해 주세요.'
+        )
+      }
+      if (
+        memberConsent.data.status === 'agreed' &&
+        (memberConsent.data.email || '').toLowerCase() === cleanEmail
+      ) {
+        return {
+          mode: 'guest_already_subscribed',
+          message: '이미 백도화의 비밀편지를 구독 중인 이메일입니다.',
+        }
+      }
     }
   }
 
@@ -638,13 +672,15 @@ export async function requestNewsletterSubscription(params: {
       throw new NewsletterServiceError(500, 'DB_ERROR', '구독 신청 저장 중 오류가 발생했습니다.')
     }
 
-    // 비회원 수신 동의를 CRM(crm_marketing_consents + 증빙 로그)에도 즉시 동기화
-    await upsertGuestMarketingConsent({
-      email: cleanEmail,
-      agreed: true,
-      source: `newsletter_${params.source}`,
-      consentVersion: CRM_MARKETING_CONSENT_VERSION,
-    }).catch(() => null)
+    // 순수 비회원인 경우에만 guest:<email> CRM 동의를 기록 (기존 회원은 계정 동의 무단 변경 및 CRM 중복 생성 방지)
+    if (!matchedMemberId) {
+      await upsertGuestMarketingConsent({
+        email: cleanEmail,
+        agreed: true,
+        source: `newsletter_${params.source}`,
+        consentVersion: CRM_MARKETING_CONSENT_VERSION,
+      }).catch(() => null)
+    }
 
     await admin
       .from('newsletter_action_logs')

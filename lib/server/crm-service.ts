@@ -297,8 +297,16 @@ export function buildUnifiedCrmCustomersPure(
     }
   }
 
-  // 2-1) 비회원 뉴스레터 구독자 등록 (구매 이력이 없어도 CRM에서 수신 동의·철회 상태를 독립 조회 가능)
-  // - pending_confirmation(미확인)은 포함하지 않으며, 기존 회원(member:<uuid>)과 자동 병합하지 않는다.
+  // 2-1) 뉴스레터 구독자 등록 (구매 이력이 없어도 CRM에서 수신 동의·철회 상태를 조회 가능)
+  // - 동일 이메일의 기존 회원(member:<uuid>)이 이미 존재하면 guest:<email> 중복 고객을 생성하지 않는다.
+  // - pending_confirmation(미확인)은 포함하지 않는다.
+  const memberEmailsSet = new Set<string>()
+  for (const acc of accMap.values()) {
+    if (acc.isMember && acc.email) {
+      memberEmailsSet.add(acc.email.toLowerCase())
+    }
+  }
+
   for (const sub of raw.newsletterSubscribers || []) {
     if (sub.subscriber_type !== 'guest') continue
     if (sub.status !== 'active' && sub.status !== 'unsubscribed' && sub.status !== 'bounced' && sub.status !== 'complained') {
@@ -306,6 +314,7 @@ export function buildUnifiedCrmCustomersPure(
     }
     const email = (sub.email || '').trim().toLowerCase()
     if (!email || !email.includes('@')) continue
+    if (memberEmailsSet.has(email)) continue
     const key = `guest:${email}`
     if (!accMap.has(key)) {
       accMap.set(key, {
@@ -795,25 +804,33 @@ export async function loadCrmRawDataset(): Promise<CrmRawDataset> {
     }
   }
 
-  // 비회원 뉴스레터 구독자 수신 동의/철회 상태를 CRM consentsByKey에 동기화
+  // 뉴스레터 구독자 수신 동의/철회 상태를 CRM consentsByKey에 동기화
+  // - 동일 이메일의 기존 회원이 있으면 guest:<email> 중복 대신 해당 member:<id>에 뉴스레터 동의 상태를 반영 (기존 withdrawn 철회 최우선 유지)
   // - 수신 거부/반송/스팸 차단은 최우선으로 'withdrawn' 반영
-  // - 명시적으로 활성 구독('active') 완료된 비회원만 'agreed' 반영 (pending_confirmation 미동의 유지)
+  // - 명시적으로 활성 구독('active') 완료된 경우만 'agreed' 반영 (pending_confirmation 미동의 유지)
+  const memberKeyByEmail = new Map<string, string>()
+  for (const p of (profilesRes.data || []) as CrmProfileInput[]) {
+    if ((p.role || '').toLowerCase() === 'admin') continue
+    const em = (p.email || '').trim().toLowerCase()
+    if (em) memberKeyByEmail.set(em, `member:${p.id}`)
+  }
+
   const newsletterSubscribers: CrmNewsletterSubscriberInput[] =
     newsletterSubsRes.error && isMissingTableError(newsletterSubsRes.error)
       ? []
       : ((newsletterSubsRes.data || []) as CrmNewsletterSubscriberInput[])
 
   for (const sub of newsletterSubscribers) {
-    if (sub.subscriber_type !== 'guest') continue
     const email = (sub.email || '').trim().toLowerCase()
     if (!email || !email.includes('@')) continue
-    const key = `guest:${email}`
+    const matchedMemberKey = memberKeyByEmail.get(email)
+    const key = matchedMemberKey || `guest:${email}`
     const existing = consentsByKey.get(key)
 
     if (sub.status === 'unsubscribed' || sub.status === 'bounced' || sub.status === 'complained') {
       consentsByKey.set(key, {
         customer_key: key,
-        user_id: null,
+        user_id: matchedMemberKey ? matchedMemberKey.slice('member:'.length) : null,
         email,
         channel: 'email',
         status: 'withdrawn',
@@ -824,7 +841,7 @@ export async function loadCrmRawDataset(): Promise<CrmRawDataset> {
     } else if (sub.status === 'active' && (!existing || existing.status !== 'withdrawn')) {
       consentsByKey.set(key, {
         customer_key: key,
-        user_id: null,
+        user_id: matchedMemberKey ? matchedMemberKey.slice('member:'.length) : null,
         email,
         channel: 'email',
         status: 'agreed',
