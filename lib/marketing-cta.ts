@@ -1,5 +1,5 @@
 import { resolveProductDetailHref } from './product-catalog'
-import { SITE_URL } from './seo'
+import { DEFAULT_OG_IMAGE, SITE_URL } from './seo'
 
 export type ContentCtaType =
   | 'product'
@@ -124,6 +124,131 @@ export function buildCanonicalShareUrlPure(path: string, siteUrl: string = SITE_
   const cleanPath = (path || '/').split('?')[0].split('#')[0].trim()
   const safePath = cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`
   return `${base}${safePath}`
+}
+
+/**
+ * 카카오톡 공유 등에서 사용할 공식 도메인 기반 절대 이미지 URL 생성.
+ * - 상대 경로(/image/...)는 공식 도메인(https://www.baekdohwa.com)을 붙여 절대 URL로 변환한다.
+ * - 위험 프로토콜(javascript:, data:, http:)이나 빈 값은 기본 대표 이미지(DEFAULT_OG_IMAGE)로 안전 폴백한다.
+ * - Vercel 임시 배포 주소(*.vercel.app)나 baekdohwa.com 계열은 공식 도메인으로 정규화하고 쿼리/해시를 제거한다.
+ */
+export function buildCanonicalAssetUrlPure(
+  imagePath?: string | null,
+  siteUrl: string = SITE_URL,
+  fallbackPath: string = DEFAULT_OG_IMAGE
+): string {
+  const base = siteUrl.replace(/\/+$/, '')
+  const normalizeRelative = (raw: string): string => {
+    const clean = raw.split('?')[0].split('#')[0].trim()
+    const withSlash = clean.startsWith('/') ? clean : `/${clean}`
+    const safeSegments = withSlash
+      .split('/')
+      .map((seg) => {
+        if (!seg) return ''
+        try {
+          return encodeURIComponent(decodeURIComponent(seg))
+        } catch {
+          return encodeURIComponent(seg)
+        }
+      })
+      .join('/')
+    return `${base}${safeSegments}`
+  }
+
+  const trimmed = String(imagePath || '').trim()
+  if (!trimmed) {
+    return normalizeRelative(fallbackPath)
+  }
+
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return normalizeRelative(trimmed)
+  }
+
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol !== 'https:') {
+      return normalizeRelative(fallbackPath)
+    }
+    const host = parsed.hostname.toLowerCase()
+    if (
+      host === 'baekdohwa.com' ||
+      host === 'www.baekdohwa.com' ||
+      host.endsWith('.vercel.app')
+    ) {
+      return normalizeRelative(parsed.pathname || fallbackPath)
+    }
+    return `${parsed.origin}${parsed.pathname}`
+  } catch {
+    return normalizeRelative(fallbackPath)
+  }
+}
+
+export interface KakaoFeedSharePayload {
+  objectType: 'feed'
+  content: {
+    title: string
+    description: string
+    imageUrl: string
+    link: {
+      mobileWebUrl: string
+      webUrl: string
+    }
+  }
+  buttons: Array<{
+    title: string
+    link: {
+      mobileWebUrl: string
+      webUrl: string
+    }
+  }>
+}
+
+/**
+ * 카카오 JavaScript SDK v2 피드형 공유 카드 페이로드 생성 순수 함수.
+ * - 공식 도메인 URL 및 절대 이미지 URL을 보장하고 ?ref, ?utm, 개인정보 쿼리를 제거한다.
+ * - 비록 게시글뿐 아니라 향후 리포트·전자책·실물 상품 상세페이지에서도 재사용할 수 있다.
+ */
+export function buildKakaoFeedSharePayloadPure(params: {
+  path: string
+  title: string
+  description?: string | null
+  imageUrl?: string | null
+  buttonLabel?: string | null
+  siteUrl?: string
+}): KakaoFeedSharePayload {
+  const siteUrl = params.siteUrl || SITE_URL
+  const canonicalUrl = buildCanonicalShareUrlPure(params.path, siteUrl)
+  const absoluteImageUrl = buildCanonicalAssetUrlPure(params.imageUrl, siteUrl)
+
+  const cleanTitle = String(params.title || '').replace(/\s+/g, ' ').trim().slice(0, 100) || '백도화 매력학당'
+  const cleanDescription =
+    String(params.description || '').replace(/\s+/g, ' ').trim().slice(0, 200) ||
+    '백도화 매력학당의 깊이 있는 기록을 확인해 보세요.'
+  const cleanButtonLabel =
+    String(params.buttonLabel || '콘텐츠 보기').replace(/\s+/g, ' ').trim().slice(0, 20) ||
+    '콘텐츠 보기'
+
+  return {
+    objectType: 'feed',
+    content: {
+      title: cleanTitle,
+      description: cleanDescription,
+      imageUrl: absoluteImageUrl,
+      link: {
+        mobileWebUrl: canonicalUrl,
+        webUrl: canonicalUrl,
+      },
+    },
+    buttons: [
+      {
+        title: cleanButtonLabel,
+        link: {
+          mobileWebUrl: canonicalUrl,
+          webUrl: canonicalUrl,
+        },
+      },
+    ],
+  }
 }
 
 /**

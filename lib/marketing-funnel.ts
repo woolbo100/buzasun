@@ -117,6 +117,7 @@ export function buildFunnelDedupKeyPure(params: {
   contentSlug?: string | null
   productId?: string | null
   ctaId?: string | null
+  shareMethod?: string | null
   path?: string | null
   nowMs?: number
 }): string {
@@ -132,5 +133,9 @@ export function buildFunnelDedupKeyPure(params: {
   const bucket = Math.floor(nowMs / bucketMs)
   const target =
     params.ctaId || params.contentSlug || params.productId || sanitizeFunnelPathPure(params.path)
-  return `${params.eventType}:${params.visitorHash.slice(0, 24)}:${target.slice(0, 80)}:${bucket}`
+  const shareSuffix =
+    params.eventType === 'content_share' && params.shareMethod
+      ? `:${params.shareMethod.slice(0, 24)}`
+      : ''
+  return `${params.eventType}:${params.visitorHash.slice(0, 24)}:${target.slice(0, 80)}${shareSuffix}:${bucket}`
 }

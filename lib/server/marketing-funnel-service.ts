@@ -111,6 +111,7 @@ export async function recordMarketingFunnelEventSafe(
       contentSlug,
       productId,
       ctaId,
+      shareMethod,
       path: safePath,
       nowMs: params.nowMs,
     })

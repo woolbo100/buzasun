@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import { getBicheopPosts } from '../lib/bicheop'
 import {
+  buildCanonicalAssetUrlPure,
   buildCanonicalShareUrlPure,
+  buildKakaoFeedSharePayloadPure,
   isExternalHrefPure,
   resolveEffectiveContentCtaPure,
   sanitizeSafeHrefPure,
   sanitizeSafeImageSrcPure,
   type ActiveProductCtaRecord,
 } from '../lib/marketing-cta'
+import { shareViaKakaoFeed } from '../lib/client/kakao-share'
+import { buildFunnelDedupKeyPure } from '../lib/marketing-funnel'
 import { parseMarkdownImageLinePure } from '../components/MarkdownRenderer'
 
 function runTest(name: string, fn: () => void) {
@@ -242,4 +246,172 @@ runTest('8. 콘텐츠 공유 URL이 공식 도메인(https://www.baekdohwa.com)�
   assert.equal(cleanUrl, 'https://www.baekdohwa.com/birok/why-love-keeps-missing')
 })
 
-console.log('ALL STEP 16-A-2 BIROK FUNNEL TESTS PASSED (8/8)')
+// 9. 카카오톡 공유용 공식 이미지 절대 URL 변환 및 위험 프로토콜·임시 도메인 정규화
+runTest('9. 카카오톡 공유 이미지 URL이 공식 도메인 절대 HTTPS 주소로 정규화되고 위험 경로는 기본 OG 이미지로 폴백된다', () => {
+  assert.equal(
+    buildCanonicalAssetUrlPure('/image/product-love-report.png'),
+    'https://www.baekdohwa.com/image/product-love-report.png'
+  )
+  assert.equal(
+    buildCanonicalAssetUrlPure('/image/birok/샘플 이미지.webp?v=1'),
+    'https://www.baekdohwa.com/image/birok/%EC%83%98%ED%94%8C%20%EC%9D%B4%EB%AF%B8%EC%A7%80.webp'
+  )
+  assert.equal(
+    buildCanonicalAssetUrlPure('https://buzasun.vercel.app/image/product-love-report.png?ref=BDH001'),
+    'https://www.baekdohwa.com/image/product-love-report.png'
+  )
+  assert.equal(
+    buildCanonicalAssetUrlPure('javascript:alert(1)'),
+    'https://www.baekdohwa.com/image/baekdohwa-hero-garden-pc.webp'
+  )
+  assert.equal(
+    buildCanonicalAssetUrlPure('http://insecure.example.com/a.png'),
+    'https://www.baekdohwa.com/image/baekdohwa-hero-garden-pc.webp'
+  )
+  assert.equal(
+    buildCanonicalAssetUrlPure(''),
+    'https://www.baekdohwa.com/image/baekdohwa-hero-garden-pc.webp'
+  )
+})
+
+// 10. 카카오톡 피드형 공유 페이로드 생성 (비록 + 향후 상품 상세페이지 재사용)
+runTest('10. 카카오톡 공유 카드 데이터가 제목·설명·절대 이미지·공식 URL·콘텐츠 보기 버튼을 정확히 구성한다', () => {
+  const birokPayload = buildKakaoFeedSharePayloadPure({
+    path: '/birok/why-love-keeps-missing?ref=BDH001&utm_source=lumora&email=user@test.com',
+    title: '왜 늘 비슷한 연애가 반복될까요?',
+    description: '반복되는 관계 패턴의 원인을 선천코드로 짚어봅니다.',
+    imageUrl: '/image/compatibility/compatibility-conflict-pattern-banner.webp',
+  })
+
+  assert.equal(birokPayload.objectType, 'feed')
+  assert.equal(birokPayload.content.title, '왜 늘 비슷한 연애가 반복될까요?')
+  assert.equal(birokPayload.content.description, '반복되는 관계 패턴의 원인을 선천코드로 짚어봅니다.')
+  assert.equal(
+    birokPayload.content.imageUrl,
+    'https://www.baekdohwa.com/image/compatibility/compatibility-conflict-pattern-banner.webp'
+  )
+  assert.equal(birokPayload.content.link.mobileWebUrl, 'https://www.baekdohwa.com/birok/why-love-keeps-missing')
+  assert.equal(birokPayload.content.link.webUrl, 'https://www.baekdohwa.com/birok/why-love-keeps-missing')
+  assert.equal(birokPayload.buttons.length, 1)
+  assert.equal(birokPayload.buttons[0].title, '콘텐츠 보기')
+  assert.equal(birokPayload.buttons[0].link.webUrl, 'https://www.baekdohwa.com/birok/why-love-keeps-missing')
+
+  // 향후 상품 상세페이지 재사용 검증
+  const productPayload = buildKakaoFeedSharePayloadPure({
+    path: '/reports/abundance-report?ref=BDH001',
+    title: '선천코드 풍요 리포트',
+    description: '나의 재물 성향과 반복되는 선택 패턴 분석',
+    imageUrl: '/image/baekdohwa-wealth-destiny.webp',
+    buttonLabel: '상품 보기',
+  })
+  assert.equal(productPayload.content.link.webUrl, 'https://www.baekdohwa.com/reports/abundance-report')
+  assert.equal(productPayload.buttons[0].title, '상품 보기')
+})
+
+// 11. 퍼널 공유 이벤트 방식(kakao / copy / native) 구분 및 중복 방지 키 확인
+runTest('11. 콘텐츠 공유 퍼널 이벤트에서 카카오톡·링크 복사·기본 공유가 구분되고 동일 방식 반복 클릭은 중복 방지된다', () => {
+  const kakaoKey1 = buildFunnelDedupKeyPure({
+    eventType: 'content_share',
+    visitorHash: 'hash_visitor_test_1',
+    contentSlug: 'why-love-keeps-missing',
+    shareMethod: 'kakao',
+    nowMs: 1_700_000_000_000,
+  })
+  const kakaoKey2 = buildFunnelDedupKeyPure({
+    eventType: 'content_share',
+    visitorHash: 'hash_visitor_test_1',
+    contentSlug: 'why-love-keeps-missing',
+    shareMethod: 'kakao',
+    nowMs: 1_700_000_010_000,
+  })
+  const copyKey = buildFunnelDedupKeyPure({
+    eventType: 'content_share',
+    visitorHash: 'hash_visitor_test_1',
+    contentSlug: 'why-love-keeps-missing',
+    shareMethod: 'copy',
+    nowMs: 1_700_000_000_000,
+  })
+  const nativeKey = buildFunnelDedupKeyPure({
+    eventType: 'content_share',
+    visitorHash: 'hash_visitor_test_1',
+    contentSlug: 'why-love-keeps-missing',
+    shareMethod: 'native',
+    nowMs: 1_700_000_000_000,
+  })
+
+  assert.equal(kakaoKey1, kakaoKey2) // 1분 내 동일 방식 반복 클릭 중복 방지
+  assert.notEqual(kakaoKey1, copyKey)
+  assert.notEqual(kakaoKey1, nativeKey)
+  assert.notEqual(copyKey, nativeKey)
+})
+
+// 12. 카카오 SDK 초기화 중복 방지 및 키 미설정·오류 폴백 동작 검증
+async function runAsyncKakaoTests() {
+  const samplePayload = buildKakaoFeedSharePayloadPure({
+    path: '/birok/aura-and-attraction',
+    title: '매력의 결',
+    description: '분위기를 결정짓는 선천코드',
+    imageUrl: '/image/product-love-report.png',
+  })
+
+  // 12-a: 앱 키 미설정 시 안전 폴백
+  const missingKeyRes = await shareViaKakaoFeed(samplePayload, '')
+  assert.equal(missingKeyRes.ok, false)
+  if (!missingKeyRes.ok) {
+    assert.equal(missingKeyRes.reason, 'missing_key')
+  }
+
+  // 12-b: window.Kakao 중복 초기화 방지 및 정상 sendDefault 호출
+  let initCalls = 0
+  let initialized = false
+  let sentPayload: unknown = null
+  const mockWindow = {
+    Kakao: {
+      init: () => {
+        initCalls += 1
+        initialized = true
+      },
+      isInitialized: () => initialized,
+      Share: {
+        sendDefault: (p: unknown) => {
+          sentPayload = p
+        },
+      },
+    },
+  }
+  const prevWindow = (globalThis as Record<string, unknown>).window
+  ;(globalThis as Record<string, unknown>).window = mockWindow
+  try {
+    const first = await shareViaKakaoFeed(samplePayload, 'mock-js-key')
+    const second = await shareViaKakaoFeed(samplePayload, 'mock-js-key')
+    assert.equal(first.ok, true)
+    assert.equal(second.ok, true)
+    assert.equal(initCalls, 1) // 2회 호출해도 init은 1회만 실행
+    assert.deepEqual(sentPayload, samplePayload)
+
+    // 12-c: sendDefault 내부 예외 발생 시 안전 폴백
+    mockWindow.Kakao.Share.sendDefault = () => {
+      throw new Error('popup blocked')
+    }
+    const errRes = await shareViaKakaoFeed(samplePayload, 'mock-js-key')
+    assert.equal(errRes.ok, false)
+    if (!errRes.ok) {
+      assert.equal(errRes.reason, 'share_error')
+    }
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as Record<string, unknown>).window
+    } else {
+      ;(globalThis as Record<string, unknown>).window = prevWindow
+    }
+  }
+
+  console.log('PASS: 12. 카카오 SDK 중복 초기화 방지·정상 공유 호출·미설정/오류 폴백 동작을 검증했다')
+  console.log('ALL STEP 16-A-2 BIROK FUNNEL + KAKAO SHARE TESTS PASSED (12/12)')
+}
+
+runAsyncKakaoTests().catch((err) => {
+  console.error('FAIL: 12. 카카오 SDK 비동기 테스트 실패')
+  console.error(err)
+  process.exit(1)
+})

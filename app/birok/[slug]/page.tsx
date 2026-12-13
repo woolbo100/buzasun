@@ -210,12 +210,13 @@ export default async function BicheopPostDetailPage({ params }: PostDetailPagePr
               </Reveal>
             )}
 
-            {/* 2. 콘텐츠 공식 URL 공유 및 링크 복사 */}
+            {/* 2. 콘텐츠 공식 URL 공유(카카오톡·모바일 공유·링크 복사) */}
             <Reveal delayMs={215}>
               <ContentShareBar
                 path={`/birok/${post.slug}`}
                 title={post.title}
-                excerpt={post.excerpt}
+                excerpt={post.seoDescription || post.excerpt}
+                imageUrl={post.thumbnail || DEFAULT_OG_IMAGE}
                 contentSlug={post.slug}
               />
             </Reveal>
