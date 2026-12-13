@@ -13,6 +13,7 @@ import {
 } from './crm-service'
 import {
   CRM_BRAND,
+  CRM_MARKETING_CONSENT_VERSION,
   DEFAULT_CRM_SEGMENTS,
   sanitizeUtmToken,
   type CrmCustomerListItem,
@@ -430,10 +431,18 @@ export async function requestNewsletterSubscription(params: {
   utmCampaign?: string | null
   originUrl?: string
 }): Promise<{
-  mode: 'member_activated' | 'member_already_subscribed' | 'guest_confirmation_sent' | 'guest_already_subscribed' | 'member_login_required'
+  mode:
+    | 'member_activated'
+    | 'member_already_subscribed'
+    | 'guest_activated'
+    | 'guest_confirmation_sent'
+    | 'guest_already_subscribed'
+    | 'member_login_required'
   message: string
   migrationPending?: boolean
 }> {
+  const welcomeMessage =
+    '백도화의 비밀편지 구독을 환영합니다.\n당신의 마음에 작은 영감과 따뜻한 이야기를 전해드리겠습니다.'
   const cleanEmail = (params.email || '').trim().toLowerCase()
   if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     throw new NewsletterServiceError(400, 'INVALID_EMAIL', '올바른 이메일 주소를 입력해 주세요.')
@@ -527,13 +536,18 @@ export async function requestNewsletterSubscription(params: {
         action_type: 'subscribe_confirmed',
         email: memberEmail,
         actor_user_id: params.user.id,
-        detail: { source: params.source, subscriber_type: 'member' },
+        detail: {
+          source: params.source,
+          subscriber_type: 'member',
+          consentVersion: CRM_MARKETING_CONSENT_VERSION,
+          agreedAt: nowIso,
+        },
       })
       .then(() => null, () => null)
 
     return {
       mode: 'member_activated',
-      message: '백도화의 비밀편지 구독이 완료되었습니다. 마이페이지에서 언제든 해지할 수 있습니다.',
+      message: welcomeMessage,
     }
   }
 
@@ -583,8 +597,69 @@ export async function requestNewsletterSubscription(params: {
       '수신 제한 상태의 이메일 주소입니다. 고객센터로 문의해 주세요.'
     )
   }
+  if (existingSub.data?.status === 'unsubscribed') {
+    throw new NewsletterServiceError(
+      400,
+      'EMAIL_UNSUBSCRIBED',
+      '이전에 수신 거부하신 이메일 주소입니다. 재구독이 필요하시면 고객센터로 문의해 주세요.'
+    )
+  }
 
-  // 비회원 이메일 소유 확인 토큰 생성 (24시간 유효)
+  // 기본값: 단일 구독(Single Opt-in). 향후 Double Opt-in이 필요하면 NEWSLETTER_DOUBLE_OPT_IN_ENABLED=true로 전환 가능.
+  const requireDoubleOptIn =
+    (process.env.NEWSLETTER_DOUBLE_OPT_IN_ENABLED || '').trim().toLowerCase() === 'true'
+
+  if (!requireDoubleOptIn) {
+    const { error: activateErr } = await admin.from('newsletter_subscribers').upsert(
+      {
+        brand: CRM_BRAND,
+        email: cleanEmail,
+        subscriber_type: 'guest',
+        user_id: null,
+        status: 'active',
+        source: params.source,
+        utm_source: utmSource,
+        utm_medium: utmMedium,
+        utm_campaign: utmCampaign,
+        confirm_token_hash: null,
+        confirm_expires_at: null,
+        subscribed_at: nowIso,
+        confirmed_at: nowIso,
+        unsubscribed_at: null,
+        suppression_reason: null,
+        last_reconfirmed_at: nowIso,
+        next_reconfirm_due_at: nextReconfirmIso,
+        updated_at: nowIso,
+      },
+      { onConflict: 'brand,email' }
+    )
+    if (activateErr) {
+      throw new NewsletterServiceError(500, 'DB_ERROR', '구독 신청 저장 중 오류가 발생했습니다.')
+    }
+
+    await admin
+      .from('newsletter_action_logs')
+      .insert({
+        brand: CRM_BRAND,
+        action_type: 'subscribe_confirmed',
+        email: cleanEmail,
+        detail: {
+          source: params.source,
+          subscriber_type: 'guest',
+          optInMode: 'single_opt_in',
+          consentVersion: CRM_MARKETING_CONSENT_VERSION,
+          agreedAt: nowIso,
+        },
+      })
+      .then(() => null, () => null)
+
+    return {
+      mode: 'guest_activated',
+      message: welcomeMessage,
+    }
+  }
+
+  // (보존) 이중 구독 확인(Double Opt-in) 경로: 비회원 이메일 소유 확인 토큰 생성 (24시간 유효)
   const token = createSignedNewsletterToken({
     purpose: 'confirm',
     email: cleanEmail,

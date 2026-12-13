@@ -158,7 +158,13 @@ export default function NewsletterSignupSection({
               ) : (
                 <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
               )}
-              <span>{result.text}</span>
+              <div className="space-y-0.5 leading-relaxed">
+                {result.text.split('\n').map((line, idx) => (
+                  <p key={idx} className={idx === 0 && result.type === 'ok' ? 'font-bold' : ''}>
+                    {line}
+                  </p>
+                ))}
+              </div>
             </div>
           )}
         </form>
@@ -251,7 +257,13 @@ export default function NewsletterSignupSection({
               ) : (
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               )}
-              <span>{result.text}</span>
+              <div className="space-y-0.5 leading-relaxed">
+                {result.text.split('\n').map((line, idx) => (
+                  <p key={idx} className={idx === 0 && result.type === 'ok' ? 'font-bold' : ''}>
+                    {line}
+                  </p>
+                ))}
+              </div>
             </div>
           )}
         </form>
