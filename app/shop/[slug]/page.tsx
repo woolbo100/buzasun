@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { createBrandMetadata, DEFAULT_OG_IMAGE } from '@/lib/seo'
 import JsonLd from '@/components/seo/JsonLd'
 import { buildBreadcrumbJsonLd, buildProductJsonLd } from '@/lib/jsonld'
+import { resolveDigitalShopRedirectTargetPure } from '@/lib/product-catalog'
 import DynamicPhysicalProductView, {
   type DynamicPhysicalProductRecord,
 } from '@/components/shop/DynamicPhysicalProductView'
@@ -55,8 +56,10 @@ export async function generateMetadata({
 
 export default async function DynamicShopProductPage({
   params,
+  searchParams,
 }: {
   params: { slug: string }
+  searchParams?: Record<string, string | string[] | undefined>
 }) {
   const cleanSlug = decodeURIComponent(String(params?.slug || '')).trim()
   if (!cleanSlug) {
@@ -75,6 +78,20 @@ export default async function DynamicShopProductPage({
 
   if (error || !data) {
     notFound()
+  }
+
+  // 디지털 상품(리포트·전자책·번들)이 /shop/[slug]로 접근된 경우 ref·UTM을 보존해 공식 /reports/... 상세페이지로 자동 이동
+  const digitalRedirectTarget = resolveDigitalShopRedirectTargetPure({
+    product: {
+      slug: data.slug,
+      product_id: data.product_id,
+      type: data.type,
+      is_active: data.is_active,
+    },
+    searchParams,
+  })
+  if (digitalRedirectTarget) {
+    redirect(digitalRedirectTarget)
   }
 
   const product = data as DynamicPhysicalProductRecord

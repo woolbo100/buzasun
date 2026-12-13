@@ -7,6 +7,10 @@ import {
   resolveAffiliateOfficialSiteUrl,
 } from '../lib/affiliate'
 import {
+  resolveDigitalShopRedirectTargetPure,
+  resolveProductDetailHref,
+} from '../lib/product-catalog'
+import {
   buildAffiliateSettlementsCsvPure,
   canEditPartnerReferralCodePure,
   getPreviousMonthKeyPure,
@@ -212,4 +216,97 @@ runTest('8. 클릭·회원귀속·주문 이력이 모두 0건이면 추천 코�
   assert.ok(hasOrder.reason?.includes('추천 주문·수수료 3건'))
 })
 
-console.log('ALL STEP 14-C ADMIN PARTNER STUDIO TESTS PASSED (8/8)')
+// 9. 전체 상품 유형(리포트·전자책·번들·실물)별 공식 상세페이지 추천 링크 매핑 검증
+runTest('9. 리포트·전자책·번들·실물 전체 상품의 추천 링크가 공식 상세페이지 경로와 ref·UTM을 정확히 연결한다', () => {
+  const cases: Array<{
+    input: { slug: string; product_id: string; type: string }
+    expectedPath: string
+  }> = [
+    { input: { slug: 'abundance-report', product_id: 'abundance-report', type: 'digital_report' }, expectedPath: '/reports/abundance-report' },
+    { input: { slug: 'baekdohwa-report', product_id: 'baekdohwa-report', type: 'digital_report' }, expectedPath: '/reports/baekdohwa-report' },
+    { input: { slug: 'premium-compatibility-report', product_id: 'premium-compatibility-report', type: 'digital_report' }, expectedPath: '/reports/premium-compatibility-report' },
+    { input: { slug: 'seoncheon-code-bigi', product_id: 'seoncheon-code-bigi', type: 'digital_ebook' }, expectedPath: '/reports/seoncheon-code-bigi' },
+    { input: { slug: 'love-secret-ebook', product_id: 'love-secret-ebook', type: 'digital_ebook' }, expectedPath: '/reports/love-secret' },
+    { input: { slug: 'abundance-secret-guide', product_id: 'abundance-secret-guide', type: 'digital_ebook' }, expectedPath: '/reports/abundance-secret' },
+    { input: { slug: 'reunion-secret-method', product_id: 'reunion-secret-method', type: 'digital_ebook' }, expectedPath: '/reports/reunion-secret' },
+    { input: { slug: 'love-reunion-bundle', product_id: 'love-reunion-bundle', type: 'digital_bundle' }, expectedPath: '/reports/love-reunion-bundle' },
+    { input: { slug: 'miss-highlander', product_id: 'miss-highlander', type: 'physical' }, expectedPath: '/shop/miss-highlander' },
+    { input: { slug: 'wangbitna-cream', product_id: 'wangbitna-cream', type: 'physical' }, expectedPath: '/shop/wangbitna-cream' },
+    { input: { slug: 'premium-bookmark', product_id: 'premium-bookmark', type: 'physical' }, expectedPath: '/shop/premium-bookmark' },
+    { input: { slug: 'pink-lady', product_id: 'pink-lady', type: 'physical' }, expectedPath: '/shop/pink-lady' },
+    { input: { slug: 'dubom', product_id: 'dubom', type: 'physical' }, expectedPath: '/shop/dubom' },
+  ]
+
+  for (const c of cases) {
+    const resolvedPath = resolveProductDetailHref(c.input)
+    assert.equal(resolvedPath, c.expectedPath, `Mismatch for ${c.input.slug}`)
+
+    const fullUrl = buildAffiliateReferralUrl({
+      brand: 'baekdohwa',
+      path: resolvedPath,
+      referralCode: 'BDH001',
+      utmSource: 'partner',
+      utmMedium: 'referral',
+      utmCampaign: 'bdh001',
+    })
+    assert.ok(fullUrl.startsWith(`https://www.baekdohwa.com${c.expectedPath}?`), `Bad URL: ${fullUrl}`)
+    assert.ok(fullUrl.includes('ref=BDH001'))
+    assert.ok(fullUrl.includes('utm_source=partner'))
+  }
+})
+
+// 10. /shop/[slug] 디지털 상품 8종 자동 리다이렉트(ref·UTM 보존) + 실물 5종·비활성 상품 유지 검증
+runTest('10. /shop/[slug] 디지털 상품 8종은 ref·UTM을 보존해 공식 /reports/로 리다이렉트되고 실물·비활성 상품은 유지된다', () => {
+  const query = {
+    ref: 'BDH001',
+    utm_source: 'partner',
+    utm_medium: 'referral',
+    utm_campaign: 'bdh001',
+  }
+
+  const digitalCases = [
+    { slug: 'abundance-report', type: 'digital_report', expected: '/reports/abundance-report' },
+    { slug: 'baekdohwa-report', type: 'digital_report', expected: '/reports/baekdohwa-report' },
+    { slug: 'premium-compatibility-report', type: 'digital_report', expected: '/reports/premium-compatibility-report' },
+    { slug: 'seoncheon-code-bigi', type: 'digital_ebook', expected: '/reports/seoncheon-code-bigi' },
+    { slug: 'love-secret-ebook', type: 'digital_ebook', expected: '/reports/love-secret' },
+    { slug: 'abundance-secret-guide', type: 'digital_ebook', expected: '/reports/abundance-secret' },
+    { slug: 'reunion-secret-method', type: 'digital_ebook', expected: '/reports/reunion-secret' },
+    { slug: 'love-reunion-bundle', type: 'digital_bundle', expected: '/reports/love-reunion-bundle' },
+  ]
+
+  for (const dc of digitalCases) {
+    const target = resolveDigitalShopRedirectTargetPure({
+      product: { slug: dc.slug, product_id: dc.slug, type: dc.type, is_active: true },
+      searchParams: query,
+    })
+    assert.ok(target?.startsWith(`${dc.expected}?`), `Expected redirect to ${dc.expected}, got ${target}`)
+    assert.ok(target?.includes('ref=BDH001'))
+    assert.ok(target?.includes('utm_source=partner'))
+    assert.ok(target?.includes('utm_medium=referral'))
+  }
+
+  // 실물 상품 5종은 리다이렉트하지 않음
+  for (const physSlug of [
+    'miss-highlander',
+    'wangbitna-cream',
+    'premium-bookmark',
+    'pink-lady',
+    'dubom',
+  ]) {
+    const target = resolveDigitalShopRedirectTargetPure({
+      product: { slug: physSlug, product_id: physSlug, type: 'physical', is_active: true },
+      searchParams: query,
+    })
+    assert.equal(target, null, `Physical product ${physSlug} must not redirect`)
+  }
+
+  // 비활성 디지털 상품은 리다이렉트하지 않음 (기존 접근 제한 유지)
+  const inactiveTarget = resolveDigitalShopRedirectTargetPure({
+    product: { slug: 'abundance-report', product_id: 'abundance-report', type: 'digital_report', is_active: false },
+    searchParams: query,
+  })
+  assert.equal(inactiveTarget, null)
+})
+
+console.log('ALL STEP 14-C ADMIN PARTNER STUDIO TESTS PASSED (10/10)')

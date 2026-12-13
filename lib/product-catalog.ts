@@ -88,6 +88,56 @@ export function resolveProductDetailHref(product: {
   return `/reports/${s}`
 }
 
+const DIGITAL_PRODUCT_TYPES = new Set([
+  'digital_report',
+  'digital_ebook',
+  'digital_bundle',
+  'bundle',
+  'digital',
+])
+
+/**
+ * /shop/[slug]로 잘못 접근한 디지털 상품(리포트·전자책·번들)을
+ * 공식 /reports/... 상세페이지로 안전하게 리다이렉트할 대상 URL을 계산한다.
+ * - 실물 상품, 비활성 상품, 이미 /shop/이 공식 경로인 상품은 null 반환 (리다이렉트 안 함).
+ * - ref, utm_* 등 유효한 쿼리 파라미터를 그대로 보존한다.
+ */
+export function resolveDigitalShopRedirectTargetPure(params: {
+  product: {
+    slug?: string | null
+    product_id?: string | null
+    type?: string | null
+    is_active?: boolean | null
+  }
+  searchParams?: Record<string, string | string[] | undefined>
+}): string | null {
+  if (params.product.is_active === false) return null
+  const normalizedType = String(params.product.type || '').trim().toLowerCase()
+  if (normalizedType === 'physical') return null
+
+  const targetPath = resolveProductDetailHref(params.product)
+  // 공식 경로가 /reports/...인 디지털 상품만 리다이렉트 (무한 루프 및 잘못된 경로 차단)
+  if (!targetPath.startsWith('/reports/')) return null
+  if (normalizedType && !DIGITAL_PRODUCT_TYPES.has(normalizedType)) return null
+
+  const qs = new URLSearchParams()
+  if (params.searchParams) {
+    for (const [k, v] of Object.entries(params.searchParams)) {
+      if (!k || v === undefined) continue
+      if (Array.isArray(v)) {
+        for (const item of v) {
+          if (typeof item === 'string') qs.append(k, item)
+        }
+      } else if (typeof v === 'string') {
+        qs.set(k, v)
+      }
+    }
+  }
+
+  const queryString = qs.toString()
+  return queryString ? `${targetPath}?${queryString}` : targetPath
+}
+
 export function resolveProductImageUrl(product: {
   main_image?: string | null
   slug?: string | null

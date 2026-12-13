@@ -14,6 +14,7 @@ import {
   type AffiliateTaxType,
 } from '../affiliate'
 import { sanitizeCsvCell } from '../crm'
+import { resolveProductDetailHref } from '../product-catalog'
 import {
   confirmAffiliateCommissionOnPaidOrder,
   isMissingAffiliateTableError,
@@ -209,12 +210,17 @@ export async function getAdminAffiliateOverview(params?: {
     .limit(100)
 
   const products = (productsData || []).map((p: any) => ({
-    id: String(p.product_id || p.id),
+    id: String(p.product_id || p.id).trim(),
     dbId: String(p.id),
-    slug: String(p.slug || ''),
-    name: String(p.name || ''),
-    type: String(p.type || ''),
+    slug: String(p.slug || '').trim(),
+    name: String(p.name || '').trim(),
+    type: String(p.type || '').trim(),
     price: Number(p.price || 0),
+    detailPath: resolveProductDetailHref({
+      slug: p.slug,
+      product_id: p.product_id,
+      type: p.type,
+    }),
   }))
 
   const emptyResult = {

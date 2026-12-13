@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { authFetch } from '@/lib/auth-fetch'
+import { resolveProductDetailHref } from '@/lib/product-catalog'
 import {
   AFFILIATE_CHANNEL_LABELS,
   AFFILIATE_COMMISSION_STATUS_LABELS,
@@ -52,6 +53,7 @@ interface ProductOption {
   name: string
   type: string
   price: number
+  detailPath?: string
 }
 
 interface PartnerOverviewData {
@@ -1117,18 +1119,20 @@ export default function AdminPartnersPage() {
                       className="bg-[#160B24] border border-white/15 rounded-xl px-3 py-1.5 text-xs text-white max-w-[220px]"
                     >
                       <option value="/">메인 페이지 (/)</option>
-                      {data.products.map((prod) => (
-                        <option
-                          key={prod.dbId}
-                          value={
-                            prod.type === 'report' || prod.type === 'ebook'
-                              ? `/reports/${prod.slug || prod.id}`
-                              : `/shop/${prod.slug || prod.id}`
-                          }
-                        >
-                          상품: {prod.name}
-                        </option>
-                      ))}
+                      {data.products.map((prod) => {
+                        const officialPath =
+                          prod.detailPath ||
+                          resolveProductDetailHref({
+                            slug: prod.slug,
+                            product_id: prod.id,
+                            type: prod.type,
+                          })
+                        return (
+                          <option key={prod.dbId} value={officialPath}>
+                            상품: {prod.name} ({officialPath})
+                          </option>
+                        )
+                      })}
                     </select>
                   </div>
                 </div>
