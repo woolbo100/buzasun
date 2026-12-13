@@ -9,7 +9,9 @@ export interface BicheopPost {
   excerpt: string;
   thumbnail: string;
   date: string;
+  updatedAt?: string;
   status: string;
+  seoIndexable: boolean;
   seoTitle: string;
   seoDescription: string;
   content: string;
@@ -56,6 +58,11 @@ export function getBicheopPostBySlug(slug: string): BicheopPost | null {
   return posts.find(post => post.slug === slug) || null
 }
 
+// 검색엔진 노출이 허용된 공개 글만 반환합니다 (사이트맵·RSS용)
+export function getIndexableBicheopPosts(): BicheopPost[] {
+  return getBicheopPosts().filter(post => post.seoIndexable !== false)
+}
+
 // 마크다운 파일 내용 중 머리말(Frontmatter)과 본문을 갈라냅니다
 function parseMarkdown(fileContent: string): BicheopPost | null {
   try {
@@ -82,6 +89,10 @@ function parseMarkdown(fileContent: string): BicheopPost | null {
       }
     })
     
+    const rawIndexable = String(metadata.seoIndexable ?? '').toLowerCase()
+    const rawNoindex = String(metadata.noindex ?? '').toLowerCase()
+    const seoIndexable = rawIndexable === 'false' || rawNoindex === 'true' ? false : true
+
     return {
       title: metadata.title || '제목 없음',
       slug: metadata.slug || '',
@@ -90,7 +101,9 @@ function parseMarkdown(fileContent: string): BicheopPost | null {
       excerpt: metadata.excerpt || '',
       thumbnail: metadata.thumbnail || '',
       date: metadata.date || '',
+      updatedAt: metadata.updatedAt || undefined,
       status: metadata.status || 'draft',
+      seoIndexable,
       seoTitle: metadata.seoTitle || metadata.title,
       seoDescription: metadata.seoDescription || metadata.excerpt,
       content: content

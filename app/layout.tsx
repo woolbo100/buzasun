@@ -12,6 +12,12 @@ export const metadata: Metadata = {
 
   metadataBase: new URL(SITE_URL),
 
+  alternates: {
+    types: {
+      "application/rss+xml": `${SITE_URL}/rss.xml`,
+    },
+  },
+
   icons: {
     icon: BRAND_ICON,
     apple: BRAND_ICON,

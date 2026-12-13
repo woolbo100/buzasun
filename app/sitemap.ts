@@ -1,5 +1,5 @@
 import { MetadataRoute } from 'next'
-import { getBicheopPosts } from '@/lib/bicheop'
+import { getIndexableBicheopPosts } from '@/lib/bicheop'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { SITE_URL } from '@/lib/seo'
 
@@ -86,16 +86,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const route of staticPublicRoutes) {
     pushUnique({
       url: new URL(route.path, SITE_URL).toString(),
-      lastModified: now,
       changeFrequency: route.changeFrequency,
       priority: route.priority,
     })
   }
 
-  for (const post of getBicheopPosts()) {
+  for (const post of getIndexableBicheopPosts()) {
+    const modDate = post.updatedAt || post.date
     pushUnique({
       url: new URL(`/birok/${encodeURIComponent(post.slug)}`, SITE_URL).toString(),
-      lastModified: post.date ? new Date(post.date) : now,
+      ...(modDate ? { lastModified: new Date(modDate) } : {}),
       changeFrequency: 'monthly',
       priority: 0.7,
     })

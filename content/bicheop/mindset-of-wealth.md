@@ -7,6 +7,7 @@ excerpt: "돈과 기회, 그리고 운을 담아내는 마음의 크기를 넓�
 thumbnail: "/image/product-love-report.png"
 date: "2026-06-16"
 status: "published"
+seoIndexable: false
 seoTitle: "운을 끌어당기는 풍요의 그릇과 마음 법칙 | 백도화 비록"
 seoDescription: "내 안의 빈곤의 신호를 지우고 돈과 기회를 강력하게 끌어당기는 풍요의 그릇을 넓히는 백도화의 마음 가이드입니다."
 ---

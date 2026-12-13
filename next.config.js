@@ -18,6 +18,13 @@ const nextConfig = {
   compress: true,
   // 프로덕션 소스맵 비활성화 (보안)
   productionBrowserSourceMaps: false,
+  // 서버리스 사이트맵·RSS 번들에 비록 마크다운 파일 포함 (Next.js 14.2)
+  experimental: {
+    outputFileTracingIncludes: {
+      '/sitemap.xml': ['./content/bicheop/**/*'],
+      '/rss.xml': ['./content/bicheop/**/*'],
+    },
+  },
   async redirects() {
     return [
       {

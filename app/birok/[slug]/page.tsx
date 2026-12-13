@@ -38,6 +38,14 @@ export async function generateMetadata({ params }: PostDetailPageProps): Promise
     alternates: {
       canonical: `/birok/${post.slug}`,
     },
+    ...(post.seoIndexable === false
+      ? {
+          robots: {
+            index: false,
+            follow: false,
+          },
+        }
+      : {}),
     openGraph: {
       title,
       description,

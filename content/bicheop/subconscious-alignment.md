@@ -7,6 +7,7 @@ excerpt: "현실을 뒤흔드는 불안과 상처의 감정들을 정화하고, 
 thumbnail: "/image/product-love-report.png"
 date: "2026-06-14"
 status: "published"
+seoIndexable: false
 seoTitle: "내면의 힘을 깨우는 무의식 정렬과 명상 | 백도화 비록"
 seoDescription: "내면의 무의식을 의식의 밝은 빛 아래 드러내어 불안을 정화하고 단단한 내면을 구축하는 백도화 마음 정렬 가이드입니다."
 ---

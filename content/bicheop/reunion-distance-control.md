@@ -7,6 +7,7 @@ excerpt: "끝난 인연을 억지로 붙잡는 대신, 마음의 주파수를 �
 thumbnail: "/image/product-love-report.png"
 date: "2026-06-17"
 status: "published"
+seoIndexable: false
 seoTitle: "재회의 가능성을 높이는 영리한 거리 조절 | 백도화 비록"
 seoDescription: "이별 후 조급한 마음에 매달리는 대신, 완벽한 거리 조절을 통해 재회의 가능성을 높이는 백도화의 재회비록입니다."
 ---

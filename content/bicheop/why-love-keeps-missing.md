@@ -7,6 +7,7 @@ excerpt: "사랑이 반복해서 어긋나는 사람들에게 필요한 관계�
 thumbnail: "/image/product-love-report.png"
 date: "2026-06-18"
 status: "published"
+seoIndexable: false
 seoTitle: "사랑이 자꾸 어긋나는 진짜 이유 | 백도화 비록"
 seoDescription: "연애가 반복해서 어긋나는 이유와 관계의 흐름을 다시 읽는 백도화의 연애비록 글입니다."
 ---
