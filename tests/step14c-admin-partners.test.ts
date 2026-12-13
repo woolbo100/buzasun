@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_AFFILIATE_SETTINGS } from '../lib/affiliate'
+import {
+  DEFAULT_AFFILIATE_SETTINGS,
+  buildAffiliateReferralUrl,
+  resolveAffiliateOfficialSiteUrl,
+} from '../lib/affiliate'
 import {
   buildAffiliateSettlementsCsvPure,
+  canEditPartnerReferralCodePure,
   getPreviousMonthKeyPure,
   maskAccountNumberStrictPure,
 } from '../lib/server/admin-affiliate-service'
@@ -26,6 +31,9 @@ runTest('1. 계좌번호 원문 입력 시 서버에서 강제 마스킹되어 �
 
   const masked2 = maskAccountNumberStrictPure('110123456789')
   assert.equal(masked2, '110-****-6789')
+
+  // 이미 마스킹된 계좌번호를 재전달해도 형태가 훼손되지 않음
+  assert.equal(maskAccountNumberStrictPure('110-****-6789'), '110-****-6789')
 
   const shortMasked = maskAccountNumberStrictPure('5678')
   assert.equal(shortMasked, '****-5678')
@@ -106,6 +114,9 @@ runTest('5. 정산 서비스가 중복 정산·중복 차감·세무 미확정 �
   assert.ok(src.includes(".is('settlement_id', null)"))
   assert.ok(src.includes(".is('applied_settlement_id', null)"))
   assert.ok(src.includes("action: 'ended' as const"))
+  assert.ok(src.includes("INVALID_REFERRAL_CODE"))
+  assert.ok(src.includes("REFERRAL_CODE_LOCKED"))
+  assert.ok(src.includes("DUPLICATE_REFERRAL_CODE"))
 })
 
 // 6. 안전 스위치 OFF 유지 및 자동 크론 미등록 확인
@@ -118,4 +129,87 @@ runTest('6. 추천인 전역 안전 스위치가 OFF로 유지되며 vercel.json
   }
 })
 
-console.log('ALL STEP 14-C ADMIN PARTNER STUDIO TESTS PASSED (6/6)')
+// 7. 추천 링크 공식 도메인 강제 및 Vercel 도메인 차단 검증
+runTest('7. 추천 링크가 Vercel 주소나 localhost 대신 브랜드 공식 도메인(https://www.baekdohwa.com)으로 생성된다', () => {
+  assert.equal(
+    resolveAffiliateOfficialSiteUrl({
+      brand: 'baekdohwa',
+      configuredSiteUrl: 'https://buzasun.vercel.app',
+    }),
+    'https://www.baekdohwa.com'
+  )
+  assert.equal(
+    resolveAffiliateOfficialSiteUrl({
+      brand: 'baekdohwa',
+      configuredSiteUrl: 'http://localhost:3000',
+    }),
+    'https://www.baekdohwa.com'
+  )
+  assert.equal(
+    resolveAffiliateOfficialSiteUrl({
+      brand: 'baekdohwa',
+      configuredSiteUrl: 'https://www.baekdohwa.com/',
+    }),
+    'https://www.baekdohwa.com'
+  )
+
+  const mainLink = buildAffiliateReferralUrl({
+    brand: 'baekdohwa',
+    siteUrl: 'https://buzasun.vercel.app',
+    path: '/',
+    referralCode: 'BDH001',
+    utmSource: 'partner',
+    utmMedium: 'referral',
+    utmCampaign: 'bdh001',
+  })
+  assert.ok(mainLink.startsWith('https://www.baekdohwa.com/?'))
+  assert.ok(mainLink.includes('ref=BDH001'))
+  assert.ok(mainLink.includes('utm_source=partner'))
+
+  const productLink = buildAffiliateReferralUrl({
+    brand: 'baekdohwa',
+    siteUrl: 'https://buzasun.vercel.app',
+    path: '/reports/baekdohwa-report',
+    referralCode: 'BDH001',
+    utmSource: 'partner',
+  })
+  assert.ok(productLink.startsWith('https://www.baekdohwa.com/reports/baekdohwa-report?'))
+  assert.ok(productLink.includes('ref=BDH001'))
+})
+
+// 8. 추천 코드 조건부 수정 허용 및 차단 정책 검증
+runTest('8. 클릭·회원귀속·주문 이력이 모두 0건이면 추천 코드 수정을 허용하고 하나라도 있으면 사유와 함께 차단한다', () => {
+  const noHistory = canEditPartnerReferralCodePure({
+    clickCount: 0,
+    userAttributionCount: 0,
+    orderCommissionCount: 0,
+  })
+  assert.equal(noHistory.allowed, true)
+  assert.equal(noHistory.reason, null)
+
+  const hasClick = canEditPartnerReferralCodePure({
+    clickCount: 2,
+    userAttributionCount: 0,
+    orderCommissionCount: 0,
+  })
+  assert.equal(hasClick.allowed, false)
+  assert.ok(hasClick.reason?.includes('추천 클릭 2건'))
+
+  const hasUserAttr = canEditPartnerReferralCodePure({
+    clickCount: 0,
+    userAttributionCount: 1,
+    orderCommissionCount: 0,
+  })
+  assert.equal(hasUserAttr.allowed, false)
+  assert.ok(hasUserAttr.reason?.includes('회원 귀속 1건'))
+
+  const hasOrder = canEditPartnerReferralCodePure({
+    clickCount: 0,
+    userAttributionCount: 0,
+    orderCommissionCount: 3,
+  })
+  assert.equal(hasOrder.allowed, false)
+  assert.ok(hasOrder.reason?.includes('추천 주문·수수료 3건'))
+})
+
+console.log('ALL STEP 14-C ADMIN PARTNER STUDIO TESTS PASSED (8/8)')

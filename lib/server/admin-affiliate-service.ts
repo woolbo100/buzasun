@@ -64,6 +64,10 @@ const VALID_TAX_TYPES = new Set<AffiliateTaxType>([
 export function maskAccountNumberStrictPure(raw: string | null | undefined): string | null {
   const cleaned = String(raw || '').trim()
   if (!cleaned) return null
+  // 이미 마스킹 처리된 문자열(* 포함)은 기존 마스킹 형태를 안전하게 보존한다.
+  if (cleaned.includes('*')) {
+    return cleaned.slice(0, 32)
+  }
   const digits = cleaned.replace(/[^0-9]/g, '')
   if (digits.length === 0) {
     return cleaned.slice(0, 24)
@@ -74,6 +78,29 @@ export function maskAccountNumberStrictPure(raw: string | null | undefined): str
   const last4 = digits.slice(-4)
   const prefix = digits.length >= 8 ? `${digits.slice(0, 3)}-` : ''
   return `${prefix}****-${last4}`
+}
+
+/**
+ * 추천 코드 수정 가능 여부 판별 순수 함수.
+ * - 클릭·회원 귀속·추천 주문/수수료 이력이 모두 0건일 때만 수정을 허용한다.
+ */
+export function canEditPartnerReferralCodePure(counts: {
+  clickCount: number
+  userAttributionCount: number
+  orderCommissionCount: number
+}): { allowed: boolean; reason: string | null } {
+  const parts: string[] = []
+  if (counts.clickCount > 0) parts.push(`추천 클릭 ${counts.clickCount}건`)
+  if (counts.userAttributionCount > 0) parts.push(`회원 귀속 ${counts.userAttributionCount}건`)
+  if (counts.orderCommissionCount > 0) parts.push(`추천 주문·수수료 ${counts.orderCommissionCount}건`)
+
+  if (parts.length > 0) {
+    return {
+      allowed: false,
+      reason: `이미 ${parts.join(', ')} 이력이 있어 기존 홍보 링크 보호를 위해 추천 코드를 수정할 수 없습니다.`,
+    }
+  }
+  return { allowed: true, reason: null }
 }
 
 /**
@@ -225,8 +252,16 @@ export async function getAdminAffiliateOverview(params?: {
       ? new Date(Date.now() - params.periodDays * 86_400_000).toISOString()
       : null
 
-  const [partnersRes, rulesRes, clicksRes, commissionsRes, settlementsRes, adjustmentsRes, syncEventsRes] =
-    await Promise.all([
+  const [
+    partnersRes,
+    rulesRes,
+    clicksRes,
+    userAttrRes,
+    commissionsRes,
+    settlementsRes,
+    adjustmentsRes,
+    syncEventsRes,
+  ] = await Promise.all([
       admin
         .from('affiliate_partners')
         .select('*')
@@ -246,6 +281,11 @@ export async function getAdminAffiliateOverview(params?: {
         if (params?.partnerId) q = q.eq('partner_id', params.partnerId)
         return q.order('clicked_at', { ascending: false }).limit(5000)
       })(),
+      admin
+        .from('affiliate_user_attributions')
+        .select('partner_id')
+        .eq('brand', brand)
+        .limit(5000),
       (() => {
         let q = admin
           .from('affiliate_order_commissions')
@@ -286,7 +326,48 @@ export async function getAdminAffiliateOverview(params?: {
   const partners = (partnersRes.data || []) as Array<Record<string, any>>
   const productRules = (rulesRes.data || []) as Array<Record<string, any>>
   const clicks = (clicksRes.data || []) as Array<Record<string, any>>
+  const userAttrs = (userAttrRes.data || []) as Array<Record<string, any>>
   const commissions = (commissionsRes.data || []) as Array<Record<string, any>>
+
+  // 파트너별 전체 기간 이력 여부 조회 (기간 필터와 무관하게 추천 코드 수정 가능 여부를 정확히 판별)
+  const [allClickPartnerRes, allCommPartnerRes] = await Promise.all([
+    sinceIso
+      ? admin.from('affiliate_clicks').select('partner_id').eq('brand', brand).limit(5000)
+      : Promise.resolve({ data: clicks }),
+    sinceIso
+      ? admin.from('affiliate_order_commissions').select('partner_id').eq('brand', brand).limit(5000)
+      : Promise.resolve({ data: commissions }),
+  ])
+
+  const totalClicksByPartner = new Map<string, number>()
+  for (const r of (allClickPartnerRes.data || []) as Array<{ partner_id?: string }>) {
+    if (!r.partner_id) continue
+    totalClicksByPartner.set(r.partner_id, (totalClicksByPartner.get(r.partner_id) || 0) + 1)
+  }
+  const totalUserAttrByPartner = new Map<string, number>()
+  for (const r of userAttrs) {
+    if (!r.partner_id) continue
+    totalUserAttrByPartner.set(String(r.partner_id), (totalUserAttrByPartner.get(String(r.partner_id)) || 0) + 1)
+  }
+  const totalCommsByPartner = new Map<string, number>()
+  for (const r of (allCommPartnerRes.data || []) as Array<{ partner_id?: string }>) {
+    if (!r.partner_id) continue
+    totalCommsByPartner.set(r.partner_id, (totalCommsByPartner.get(r.partner_id) || 0) + 1)
+  }
+
+  const enrichedPartners = partners.map((p) => {
+    const pid = String(p.id)
+    const check = canEditPartnerReferralCodePure({
+      clickCount: totalClicksByPartner.get(pid) || 0,
+      userAttributionCount: totalUserAttrByPartner.get(pid) || 0,
+      orderCommissionCount: totalCommsByPartner.get(pid) || 0,
+    })
+    return {
+      ...p,
+      can_edit_referral_code: check.allowed,
+      referral_code_lock_reason: check.reason,
+    }
+  })
   const settlements = (settlementsRes.data || []) as Array<Record<string, any>>
   const adjustments = (adjustmentsRes.data || []) as Array<Record<string, any>>
   const syncEvents = isMissingAffiliateTableError(syncEventsRes.error)
@@ -444,7 +525,7 @@ export async function getAdminAffiliateOverview(params?: {
       refundAdjustmentAmount,
     },
     partnerStats: Array.from(statsByPartner.values()).sort((a, b) => b.salesAmount - a.salesAmount),
-    partners,
+    partners: enrichedPartners,
     productRules,
     commissions: enrichedCommissions,
     settlements: enrichedSettlements,
@@ -488,8 +569,19 @@ export async function createAffiliatePartner(params: {
     VALID_TAX_TYPES.has(params.taxType as AffiliateTaxType) ? params.taxType : 'pending_review'
   ) as AffiliateTaxType
 
-  let code = normalizeReferralCode(params.referralCode)
-  if (!code) {
+  const rawCodeInput = String(params.referralCode || '').trim()
+  let code = ''
+  if (rawCodeInput) {
+    const upper = rawCodeInput.toUpperCase()
+    if (!/^[A-Z0-9_-]{3,32}$/.test(upper)) {
+      throw new AdminAffiliateError(
+        400,
+        'INVALID_REFERRAL_CODE',
+        '추천 코드는 영문·숫자·하이픈(-)·언더바(_) 조합 3~32자로 입력해 주세요.'
+      )
+    }
+    code = normalizeReferralCode(upper)
+  } else {
     code = generateReferralCode('BDH')
   }
 
@@ -607,16 +699,77 @@ export async function updateAffiliatePartner(params: {
       ? String(p.payoutAccountHolder).trim().slice(0, 60)
       : null
   }
-  if (p.payoutAccountNumber !== undefined) {
-    updates.payout_account_number_masked = maskAccountNumberStrictPure(
-      p.payoutAccountNumber as string | null
-    )
+  // 계좌번호: 변경할 새 번호를 입력한 경우에만 마스킹 후 갱신 (빈 값 전송 시 기존 마스킹 계좌 보존)
+  if (p.clearPayoutAccount === true) {
+    updates.payout_account_number_masked = null
+  } else if (typeof p.payoutAccountNumber === 'string' && p.payoutAccountNumber.trim()) {
+    updates.payout_account_number_masked = maskAccountNumberStrictPure(p.payoutAccountNumber)
   }
   if (p.adminMemo !== undefined) {
     updates.admin_memo = p.adminMemo ? String(p.adminMemo).trim().slice(0, 1000) : null
   }
 
   const admin = createSupabaseAdminClient()
+
+  // 추천 코드 변경 요청이 있는 경우: 형식 검증 + 클릭·회원귀속·주문 이력 0건 여부를 서버에서 직접 검증
+  if (typeof p.referralCode === 'string' && p.referralCode.trim()) {
+    const requestedUpper = p.referralCode.trim().toUpperCase()
+    if (!/^[A-Z0-9_-]{3,32}$/.test(requestedUpper)) {
+      throw new AdminAffiliateError(
+        400,
+        'INVALID_REFERRAL_CODE',
+        '추천 코드는 영문·숫자·하이픈(-)·언더바(_) 조합 3~32자로 입력해 주세요.'
+      )
+    }
+
+    const { data: currentPartner, error: curErr } = await admin
+      .from('affiliate_partners')
+      .select('id, referral_code')
+      .eq('brand', brand)
+      .eq('id', params.id)
+      .maybeSingle()
+
+    if (curErr || !currentPartner) {
+      throw new AdminAffiliateError(404, 'PARTNER_NOT_FOUND', '파트너 정보를 찾을 수 없습니다.')
+    }
+
+    if (currentPartner.referral_code !== requestedUpper) {
+      const [{ count: clickCount }, { count: userAttrCount }, { count: commCount }] =
+        await Promise.all([
+          admin
+            .from('affiliate_clicks')
+            .select('id', { count: 'exact', head: true })
+            .eq('brand', brand)
+            .eq('partner_id', params.id),
+          admin
+            .from('affiliate_user_attributions')
+            .select('id', { count: 'exact', head: true })
+            .eq('brand', brand)
+            .eq('partner_id', params.id),
+          admin
+            .from('affiliate_order_commissions')
+            .select('id', { count: 'exact', head: true })
+            .eq('brand', brand)
+            .eq('partner_id', params.id),
+        ])
+
+      const policyCheck = canEditPartnerReferralCodePure({
+        clickCount: clickCount || 0,
+        userAttributionCount: userAttrCount || 0,
+        orderCommissionCount: commCount || 0,
+      })
+      if (!policyCheck.allowed) {
+        throw new AdminAffiliateError(
+          409,
+          'REFERRAL_CODE_LOCKED',
+          policyCheck.reason || '관련 이력이 있어 추천 코드를 수정할 수 없습니다.'
+        )
+      }
+
+      updates.referral_code = normalizeReferralCode(requestedUpper)
+    }
+  }
+
   const { data, error } = await admin
     .from('affiliate_partners')
     .update(updates)
@@ -626,6 +779,9 @@ export async function updateAffiliatePartner(params: {
     .single()
 
   if (error) {
+    if (error.code === '23505') {
+      throw new AdminAffiliateError(409, 'DUPLICATE_REFERRAL_CODE', '이미 사용 중인 추천인 코드입니다.')
+    }
     throw new AdminAffiliateError(500, 'PARTNER_UPDATE_FAILED', error.message)
   }
   return data

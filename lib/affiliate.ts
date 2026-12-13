@@ -1,6 +1,44 @@
 export const AFFILIATE_DEFAULT_BRAND = 'baekdohwa'
 export const AFFILIATE_COOKIE_NAME = 'bdh_ref'
 
+/**
+ * 브랜드별 공식 사이트 도메인 설정 (향후 자명스쿨 등 멀티 브랜드 재사용 구조).
+ * - 추천 링크는 현재 접속 주소나 *.vercel.app 배포 주소가 아닌 공식 도메인 기준으로 생성한다.
+ */
+export const AFFILIATE_BRAND_OFFICIAL_SITE_URLS: Record<string, string> = {
+  baekdohwa: 'https://www.baekdohwa.com',
+}
+
+export function resolveAffiliateOfficialSiteUrl(params?: {
+  brand?: string
+  configuredSiteUrl?: string | null
+}): string {
+  const brand = params?.brand || AFFILIATE_DEFAULT_BRAND
+  const fallback =
+    AFFILIATE_BRAND_OFFICIAL_SITE_URLS[brand] ||
+    AFFILIATE_BRAND_OFFICIAL_SITE_URLS[AFFILIATE_DEFAULT_BRAND]
+
+  const candidate = String(params?.configuredSiteUrl || '').trim()
+  if (!candidate) return fallback
+
+  try {
+    const parsed = new URL(candidate)
+    const host = parsed.hostname.toLowerCase()
+    // Vercel 기본 배포 도메인이나 로컬 개발 주소는 공식 홍보 링크 도메인으로 사용하지 않음
+    if (
+      host.endsWith('.vercel.app') ||
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
+    ) {
+      return fallback
+    }
+    return parsed.origin
+  } catch {
+    return fallback
+  }
+}
+
 export type AffiliatePartnerStatus = 'active' | 'paused' | 'ended'
 export type AffiliateChannelType =
   | 'instagram'
@@ -138,6 +176,7 @@ export function generateReferralCode(prefix = 'BDH'): string {
 }
 
 export function buildAffiliateReferralUrl(params: {
+  brand?: string
   siteUrl?: string
   path?: string
   referralCode: string
@@ -145,7 +184,10 @@ export function buildAffiliateReferralUrl(params: {
   utmMedium?: string
   utmCampaign?: string
 }): string {
-  const base = (params.siteUrl || 'https://www.baekdohwa.com').replace(/\/+$/, '')
+  const base = resolveAffiliateOfficialSiteUrl({
+    brand: params.brand,
+    configuredSiteUrl: params.siteUrl,
+  }).replace(/\/+$/, '')
   const rawPath = (params.path || '/').trim()
   const safePath = rawPath.startsWith('/') ? rawPath : `/${rawPath}`
   const url = new URL(`${base}${safePath}`)

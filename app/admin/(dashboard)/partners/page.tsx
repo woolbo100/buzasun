@@ -29,6 +29,7 @@ import {
   ExternalLink,
   Handshake,
   Link2,
+  Pencil,
   Plus,
   Receipt,
   RefreshCw,
@@ -39,6 +40,7 @@ import {
   Trash2,
   Users,
   Wallet,
+  X,
 } from 'lucide-react'
 
 type TabId = 'dashboard' | 'partners' | 'orders' | 'settlements' | 'settings'
@@ -125,8 +127,7 @@ export default function AdminPartnersPage() {
   const [periodDays, setPeriodDays] = useState<string>('30')
   const [filterPartnerId, setFilterPartnerId] = useState<string>('')
 
-  // 파트너 등록/수정 폼
-  const [editingPartnerId, setEditingPartnerId] = useState<string | null>(null)
+  // 신규 파트너 등록 폼
   const [partnerForm, setPartnerForm] = useState({
     name: '',
     channelType: 'instagram' as AffiliateChannelType,
@@ -142,6 +143,28 @@ export default function AdminPartnersPage() {
     payoutBankName: '',
     payoutAccountHolder: '',
     payoutAccountNumber: '',
+    adminMemo: '',
+  })
+
+  // 기존 파트너 정보 수정 모달 상태 (신규 등록 폼과 완전 분리)
+  const [editingPartner, setEditingPartner] = useState<Record<string, any> | null>(null)
+  const [editModalError, setEditModalError] = useState<string | null>(null)
+  const [editForm, setEditForm] = useState({
+    name: '',
+    channelType: 'instagram' as AffiliateChannelType,
+    channelUrl: '',
+    contactEmail: '',
+    contactPhone: '',
+    referralCode: '',
+    status: 'active' as AffiliatePartnerStatus,
+    defaultRatePercent: '',
+    taxType: 'pending_review' as AffiliateTaxType,
+    withholdingRatePercent: '',
+    businessVatRatePercent: '10',
+    payoutBankName: '',
+    payoutAccountHolder: '',
+    currentAccountMasked: '',
+    newAccountNumber: '',
     adminMemo: '',
   })
   const [selectedLinkProductPath, setSelectedLinkProductPath] = useState<string>('/')
@@ -219,7 +242,6 @@ export default function AdminPartnersPage() {
   }, [loadOverview])
 
   const resetPartnerForm = () => {
-    setEditingPartnerId(null)
     setPartnerForm({
       name: '',
       channelType: 'instagram',
@@ -239,9 +261,10 @@ export default function AdminPartnersPage() {
     })
   }
 
-  const startEditPartner = (p: Record<string, any>) => {
-    setEditingPartnerId(String(p.id))
-    setPartnerForm({
+  const openEditPartnerModal = (p: Record<string, any>) => {
+    setEditModalError(null)
+    setEditingPartner(p)
+    setEditForm({
       name: String(p.name || ''),
       channelType: (p.channel_type || 'instagram') as AffiliateChannelType,
       channelUrl: String(p.channel_url || ''),
@@ -260,13 +283,24 @@ export default function AdminPartnersPage() {
         typeof p.business_vat_rate_bps === 'number' ? String(p.business_vat_rate_bps / 100) : '10',
       payoutBankName: String(p.payout_bank_name || ''),
       payoutAccountHolder: String(p.payout_account_holder || ''),
-      payoutAccountNumber: String(p.payout_account_number_masked || ''),
+      currentAccountMasked: String(p.payout_account_number_masked || ''),
+      newAccountNumber: '',
       adminMemo: String(p.admin_memo || ''),
     })
   }
 
+  const closeEditPartnerModal = () => {
+    setEditingPartner(null)
+    setEditModalError(null)
+  }
+
   const handleSavePartner = async (e: React.FormEvent) => {
     e.preventDefault()
+    const rawCode = partnerForm.referralCode.trim().toUpperCase()
+    if (rawCode && !/^[A-Z0-9_-]{3,32}$/.test(rawCode)) {
+      notify('err', '추천 코드는 영문·숫자·하이픈(-)·언더바(_) 조합 3~32자로 입력해 주세요.')
+      return
+    }
     setBusy(true)
     try {
       const payload = {
@@ -275,7 +309,7 @@ export default function AdminPartnersPage() {
         channelUrl: partnerForm.channelUrl.trim() || null,
         contactEmail: partnerForm.contactEmail.trim() || null,
         contactPhone: partnerForm.contactPhone.trim() || null,
-        referralCode: partnerForm.referralCode.trim() || null,
+        referralCode: rawCode || null,
         status: partnerForm.status,
         defaultCommissionRateBps: partnerForm.defaultRatePercent.trim()
           ? Math.round(Number(partnerForm.defaultRatePercent) * 100)
@@ -293,21 +327,86 @@ export default function AdminPartnersPage() {
         adminMemo: partnerForm.adminMemo.trim() || null,
       }
 
-      const url = editingPartnerId ? `/api/admin/partners/${editingPartnerId}` : '/api/admin/partners'
-      const method = editingPartnerId ? 'PATCH' : 'POST'
-      const res = await authFetch(url, {
-        method,
+      const res = await authFetch('/api/admin/partners', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
       const json = await res.json()
-      if (!res.ok || !json.ok) throw new Error(json.message || '파트너 저장에 실패했습니다.')
+      if (!res.ok || !json.ok) throw new Error(json.message || '파트너 등록에 실패했습니다.')
 
-      notify('ok', editingPartnerId ? '파트너 정보를 수정했습니다.' : '신규 파트너를 등록했습니다.')
+      notify('ok', '신규 파트너를 등록했습니다.')
       resetPartnerForm()
       await loadOverview()
     } catch (e: any) {
-      notify('err', e?.message || '파트너 저장 중 오류가 발생했습니다.')
+      notify('err', e?.message || '파트너 등록 중 오류가 발생했습니다.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleUpdatePartner = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingPartner) return
+    setEditModalError(null)
+
+    const canEditCode = Boolean(editingPartner.can_edit_referral_code)
+    const nextCodeUpper = editForm.referralCode.trim().toUpperCase()
+    const origCodeUpper = String(editingPartner.referral_code || '').trim().toUpperCase()
+    if (canEditCode && nextCodeUpper !== origCodeUpper) {
+      if (!/^[A-Z0-9_-]{3,32}$/.test(nextCodeUpper)) {
+        const msg = '추천 코드는 영문·숫자·하이픈(-)·언더바(_) 조합 3~32자로 입력해 주세요.'
+        setEditModalError(msg)
+        notify('err', msg)
+        return
+      }
+    }
+
+    setBusy(true)
+    try {
+      const payload: Record<string, unknown> = {
+        name: editForm.name.trim(),
+        channelType: editForm.channelType,
+        channelUrl: editForm.channelUrl.trim() || null,
+        contactEmail: editForm.contactEmail.trim() || null,
+        contactPhone: editForm.contactPhone.trim() || null,
+        status: editForm.status,
+        defaultCommissionRateBps: editForm.defaultRatePercent.trim()
+          ? Math.round(Number(editForm.defaultRatePercent) * 100)
+          : null,
+        taxType: editForm.taxType,
+        withholdingRateBps:
+          editForm.taxType === 'individual_withholding' && editForm.withholdingRatePercent.trim()
+            ? Math.round(Number(editForm.withholdingRatePercent) * 100)
+            : null,
+        businessVatRateBps: Math.round(Number(editForm.businessVatRatePercent || '10') * 100),
+        payoutBankName: editForm.payoutBankName.trim() || null,
+        payoutAccountHolder: editForm.payoutAccountHolder.trim() || null,
+        adminMemo: editForm.adminMemo.trim() || null,
+      }
+      if (canEditCode && nextCodeUpper && nextCodeUpper !== origCodeUpper) {
+        payload.referralCode = nextCodeUpper
+      }
+      // 새 계좌번호를 입력한 경우에만 전송하여 미변경 시 기존 마스킹 계좌정보 보호
+      if (editForm.newAccountNumber.trim()) {
+        payload.payoutAccountNumber = editForm.newAccountNumber.trim()
+      }
+
+      const res = await authFetch(`/api/admin/partners/${editingPartner.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok) throw new Error(json.message || '파트너 정보 수정에 실패했습니다.')
+
+      notify('ok', `[${editForm.name.trim()}] 파트너 정보를 저장했습니다.`)
+      closeEditPartnerModal()
+      await loadOverview()
+    } catch (e: any) {
+      const msg = e?.message || '파트너 정보 수정 중 오류가 발생했습니다.'
+      setEditModalError(msg)
+      notify('err', msg)
     } finally {
       setBusy(false)
     }
@@ -337,7 +436,8 @@ export default function AdminPartnersPage() {
 
   const handleCopyReferralLink = async (referralCode: string, pathOverride?: string) => {
     const url = buildAffiliateReferralUrl({
-      siteUrl: typeof window !== 'undefined' ? window.location.origin : 'https://www.baekdohwa.com',
+      brand: data?.brand,
+      siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
       path: pathOverride ?? selectedLinkProductPath,
       referralCode,
       utmSource: 'partner',
@@ -797,24 +897,14 @@ export default function AdminPartnersPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* 파트너 등록/수정 폼 */}
+            {/* 신규 파트너 등록 폼 */}
             <form
               onSubmit={handleSavePartner}
               className="lg:col-span-5 rounded-2xl bg-white/[0.04] border border-white/10 p-5 space-y-3.5"
             >
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-bold text-[#FAF3E8]">
-                  {editingPartnerId ? '파트너 정보 수정' : '신규 파트너 등록'}
-                </h2>
-                {editingPartnerId && (
-                  <button
-                    type="button"
-                    onClick={resetPartnerForm}
-                    className="text-[11px] text-white/60 hover:text-white underline"
-                  >
-                    신규 등록으로 전환
-                  </button>
-                )}
+                <h2 className="text-sm font-bold text-[#FAF3E8]">신규 파트너 등록</h2>
+                <span className="text-[11px] text-white/50">기존 파트너는 오른쪽 목록에서 수정</span>
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-xs">
@@ -894,26 +984,23 @@ export default function AdminPartnersPage() {
                 </div>
 
                 <div>
-                  <label className="block text-white/65 mb-1">추천인 코드</label>
+                  <label className="block text-white/65 mb-1">추천인 코드 (직접 입력 또는 자동 생성)</label>
                   <div className="flex gap-1.5">
                     <input
                       value={partnerForm.referralCode}
-                      disabled={Boolean(editingPartnerId)}
                       onChange={(e) => setPartnerForm({ ...partnerForm, referralCode: e.target.value.toUpperCase() })}
-                      placeholder="자동 생성"
-                      className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white font-mono disabled:opacity-50"
+                      placeholder="예: BDH2026 또는 비움"
+                      className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white font-mono"
                     />
-                    {!editingPartnerId && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPartnerForm({ ...partnerForm, referralCode: generateReferralCode('BDH') })
-                        }
-                        className="px-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] shrink-0"
-                      >
-                        생성
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPartnerForm({ ...partnerForm, referralCode: generateReferralCode('BDH') })
+                      }
+                      className="px-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] shrink-0"
+                    >
+                      자동생성
+                    </button>
                   </div>
                 </div>
 
@@ -1013,7 +1100,7 @@ export default function AdminPartnersPage() {
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl bg-[#6E2334] hover:bg-[#822B3F] border border-[#C7A97A]/50 text-xs font-bold disabled:opacity-50"
               >
                 <Plus className="w-4 h-4" />
-                {editingPartnerId ? '파트너 수정 저장' : '파트너 신규 등록'}
+                파트너 신규 등록
               </button>
             </form>
 
@@ -1099,10 +1186,10 @@ export default function AdminPartnersPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => startEditPartner(p)}
-                            className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10"
+                            onClick={() => openEditPartnerModal(p)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2A1429] hover:bg-[#3A1C38] border border-[#C7A97A]/60 text-[#F5E6C8] font-bold"
                           >
-                            수정
+                            <Pencil className="w-3 h-3 text-[#DFC295]" /> 정보 수정
                           </button>
                           <button
                             type="button"
@@ -1218,6 +1305,301 @@ export default function AdminPartnersPage() {
               </div>
             </div>
           </div>
+
+          {/* 기존 파트너 정보 수정 전용 모달 */}
+          {editingPartner && (
+            <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+              <form
+                onSubmit={handleUpdatePartner}
+                className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-[#1A0B2E] border border-[#C7A97A]/50 shadow-2xl overflow-hidden text-xs"
+              >
+                <div className="px-6 py-4 bg-[#271222] border-b border-white/10 flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-bold text-[#FAF3E8] flex items-center gap-2">
+                      <Pencil className="w-4 h-4 text-[#DFC295]" />
+                      파트너 정보 수정
+                    </h3>
+                    <p className="text-[11px] text-white/60 mt-0.5">
+                      변경하지 않은 기존 정보는 안전하게 유지되며, 수수료율 변경은 향후 주문부터 적용됩니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeEditPartnerModal}
+                    className="p-1.5 rounded-lg bg-white/5 hover:bg-white/15 text-white/70 hover:text-white"
+                    aria-label="수정 창 닫기"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-6 overflow-y-auto space-y-4">
+                  {editModalError && (
+                    <div className="rounded-xl bg-rose-950/70 border border-rose-400/40 px-4 py-3 text-rose-100">
+                      {editModalError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div className="sm:col-span-2">
+                      <label className="block text-white/70 mb-1">파트너명 *</label>
+                      <input
+                        required
+                        value={editForm.name}
+                        onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-white/70 mb-1">활동 채널</label>
+                      <select
+                        value={editForm.channelType}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, channelType: e.target.value as AffiliateChannelType })
+                        }
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      >
+                        {Object.entries(AFFILIATE_CHANNEL_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-white/70 mb-1">상태</label>
+                      <select
+                        value={editForm.status}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, status: e.target.value as AffiliatePartnerStatus })
+                        }
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      >
+                        {Object.entries(AFFILIATE_PARTNER_STATUS_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-white/70 mb-1">채널 URL</label>
+                      <input
+                        value={editForm.channelUrl}
+                        onChange={(e) => setEditForm({ ...editForm, channelUrl: e.target.value })}
+                        placeholder="https://instagram.com/..."
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-white/70 mb-1">이메일</label>
+                      <input
+                        type="email"
+                        value={editForm.contactEmail}
+                        onChange={(e) => setEditForm({ ...editForm, contactEmail: e.target.value })}
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-white/70 mb-1">연락처</label>
+                      <input
+                        value={editForm.contactPhone}
+                        onChange={(e) => setEditForm({ ...editForm, contactPhone: e.target.value })}
+                        placeholder="010-0000-0000"
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-white/70 mb-1">
+                        추천인 코드{' '}
+                        {editingPartner.can_edit_referral_code ? '(이력 없음 · 수정 가능)' : '(수정 제한)'}
+                      </label>
+                      {editingPartner.can_edit_referral_code ? (
+                        <>
+                          <div className="flex gap-1.5">
+                            <input
+                              value={editForm.referralCode}
+                              onChange={(e) =>
+                                setEditForm({ ...editForm, referralCode: e.target.value.toUpperCase() })
+                              }
+                              placeholder="영문·숫자 3~32자"
+                              className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-[#DFC295] font-mono"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditForm({ ...editForm, referralCode: generateReferralCode('BDH') })
+                              }
+                              className="px-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-[11px] shrink-0"
+                            >
+                              자동생성
+                            </button>
+                          </div>
+                          <p className="text-[11px] text-amber-200/80 mt-1">
+                            코드를 변경하면 이미 외부에 공유한 기존 링크는 무효화될 수 있으며, 저장 즉시 추천 링크가 새 코드로 갱신됩니다.
+                          </p>
+                        </>
+                      ) : (
+                        <>
+                          <input
+                            value={editForm.referralCode}
+                            disabled
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-[#DFC295] font-mono opacity-80 cursor-not-allowed"
+                          />
+                          <p className="text-[11px] text-rose-200/80 mt-1">
+                            {editingPartner.referral_code_lock_reason ||
+                              '관련 이력이 있어 기존 홍보 링크 보호를 위해 추천 코드를 수정할 수 없습니다.'}
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-white/70 mb-1">파트너별 기본 수수료율 (%)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="100"
+                        value={editForm.defaultRatePercent}
+                        onChange={(e) => setEditForm({ ...editForm, defaultRatePercent: e.target.value })}
+                        placeholder={`비우면 브랜드 기본(${formatBpsToPercent(data.settings.defaultCommissionRateBps)})`}
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      />
+                      <p className="text-[11px] text-white/50 mt-1">
+                        향후 신규 주문부터 적용 (기존 주문·정산 불변)
+                      </p>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-white/70 mb-1">세무 유형</label>
+                      <select
+                        value={editForm.taxType}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, taxType: e.target.value as AffiliateTaxType })
+                        }
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      >
+                        {Object.entries(AFFILIATE_TAX_TYPE_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {editForm.taxType === 'individual_withholding' && (
+                      <div className="sm:col-span-2">
+                        <label className="block text-white/70 mb-1">관리자 지정 원천징수율 (%)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max="50"
+                          value={editForm.withholdingRatePercent}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, withholdingRatePercent: e.target.value })
+                          }
+                          placeholder="예: 3.3"
+                          className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                        />
+                      </div>
+                    )}
+
+                    {(editForm.taxType === 'business_vat_included' ||
+                      editForm.taxType === 'business_vat_separate') && (
+                      <div className="sm:col-span-2">
+                        <label className="block text-white/70 mb-1">부가세율 (%)</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max="30"
+                          value={editForm.businessVatRatePercent}
+                          onChange={(e) =>
+                            setEditForm({ ...editForm, businessVatRatePercent: e.target.value })
+                          }
+                          className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                        />
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-white/70 mb-1">은행명</label>
+                      <input
+                        value={editForm.payoutBankName}
+                        onChange={(e) => setEditForm({ ...editForm, payoutBankName: e.target.value })}
+                        placeholder="예: 국민은행"
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-white/70 mb-1">예금주</label>
+                      <input
+                        value={editForm.payoutAccountHolder}
+                        onChange={(e) => setEditForm({ ...editForm, payoutAccountHolder: e.target.value })}
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 rounded-xl bg-white/5 border border-white/10 p-3 space-y-2">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-white/65">현재 저장된 마스킹 계좌</span>
+                        <span className="font-mono text-[#DFC295]">
+                          {editForm.currentAccountMasked || '(미등록)'}
+                        </span>
+                      </div>
+                      <label className="block text-white/70">
+                        계좌번호 변경 (변경할 때만 입력 · 비워두면 기존 계좌 유지 · 자동 마스킹 저장)
+                      </label>
+                      <input
+                        value={editForm.newAccountNumber}
+                        onChange={(e) => setEditForm({ ...editForm, newAccountNumber: e.target.value })}
+                        placeholder="새 계좌번호 입력 시 서버에서 자동 마스킹 저장 (주민번호 입력 금지)"
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-white/70 mb-1">관리자 메모</label>
+                      <textarea
+                        rows={3}
+                        value={editForm.adminMemo}
+                        onChange={(e) => setEditForm({ ...editForm, adminMemo: e.target.value })}
+                        className="w-full bg-[#160B24] border border-white/15 rounded-xl px-3 py-2 text-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="px-6 py-4 bg-[#160B24] border-t border-white/10 flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={closeEditPartnerModal}
+                    disabled={busy}
+                    className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-white/85 font-semibold"
+                  >
+                    취소
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#6E2334] hover:bg-[#822B3F] border border-[#C7A97A]/60 text-[#FAF3E8] font-bold disabled:opacity-50"
+                  >
+                    <Save className="w-4 h-4" />
+                    {busy ? '저장 중...' : '변경사항 저장'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
         </div>
       )}
 
