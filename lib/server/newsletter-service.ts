@@ -563,7 +563,7 @@ export async function requestNewsletterSubscription(params: {
   if (!existingProfile.error && existingProfile.data?.id) {
     return {
       mode: 'member_login_required',
-      message: '이미 백도화 회원으로 등록된 이메일입니다. 로그인 후 마이페이지 또는 구독 영역에서 안전하게 구독해 주세요.',
+      message: '이미 백도화 회원으로 등록된 이메일입니다. 로그인하시면 이 자리에서 바로 비밀편지를 구독하실 수 있습니다.',
     }
   }
 
