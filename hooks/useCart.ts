@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
+import { trackMarketingFunnelEventClient } from '@/lib/client/marketing-funnel-client'
 
 export interface CartItem {
   id: string;
@@ -460,6 +461,11 @@ export function addToCart(item: Omit<CartItem, 'quantity'>, quantity: number = 1
     cart.push({ ...item, cartLineKey: lineKey, selected: item.selected !== false, quantity })
   }
   saveCartItems(cart)
+  trackMarketingFunnelEventClient({
+    eventType: 'add_to_cart',
+    productId: item.slug || item.id,
+    amount: Math.max(0, Math.round(Number(item.price || 0) * quantity)),
+  })
 }
 
 // 장바구니에서 특정 상품(옵션·추가구매 연결 포함)을 제외시킵니다. 기본 상품 삭제 시 연결된 추가 구매 상품도 함께 제거합니다.

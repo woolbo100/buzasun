@@ -1,0 +1,277 @@
+import { resolveProductDetailHref } from './product-catalog'
+import { SITE_URL } from './seo'
+
+export type ContentCtaType =
+  | 'product'
+  | 'lumora_test'
+  | 'internal_page'
+  | 'external_url'
+  | 'none'
+
+export interface ContentCtaInput {
+  enabled?: boolean
+  type?: ContentCtaType | string | null
+  title?: string | null
+  description?: string | null
+  buttonLabel?: string | null
+  target?: string | null
+  trackingId?: string | null
+}
+
+export interface ResolvedContentCta {
+  type: Exclude<ContentCtaType, 'none'>
+  title: string
+  description: string | null
+  buttonLabel: string
+  href: string
+  isExternal: boolean
+  trackingId: string
+  source: 'post' | 'category_default'
+  productSlug?: string | null
+}
+
+export interface ActiveProductCtaRecord {
+  id: string
+  product_id?: string | null
+  slug?: string | null
+  name?: string | null
+  type?: string | null
+  is_active: boolean
+}
+
+const VALID_CTA_TYPES = new Set<ContentCtaType>([
+  'product',
+  'lumora_test',
+  'internal_page',
+  'external_url',
+  'none',
+])
+
+const APPROVED_LUMORA_HOSTS = new Set(['www.lumoracode.kr', 'lumoracode.kr'])
+const OFFICIAL_BAEKDOHWA_HOSTS = new Set(['www.baekdohwa.com', 'baekdohwa.com'])
+
+/**
+ * Markdown 링크 및 CTA URL의 위험 스킴(javascript:, data:, vbscript: 등)을 차단한다.
+ */
+export function sanitizeSafeHrefPure(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== 'string') return null
+  // 제어 문자·공백 우회 제거
+  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').trim()
+  if (!cleaned) return null
+
+  // 프로토콜 상대 URL(//evil.com) 차단
+  if (cleaned.startsWith('//')) return null
+
+  // 안전한 내부 경로 및 앵커 허용
+  if (cleaned.startsWith('/') || cleaned.startsWith('#')) {
+    return cleaned
+  }
+
+  try {
+    const parsed = new URL(cleaned)
+    const proto = parsed.protocol.toLowerCase()
+    if (proto === 'https:' || proto === 'http:' || proto === 'mailto:') {
+      return parsed.toString()
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Markdown 본문 이미지 URL 보안 검증 (내부 /image/... 또는 https://만 허용).
+ */
+export function sanitizeSafeImageSrcPure(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== 'string') return null
+  const cleaned = raw.replace(/[\u0000-\u001F\u007F]/g, '').trim()
+  if (!cleaned || cleaned.startsWith('//')) return null
+
+  if (cleaned.startsWith('/')) {
+    return cleaned
+  }
+
+  try {
+    const parsed = new URL(cleaned)
+    if (parsed.protocol.toLowerCase() === 'https:') {
+      return parsed.toString()
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 외부 링크 여부 판별 (백도화 공식 도메인이 아닌 http/https 링크는 외부 링크로 분류)
+ */
+export function isExternalHrefPure(href: string): boolean {
+  if (href.startsWith('/') || href.startsWith('#')) return false
+  try {
+    const parsed = new URL(href)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+    return !OFFICIAL_BAEKDOHWA_HOSTS.has(parsed.hostname.toLowerCase())
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 공유용 공식 도메인 URL 생성 (개인정보 및 불필요한 추적 파라미터 제외)
+ */
+export function buildCanonicalShareUrlPure(path: string, siteUrl: string = SITE_URL): string {
+  const base = siteUrl.replace(/\/+$/, '')
+  const cleanPath = (path || '/').split('?')[0].split('#')[0].trim()
+  const safePath = cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`
+  return `${base}${safePath}`
+}
+
+/**
+ * 게시글 개별 CTA > 카테고리 기본 CTA > 미지정(null) 우선순위 해석 순수 함수.
+ * - 게시글에서 enabled === false 또는 type === 'none'이면 카테고리 기본값도 표시하지 않는다.
+ * - 상품 CTA는 activeProducts 중 실제 활성(is_active === true) 상품만 허용하며,
+ *   resolveProductDetailHref로 공식 상세페이지 경로를 생성한다.
+ * - CTA가 미지정이면 임의 상품이나 가상 CTA를 절대 생성하지 않고 null을 반환한다.
+ */
+export function resolveEffectiveContentCtaPure(params: {
+  contentSlug: string
+  category: string
+  postCta?: ContentCtaInput | null
+  categoryDefaultCta?: ContentCtaInput | null
+  activeProducts?: ActiveProductCtaRecord[]
+}): ResolvedContentCta | null {
+  const { postCta, categoryDefaultCta } = params
+
+  // 1) 게시글에서 명시적으로 CTA를 비활성화한 경우 카테고리 기본값도 차단
+  if (postCta && (postCta.enabled === false || postCta.type === 'none')) {
+    return null
+  }
+
+  // 2) 우선순위 결정: 게시글 개별 지정 > 카테고리 기본값 > 미지정
+  const hasPostCta = Boolean(
+    postCta &&
+      postCta.type &&
+      postCta.type !== 'none' &&
+      String(postCta.target || '').trim()
+  )
+  const hasCategoryCta = Boolean(
+    categoryDefaultCta &&
+      categoryDefaultCta.enabled !== false &&
+      categoryDefaultCta.type &&
+      categoryDefaultCta.type !== 'none' &&
+      String(categoryDefaultCta.target || '').trim()
+  )
+
+  const chosen = hasPostCta ? postCta! : hasCategoryCta ? categoryDefaultCta! : null
+  const source: 'post' | 'category_default' = hasPostCta ? 'post' : 'category_default'
+  if (!chosen) return null
+
+  const rawType = String(chosen.type || '').trim() as ContentCtaType
+  if (!VALID_CTA_TYPES.has(rawType) || rawType === 'none') return null
+
+  const rawTarget = String(chosen.target || '').trim()
+  if (!rawTarget) return null
+
+  const title = String(chosen.title || '').trim()
+  const buttonLabel = String(chosen.buttonLabel || '').trim()
+  if (!title || !buttonLabel) return null
+
+  const description = chosen.description ? String(chosen.description).trim() : null
+  const trackingId =
+    String(chosen.trackingId || '').trim() ||
+    `${source}:${params.category}:${params.contentSlug}:${rawType}`
+
+  // 유형별 목적지 검증 및 URL 생성
+  if (rawType === 'product') {
+    const targetLower = rawTarget.toLowerCase()
+    const matched = (params.activeProducts || []).find((p) => {
+      if (p.is_active !== true) return false
+      const slug = String(p.slug || '').trim().toLowerCase()
+      const pid = String(p.product_id || '').trim().toLowerCase()
+      const id = String(p.id || '').trim().toLowerCase()
+      return slug === targetLower || pid === targetLower || id === targetLower
+    })
+
+    // 비활성 상품이거나 존재하지 않는 상품은 CTA 미표시
+    if (!matched) return null
+
+    const officialHref = resolveProductDetailHref({
+      slug: matched.slug,
+      product_id: matched.product_id,
+      type: matched.type,
+    })
+
+    return {
+      type: 'product',
+      title,
+      description,
+      buttonLabel,
+      href: officialHref,
+      isExternal: false,
+      trackingId,
+      source,
+      productSlug: matched.slug || matched.product_id || null,
+    }
+  }
+
+  if (rawType === 'internal_page') {
+    const safeHref = sanitizeSafeHrefPure(rawTarget)
+    if (!safeHref || !safeHref.startsWith('/')) return null
+    return {
+      type: 'internal_page',
+      title,
+      description,
+      buttonLabel,
+      href: safeHref,
+      isExternal: false,
+      trackingId,
+      source,
+    }
+  }
+
+  if (rawType === 'lumora_test') {
+    const safeHref = sanitizeSafeHrefPure(rawTarget)
+    if (!safeHref) return null
+    try {
+      const parsed = new URL(safeHref)
+      if (parsed.protocol !== 'https:' || !APPROVED_LUMORA_HOSTS.has(parsed.hostname.toLowerCase())) {
+        return null
+      }
+      return {
+        type: 'lumora_test',
+        title,
+        description,
+        buttonLabel,
+        href: parsed.toString(),
+        isExternal: true,
+        trackingId,
+        source,
+      }
+    } catch {
+      return null
+    }
+  }
+
+  if (rawType === 'external_url') {
+    const safeHref = sanitizeSafeHrefPure(rawTarget)
+    if (!safeHref) return null
+    try {
+      const parsed = new URL(safeHref)
+      if (parsed.protocol !== 'https:') return null
+      return {
+        type: 'external_url',
+        title,
+        description,
+        buttonLabel,
+        href: parsed.toString(),
+        isExternal: isExternalHrefPure(parsed.toString()),
+        trackingId,
+        source,
+      }
+    } catch {
+      return null
+    }
+  }
+
+  return null
+}

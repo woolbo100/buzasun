@@ -72,6 +72,7 @@ import KakaoConsultButton from "@/components/KakaoConsultButton";
 import GlobalNorigae from "@/components/GlobalNorigae";
 import EventPopupModal from "@/components/EventPopupModal";
 import AffiliateTracker from "@/components/AffiliateTracker";
+import FunnelEventTracker from "@/components/marketing/FunnelEventTracker";
 import JsonLd from "@/components/seo/JsonLd";
 import { buildBrandGraphJsonLd } from "@/lib/jsonld";
 
@@ -116,6 +117,7 @@ export default function RootLayout({
         <JsonLd data={buildBrandGraphJsonLd()} />
         <GlobalNorigae />
         <AffiliateTracker />
+        <FunnelEventTracker />
         {children}
         <EventPopupModal />
         <KakaoConsultButton />

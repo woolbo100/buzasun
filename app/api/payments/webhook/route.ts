@@ -8,6 +8,7 @@ import {
   confirmAffiliateCommissionOnPaidOrder,
   reconcileAffiliateCommissionOnRefund,
 } from '@/lib/server/affiliate-service'
+import { recordPurchaseCompleteFunnelEventSafe } from '@/lib/server/marketing-funnel-service'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { getPortOnePaymentByImpUid } from '@/lib/server/portone'
 import { checkRateLimit } from '@/lib/server/rate-limit'
@@ -98,6 +99,10 @@ function createSupabaseWebhookRepo(): PaymentWebhookRepo {
       }
       await confirmCouponForOrderSafe(params.orderId)
       await confirmAffiliateCommissionOnPaidOrder({
+        orderId: params.orderId,
+        isTestOrder: params.isTest,
+      })
+      await recordPurchaseCompleteFunnelEventSafe({
         orderId: params.orderId,
         isTestOrder: params.isTest,
       })

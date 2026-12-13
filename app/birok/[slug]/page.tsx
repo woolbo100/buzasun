@@ -8,8 +8,15 @@ import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
 import Reveal from '@/components/Reveal'
 import MarkdownRenderer from '@/components/MarkdownRenderer'
+import ContentCtaCard from '@/components/marketing/ContentCtaCard'
+import ContentShareBar from '@/components/marketing/ContentShareBar'
 import NewsletterSignupSection from '@/components/newsletter/NewsletterSignupSection'
 import { getBicheopPostBySlug, getBicheopPosts } from '@/lib/bicheop'
+import {
+  resolveEffectiveContentCtaPure,
+  type ActiveProductCtaRecord,
+} from '@/lib/marketing-cta'
+import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo'
 import JsonLd from '@/components/seo/JsonLd'
 import { buildBlogPostingJsonLd, buildBreadcrumbJsonLd } from '@/lib/jsonld'
@@ -71,13 +78,38 @@ export async function generateMetadata({ params }: PostDetailPageProps): Promise
   }
 }
 
-export default function BicheopPostDetailPage({ params }: PostDetailPageProps) {
+export default async function BicheopPostDetailPage({ params }: PostDetailPageProps) {
   const post = getBicheopPostBySlug(params.slug)
 
   // 글이 없으면 Next.js의 404 페이지로 정중하게 보냅니다
   if (!post) {
     notFound()
   }
+
+  // 게시글별 개별 CTA가 상품(product) 유형인 경우에만 실제 DB 활성 상품 여부를 검증한다.
+  // CTA가 미지정이거나 비활성화(none/false)이면 임의 CTA를 삽입하지 않고 DB 조회도 생략한다.
+  let activeProducts: ActiveProductCtaRecord[] = []
+  if (post.cta && post.cta.enabled !== false && post.cta.type === 'product' && post.cta.target) {
+    try {
+      const admin = createSupabaseAdminClient()
+      const { data: prodRows } = await admin
+        .from('products')
+        .select('id, product_id, slug, name, type, is_active')
+        .eq('is_active', true)
+      activeProducts = (prodRows || []) as ActiveProductCtaRecord[]
+    } catch {
+      activeProducts = []
+    }
+  }
+
+  const resolvedCta = resolveEffectiveContentCtaPure({
+    contentSlug: post.slug,
+    category: post.category,
+    postCta: post.cta ?? null,
+    // 카테고리 기본 CTA DB 연동은 STEP 16-A-3에서 연결 (현재는 미지정)
+    categoryDefaultCta: null,
+    activeProducts,
+  })
 
   // 관련 글 추천 로직: 같은 카테고리에 속한 글 2개를 가져옵니다 (현재 읽고 있는 글 제외)
   const allPosts = getBicheopPosts()
@@ -125,8 +157,8 @@ export default function BicheopPostDetailPage({ params }: PostDetailPageProps) {
               </div>
             </Reveal>
 
-            {/* 글 헤더 영역 */}
-            <header className="mb-12">
+            {/* 글 헤더 영역 (본문 한지 영역과 시각적 구분 유지) */}
+            <header className="mb-10 pb-8 border-b border-white/10">
               <Reveal delayMs={100}>
                 <div className="flex items-center gap-3 mb-4">
                   <span className="inline-block px-3 py-1 rounded-full text-[9px] font-bold tracking-widest text-[#BA8D7E] bg-[#2D0A1E]/80 border border-[#BA8D7E]/20 uppercase">
@@ -146,39 +178,51 @@ export default function BicheopPostDetailPage({ params }: PostDetailPageProps) {
               </Reveal>
             </header>
 
-            {/* 썸네일 대형 비주얼 */}
-            {post.thumbnail && (
-              <Reveal delayMs={150}>
-                <div className="relative aspect-video w-full rounded-[24px] overflow-hidden border border-white/10 shadow-[0_15px_30px_rgba(0,0,0,0.4)] mb-12">
-                  <Image
-                    src={post.thumbnail}
-                    alt={post.title}
-                    fill
-                    className="object-cover"
-                    priority
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0a0514]/40 to-transparent"></div>
-                </div>
-              </Reveal>
-            )}
-
-            {/* 본문 콘텐츠 영역 (유리상자 대신 글자가 잘 보이는 연한 베이비핑크 샴페인 골드 톤의 상자 배치) */}
-            <Reveal delayMs={200}>
-              <article className="px-6 py-8 sm:px-10 sm:py-12 md:px-16 md:py-14 lg:px-24 lg:py-16 xl:px-36 xl:py-20 border border-[#BA8D7E]/20 rounded-[32px] bg-[linear-gradient(180deg,rgba(255,240,242,0.96),rgba(244,227,215,0.96))] shadow-[0_25px_60px_rgba(45,10,30,0.12)] mb-14">
+            {/* 한지 본문 컨테이너: 대표 이미지(최상단) → Markdown 본문(본문 이미지 포함) 통일 흐름 */}
+            <Reveal delayMs={180}>
+              <article className="px-6 py-8 sm:px-10 sm:py-12 md:px-16 md:py-14 lg:px-24 lg:py-16 xl:px-36 xl:py-20 border border-[#BA8D7E]/20 rounded-[32px] bg-[linear-gradient(180deg,rgba(255,240,242,0.96),rgba(244,227,215,0.96))] shadow-[0_25px_60px_rgba(45,10,30,0.12)] mb-10">
                 <div className="max-w-[960px] mx-auto">
+                  {/* 대표 이미지: 본문 이미지와 동일한 가로 너비·좌우 정렬·원본 비율 유지 (강제 잘림 방지, 중복 출력 금지) */}
+                  {post.thumbnail && (
+                    <figure className="mb-10 w-full">
+                      <div className="w-full overflow-hidden rounded-2xl border border-[#BA8D7E]/25 bg-[#F4E3D7]/60 shadow-[0_12px_30px_rgba(45,10,30,0.1)]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={post.thumbnail}
+                          alt={post.title}
+                          decoding="async"
+                          fetchPriority="high"
+                          className="block w-full max-w-full h-auto object-contain"
+                        />
+                      </div>
+                    </figure>
+                  )}
+
                   <MarkdownRenderer content={post.content} isLight={true} />
                 </div>
               </article>
             </Reveal>
 
-            {/* 비록 게시글 하단 슬림 뉴스레터 구독 글래스 카드 */}
-            <Reveal delayMs={220}>
-              <NewsletterSignupSection variant="birok" source="birok_article" />
+            {/* 1. 설정된 관련 상품 또는 무료 테스트 CTA (미지정·비활성 시 렌더링하지 않음) */}
+            {resolvedCta && (
+              <Reveal delayMs={205}>
+                <ContentCtaCard cta={resolvedCta} contentSlug={post.slug} />
+              </Reveal>
+            )}
+
+            {/* 2. 콘텐츠 공식 URL 공유 및 링크 복사 */}
+            <Reveal delayMs={215}>
+              <ContentShareBar
+                path={`/birok/${post.slug}`}
+                title={post.title}
+                excerpt={post.excerpt}
+                contentSlug={post.slug}
+              />
             </Reveal>
 
-            {/* 하단 관련 추천 글 영역 */}
+            {/* 3. 기존 관련 게시글 추천 영역 (디자인 유지) */}
             {relatedPosts.length > 0 && (
-              <section className="border-t border-white/10 pt-16">
+              <section className="border-t border-white/10 pt-14 mb-14">
                 <Reveal>
                   <h3 className="text-lg md:text-xl font-elegant font-bold text-white tracking-widest mb-8 border-b border-white/5 pb-4">
                     다른 비록 기록 <span className="text-[#BA8D7E]">추천</span>
@@ -219,6 +263,11 @@ export default function BicheopPostDetailPage({ params }: PostDetailPageProps) {
                 </Reveal>
               </section>
             )}
+
+            {/* 4. 기존 뉴스레터 구독 영역 (디자인 유지) */}
+            <Reveal delayMs={230}>
+              <NewsletterSignupSection variant="birok" source="birok_article" />
+            </Reveal>
 
           </div>
         </div>

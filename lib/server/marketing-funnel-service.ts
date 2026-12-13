@@ -1,0 +1,257 @@
+import crypto from 'node:crypto'
+import { sanitizeUtmToken } from '../crm'
+import {
+  ALL_FUNNEL_EVENTS,
+  MARKETING_FUNNEL_DEFAULT_BRAND,
+  buildFunnelDedupKeyPure,
+  resolveFunnelChannelAndLumoraPure,
+  sanitizeFunnelPathPure,
+  type MarketingFunnelEventType,
+} from '../marketing-funnel'
+import { createSupabaseAdminClient } from './supabase-admin'
+
+if (typeof window !== 'undefined') {
+  throw new Error('lib/server/marketing-funnel-service must only be used on the server')
+}
+
+function isMissingFunnelTableError(
+  err: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!err) return false
+  const msg = (err.message || '').toLowerCase()
+  return (
+    err.code === '42P01' ||
+    err.code === 'PGRST205' ||
+    msg.includes('does not exist') ||
+    msg.includes('schema cache')
+  )
+}
+
+export function isMarketingFunnelEnabled(): boolean {
+  const flag = (process.env.MARKETING_FUNNEL_ENABLED || '').trim().toLowerCase()
+  return flag === 'true' || flag === '1'
+}
+
+export function hashFunnelVisitorSeed(seed: string): string {
+  return crypto.createHash('sha256').update(`bdh-funnel:${seed}`).digest('hex').slice(0, 48)
+}
+
+export interface RecordFunnelEventParams {
+  brand?: string
+  eventType: MarketingFunnelEventType
+  visitorSeed: string
+  userId?: string | null
+  buyerType?: 'member' | 'guest'
+  path?: string | null
+  contentSlug?: string | null
+  productId?: string | null
+  ctaId?: string | null
+  ctaType?: string | null
+  shareMethod?: string | null
+  utmSource?: string | null
+  utmMedium?: string | null
+  utmCampaign?: string | null
+  utmContent?: string | null
+  utmTerm?: string | null
+  lumoraTestKey?: string | null
+  referralCode?: string | null
+  referrerHost?: string | null
+  orderId?: string | null
+  amount?: number | null
+  nowMs?: number
+}
+
+/**
+ * 비차단 퍼널 이벤트 기록 함수.
+ * - DB 미적용(034 마이그레이션 전) 또는 일시 오류 시에도 예외를 던지지 않고 기존 흐름을 100% 보호한다.
+ * - 개인정보(이메일·전화번호·이름)를 저장하지 않으며, 마케팅 수신 동의를 절대 변경하지 않는다.
+ */
+export async function recordMarketingFunnelEventSafe(
+  params: RecordFunnelEventParams
+): Promise<{ recorded: boolean; deduplicated?: boolean; disabled?: boolean }> {
+  try {
+    if (!ALL_FUNNEL_EVENTS.has(params.eventType)) {
+      return { recorded: false }
+    }
+    // 전역 안전 스위치 OFF 시 DB 조회·쓰기 없이 즉시 종료 (기존 결제·페이지 지연 영향 0)
+    if (!isMarketingFunnelEnabled()) {
+      return { recorded: false, disabled: true }
+    }
+
+    const brand = params.brand || MARKETING_FUNNEL_DEFAULT_BRAND
+    const visitorHash = hashFunnelVisitorSeed(params.visitorSeed || 'anonymous')
+    const safePath = sanitizeFunnelPathPure(params.path)
+    const contentSlug = sanitizeUtmToken(params.contentSlug, 100)
+    const productId = sanitizeUtmToken(params.productId, 100)
+    const ctaId = sanitizeUtmToken(params.ctaId, 120)
+    const ctaType = sanitizeUtmToken(params.ctaType, 40)
+    const shareMethod = sanitizeUtmToken(params.shareMethod, 30)
+    const utmSource = sanitizeUtmToken(params.utmSource, 60)
+    const utmMedium = sanitizeUtmToken(params.utmMedium, 60)
+    const utmCampaign = sanitizeUtmToken(params.utmCampaign, 80)
+    const utmContent = sanitizeUtmToken(params.utmContent, 80)
+    const utmTerm = sanitizeUtmToken(params.utmTerm, 80)
+    const referralCode = sanitizeUtmToken(params.referralCode, 40)
+    const referrerHost = sanitizeUtmToken(params.referrerHost, 80)
+
+    const { sourceChannel, lumoraTestKey } = resolveFunnelChannelAndLumoraPure({
+      utmSource,
+      utmMedium,
+      utmCampaign,
+      utmContent,
+      referrerHost,
+      referralCode,
+      lumoraTestKey: params.lumoraTestKey,
+    })
+
+    const dedupKey = buildFunnelDedupKeyPure({
+      eventType: params.eventType,
+      visitorHash,
+      orderId: params.orderId,
+      contentSlug,
+      productId,
+      ctaId,
+      path: safePath,
+      nowMs: params.nowMs,
+    })
+
+    const admin = createSupabaseAdminClient()
+    const { error } = await admin.from('marketing_funnel_events').insert({
+      brand,
+      event_type: params.eventType,
+      visitor_hash: visitorHash,
+      user_id: params.userId || null,
+      buyer_type: params.buyerType || (params.userId ? 'member' : 'guest'),
+      path: safePath,
+      content_slug: contentSlug,
+      product_id: productId,
+      cta_id: ctaId,
+      cta_type: ctaType,
+      share_method: shareMethod,
+      source_channel: sourceChannel,
+      utm_source: utmSource,
+      utm_medium: utmMedium,
+      utm_campaign: utmCampaign,
+      utm_content: utmContent,
+      utm_term: utmTerm,
+      lumora_test_key: lumoraTestKey,
+      referral_code: referralCode,
+      referrer_host: referrerHost,
+      order_id: params.orderId || null,
+      amount:
+        typeof params.amount === 'number' && Number.isFinite(params.amount) && params.amount >= 0
+          ? Math.floor(params.amount)
+          : null,
+      dedup_key: dedupKey,
+    })
+
+    if (error) {
+      if (error.code === '23505') {
+        return { recorded: false, deduplicated: true }
+      }
+      if (!isMissingFunnelTableError(error)) {
+        console.error('[marketing-funnel] insert error:', error.message)
+      }
+      return { recorded: false }
+    }
+
+    return { recorded: true }
+  } catch (err) {
+    console.error(
+      '[marketing-funnel] unexpected error:',
+      err instanceof Error ? err.message : 'unknown'
+    )
+    return { recorded: false }
+  }
+}
+
+/**
+ * 서버 검증 완료된 결제(PG 승인·웹훅·무통장 입금확인)에서만 호출되는 구매 완료 퍼널 이벤트.
+ * - 테스트 주문(isTestOrder === true)은 제외한다.
+ * - dedup_key = purchase:<orderId> 로 웹훅/클라이언트 중복 호출 시 멱등성을 100% 보장한다.
+ * - 기존 CRM 유입(crm_attributions) 및 추천인 스냅샷과 안전하게 결합하며, 결제 흐름을 절대 방해하지 않는다.
+ */
+export async function recordPurchaseCompleteFunnelEventSafe(params: {
+  orderId: string
+  isTestOrder?: boolean
+  brand?: string
+}): Promise<{ recorded: boolean; deduplicated?: boolean; disabled?: boolean }> {
+  if (params.isTestOrder || !params.orderId) {
+    return { recorded: false }
+  }
+  if (!isMarketingFunnelEnabled()) {
+    return { recorded: false, disabled: true }
+  }
+  const brand = params.brand || MARKETING_FUNNEL_DEFAULT_BRAND
+  try {
+    const admin = createSupabaseAdminClient()
+    const { data: order, error: ordErr } = await admin
+      .from('orders')
+      .select('id, user_id, buyer_type, product_id, total_amount, is_test')
+      .eq('id', params.orderId)
+      .maybeSingle()
+
+    if (ordErr || !order || order.is_test) {
+      return { recorded: false }
+    }
+
+    // 기존 CRM 유입 및 추천인 원장에서 캠페인·UTM·추천코드 보강 (실패 시 무시)
+    let utmSource: string | null = null
+    let utmMedium: string | null = null
+    let utmCampaign: string | null = null
+    let utmContent: string | null = null
+    let utmTerm: string | null = null
+    let referralCode: string | null = null
+
+    if (order.user_id) {
+      const { data: crmAttr } = await admin
+        .from('crm_attributions')
+        .select('utm_source, utm_medium, utm_campaign, utm_content, utm_term, referral_code')
+        .eq('brand', brand)
+        .eq('customer_key', `member:${order.user_id}`)
+        .maybeSingle()
+      if (crmAttr) {
+        utmSource = crmAttr.utm_source || null
+        utmMedium = crmAttr.utm_medium || null
+        utmCampaign = crmAttr.utm_campaign || null
+        utmContent = crmAttr.utm_content || null
+        utmTerm = crmAttr.utm_term || null
+        referralCode = crmAttr.referral_code || null
+      }
+    }
+
+    const { data: affRow } = await admin
+      .from('affiliate_order_commissions')
+      .select('referral_code_snapshot')
+      .eq('brand', brand)
+      .eq('order_id', params.orderId)
+      .maybeSingle()
+    if (affRow?.referral_code_snapshot && !referralCode) {
+      referralCode = affRow.referral_code_snapshot
+    }
+
+    return await recordMarketingFunnelEventSafe({
+      brand,
+      eventType: 'purchase_complete',
+      visitorSeed: order.user_id ? `user:${order.user_id}` : `order:${order.id}`,
+      userId: order.user_id || null,
+      buyerType: order.buyer_type === 'member' || order.user_id ? 'member' : 'guest',
+      path: '/order-success',
+      productId: order.product_id || null,
+      utmSource,
+      utmMedium,
+      utmCampaign,
+      utmContent,
+      utmTerm,
+      referralCode,
+      orderId: order.id,
+      amount: Number(order.total_amount || 0),
+    })
+  } catch (err) {
+    console.error(
+      '[marketing-funnel] purchase_complete error:',
+      err instanceof Error ? err.message : 'unknown'
+    )
+    return { recorded: false }
+  }
+}

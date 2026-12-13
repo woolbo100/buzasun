@@ -1,5 +1,6 @@
 import fs from 'fs'
 import path from 'path'
+import type { ContentCtaInput, ContentCtaType } from './marketing-cta'
 
 export interface BicheopPost {
   title: string;
@@ -15,6 +16,7 @@ export interface BicheopPost {
   seoIndexable: boolean;
   seoTitle: string;
   seoDescription: string;
+  cta?: ContentCtaInput | null;
   content: string;
 }
 
@@ -111,6 +113,24 @@ function parseMarkdown(fileContent: string): BicheopPost | null {
     const rawNoindex = String(metadata.noindex ?? '').toLowerCase()
     const seoIndexable = rawIndexable === 'false' || rawNoindex === 'true' ? false : true
 
+    // 선택적 게시글별 CTA 메타데이터 파싱 (미지정 시 null -> 카테고리 기본값 또는 미표시)
+    const rawCtaEnabled = String(metadata.ctaEnabled ?? '').toLowerCase()
+    const rawCtaType = String(metadata.ctaType ?? '').trim() as ContentCtaType | ''
+    let cta: ContentCtaInput | null = null
+    if (rawCtaEnabled === 'false' || rawCtaType === 'none') {
+      cta = { enabled: false, type: 'none' }
+    } else if (rawCtaType || metadata.ctaTarget || metadata.ctaTitle) {
+      cta = {
+        enabled: rawCtaEnabled === 'false' ? false : true,
+        type: rawCtaType || undefined,
+        title: metadata.ctaTitle || undefined,
+        description: metadata.ctaDescription || undefined,
+        buttonLabel: metadata.ctaButtonLabel || undefined,
+        target: metadata.ctaTarget || undefined,
+        trackingId: metadata.ctaTrackingId || undefined,
+      }
+    }
+
     return {
       title: metadata.title || '제목 없음',
       slug: metadata.slug || '',
@@ -125,6 +145,7 @@ function parseMarkdown(fileContent: string): BicheopPost | null {
       seoIndexable,
       seoTitle: metadata.seoTitle || metadata.title,
       seoDescription: metadata.seoDescription || metadata.excerpt,
+      cta,
       content: content
     }
   } catch (e) {

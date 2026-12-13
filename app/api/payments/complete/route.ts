@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { triggerOrderEmailSafe } from '@/lib/server/email-outbox-repo'
 import { confirmCouponForOrderSafe } from '@/lib/server/coupons-service'
 import { confirmAffiliateCommissionOnPaidOrder } from '@/lib/server/affiliate-service'
+import { recordPurchaseCompleteFunnelEventSafe } from '@/lib/server/marketing-funnel-service'
 import { isServerPaymentEnabled, getPaymentMaintenanceResponse } from '@/lib/server/payment-config'
 import { createSupabaseAdminClient, getAuthenticatedServerUser } from '@/lib/server/supabase-admin'
 import { getPortOnePaymentByImpUid } from '@/lib/server/portone'
@@ -122,6 +123,10 @@ export async function POST(request: Request) {
     if (result.ok && result.orderId) {
       await confirmCouponForOrderSafe(result.orderId)
       await confirmAffiliateCommissionOnPaidOrder({
+        orderId: result.orderId,
+        isTestOrder: resolvePaymentCompleteConfig().serverIsTestMode,
+      })
+      await recordPurchaseCompleteFunnelEventSafe({
         orderId: result.orderId,
         isTestOrder: resolvePaymentCompleteConfig().serverIsTestMode,
       })
