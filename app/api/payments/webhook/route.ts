@@ -4,6 +4,10 @@ import {
   confirmCouponForOrderSafe,
   restoreCouponOnFullRefundSafe,
 } from '@/lib/server/coupons-service'
+import {
+  confirmAffiliateCommissionOnPaidOrder,
+  reconcileAffiliateCommissionOnRefund,
+} from '@/lib/server/affiliate-service'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { getPortOnePaymentByImpUid } from '@/lib/server/portone'
 import { checkRateLimit } from '@/lib/server/rate-limit'
@@ -93,6 +97,10 @@ function createSupabaseWebhookRepo(): PaymentWebhookRepo {
         throw new Error(`apply_verified_payment RPC failed: ${error.message}`)
       }
       await confirmCouponForOrderSafe(params.orderId)
+      await confirmAffiliateCommissionOnPaidOrder({
+        orderId: params.orderId,
+        isTestOrder: params.isTest,
+      })
     },
 
     async applyVerifiedRefund(params) {
@@ -115,6 +123,11 @@ function createSupabaseWebhookRepo(): PaymentWebhookRepo {
       if (!params.isPartial) {
         await restoreCouponOnFullRefundSafe(params.orderId, params.reason || 'webhook_full_refund')
       }
+      await reconcileAffiliateCommissionOnRefund({
+        orderId: params.orderId,
+        cumulativeRefundedAmount: params.cancelledAmount,
+        reason: params.reason || (params.isPartial ? 'webhook_partial_refund' : 'webhook_full_refund'),
+      })
     },
   }
 }

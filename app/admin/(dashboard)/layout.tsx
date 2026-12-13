@@ -19,7 +19,8 @@ import {
   Menu,
   X,
   UserCheck,
-  Mail
+  Mail,
+  Handshake
 } from "lucide-react";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
@@ -48,10 +49,11 @@ export default function DashboardLayout({
     { title: "설정", href: "/admin/settings", icon: Settings },
   ];
 
-  // 마케팅 관리 그룹 (향후 추천인 관리·마케팅 성과 분석 확장 구조)
+  // 마케팅 관리 그룹 (CRM · 뉴스레터 · 추천인·파트너 관리)
   const marketingMenuItems = [
     { title: "CRM 고객 관리", href: "/admin/crm", icon: UserCheck },
     { title: "뉴스레터 관리", href: "/admin/newsletter", icon: Mail },
+    { title: "추천인·파트너 관리", href: "/admin/partners", icon: Handshake },
   ];
 
   const handleLogout = async () => {

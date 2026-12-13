@@ -106,6 +106,11 @@ export default function Navigation() {
   const handleLogout = async () => {
     closeMobileMenu()
     setUser(null)
+    // 로그아웃 시 이전 계정에 바인딩된 추천 쿠키 혼입 차단 (비차단)
+    await fetch('/api/affiliate/sync-user', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    }).catch(() => null)
     await supabase.auth.signOut()
     router.push('/')
     router.refresh()

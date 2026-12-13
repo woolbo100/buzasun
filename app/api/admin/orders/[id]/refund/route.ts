@@ -4,6 +4,10 @@ import {
   releaseCouponForOrderSafe,
   restoreCouponOnFullRefundSafe,
 } from '@/lib/server/coupons-service'
+import {
+  cancelAffiliateCommissionOnUnpaidOrder,
+  reconcileAffiliateCommissionOnRefund,
+} from '@/lib/server/affiliate-service'
 import { requireAdminUser, AdminAuthError } from '@/lib/server/admin-auth'
 import { resolvePaymentCompleteConfig } from '@/lib/server/payment-complete-service'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
@@ -60,8 +64,26 @@ export async function POST(request: Request, { params }: { params: { id: string 
       }
 
       await releaseCouponForOrderSafe(params.id, reason || 'unpaid_order_cancelled')
+      await cancelAffiliateCommissionOnUnpaidOrder({ orderId: params.id })
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'order_cancelled' })
       return NextResponse.json({ ok: true, result })
+    }
+
+    const resolveCumulativeRefundAmount = async (fallbackAmount: number | null): Promise<number> => {
+      try {
+        const admin = createSupabaseAdminClient()
+        const { data: ord } = await admin
+          .from('orders')
+          .select('refund_amount, total_amount')
+          .eq('id', params.id)
+          .maybeSingle()
+        const dbRefund = Number((ord as { refund_amount?: number | null } | null)?.refund_amount ?? 0)
+        if (dbRefund > 0) return dbRefund
+        if (fallbackAmount && fallbackAmount > 0) return fallbackAmount
+        return Number((ord as { total_amount?: number | null } | null)?.total_amount ?? 0)
+      } catch {
+        return Math.max(0, fallbackAmount || 0)
+      }
     }
 
     if (action === 'refund_pg') {
@@ -78,6 +100,13 @@ export async function POST(request: Request, { params }: { params: { id: string 
       if (!result?.isPartial) {
         await restoreCouponOnFullRefundSafe(params.id, reason || 'full_pg_refund')
       }
+      const cumRefund = await resolveCumulativeRefundAmount(rawRefundAmount)
+      await reconcileAffiliateCommissionOnRefund({
+        orderId: params.id,
+        cumulativeRefundedAmount: cumRefund,
+        reason: reason || (result?.isPartial ? 'admin_partial_pg_refund' : 'admin_full_pg_refund'),
+        actorUserId: adminUser.id,
+      })
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
       return NextResponse.json({ ok: true, result })
     }
@@ -91,6 +120,19 @@ export async function POST(request: Request, { params }: { params: { id: string 
       })
       if (!(result as { isPartial?: boolean })?.isPartial) {
         await restoreCouponOnFullRefundSafe(params.id, reason || 'reconcile_full_pg_refund')
+      }
+      const cumRefund = await resolveCumulativeRefundAmount(
+        typeof (result as { cancel_amount?: unknown })?.cancel_amount === 'number'
+          ? Number((result as { cancel_amount: number }).cancel_amount)
+          : null
+      )
+      if (cumRefund > 0) {
+        await reconcileAffiliateCommissionOnRefund({
+          orderId: params.id,
+          cumulativeRefundedAmount: cumRefund,
+          reason: reason || 'reconcile_pg_refund',
+          actorUserId: adminUser.id,
+        })
       }
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
       return NextResponse.json({ ok: true, result })
@@ -114,6 +156,13 @@ export async function POST(request: Request, { params }: { params: { id: string 
       if (!allowPartial && !(result as { isPartial?: boolean })?.isPartial) {
         await restoreCouponOnFullRefundSafe(params.id, reason || 'full_bank_refund')
       }
+      const cumRefund = await resolveCumulativeRefundAmount(refundAmount)
+      await reconcileAffiliateCommissionOnRefund({
+        orderId: params.id,
+        cumulativeRefundedAmount: cumRefund,
+        reason: reason || (allowPartial ? 'admin_partial_bank_refund' : 'admin_full_bank_refund'),
+        actorUserId: adminUser.id,
+      })
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
       return NextResponse.json({ ok: true, result })
     }

@@ -3,6 +3,12 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { triggerMemberWelcomeAndAdminEmailsSafe } from '@/lib/server/email-outbox-repo'
 import { issueSignupAutoCouponsSafe } from '@/lib/server/coupons-service'
+import { AFFILIATE_COOKIE_NAME } from '@/lib/affiliate'
+import {
+  buildAffiliateCookieOptions,
+  syncAffiliateAttributionForUser,
+} from '@/lib/server/affiliate-service'
+import { recordMemberAttributionSafe } from '@/lib/server/crm-service'
 import {
   RECOVERY_COOKIE_NAME,
   createSignedRecoveryToken,
@@ -66,6 +72,7 @@ export async function GET(request: Request) {
     )
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     if (!error) {
+      let affiliateSyncRes: Awaited<ReturnType<typeof syncAffiliateAttributionForUser>> | null = null
       if (data?.user) {
         const isRecoveryOrEmailChange =
           flowType === 'recovery' ||
@@ -77,6 +84,18 @@ export async function GET(request: Request) {
 
         // 비밀번호 복구 및 이메일 변경 콜백에서는 가입 환영 메일을 중복 트리거하지 않는다.
         if (!isRecoveryOrEmailChange) {
+          const rawAffiliateCookie = cookieStore.get(AFFILIATE_COOKIE_NAME)?.value || null
+          affiliateSyncRes = await syncAffiliateAttributionForUser({
+            userId: data.user.id,
+            rawCookieValue: rawAffiliateCookie,
+          }).catch(() => null)
+          if (affiliateSyncRes?.synced && affiliateSyncRes.referralCode) {
+            await recordMemberAttributionSafe({
+              userId: data.user.id,
+              referralCode: affiliateSyncRes.referralCode,
+            }).catch(() => null)
+          }
+
           // 신규 회원가입 쿠폰을 먼저 발급한 뒤 환영 이메일에 실제 발급된 쿠폰 정보를 반영
           await issueSignupAutoCouponsSafe({
             id: data.user.id,
@@ -88,6 +107,21 @@ export async function GET(request: Request) {
       const response = NextResponse.redirect(`${origin}${safeNext}`)
       for (const c of pendingCookies) {
         response.cookies.set(c.name, c.value, c.options)
+      }
+      if (affiliateSyncRes?.signedCookieValue && affiliateSyncRes.expiresAtMs) {
+        response.cookies.set(
+          AFFILIATE_COOKIE_NAME,
+          affiliateSyncRes.signedCookieValue,
+          buildAffiliateCookieOptions(affiliateSyncRes.expiresAtMs)
+        )
+      } else if (affiliateSyncRes?.rejectedOtherUserCookie) {
+        response.cookies.set(AFFILIATE_COOKIE_NAME, '', {
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: process.env.NODE_ENV === 'production',
+          path: '/',
+          maxAge: 0,
+        })
       }
       if (data?.user && (flowType === 'recovery' || safeNext.startsWith('/reset-password'))) {
         response.cookies.set(RECOVERY_COOKIE_NAME, createSignedRecoveryToken(data.user.id), {

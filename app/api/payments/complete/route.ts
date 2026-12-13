@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { triggerOrderEmailSafe } from '@/lib/server/email-outbox-repo'
 import { confirmCouponForOrderSafe } from '@/lib/server/coupons-service'
+import { confirmAffiliateCommissionOnPaidOrder } from '@/lib/server/affiliate-service'
 import { isServerPaymentEnabled, getPaymentMaintenanceResponse } from '@/lib/server/payment-config'
 import { createSupabaseAdminClient, getAuthenticatedServerUser } from '@/lib/server/supabase-admin'
 import { getPortOnePaymentByImpUid } from '@/lib/server/portone'
@@ -8,6 +9,7 @@ import { checkRateLimit } from '@/lib/server/rate-limit'
 import {
   completeVerifiedPayment,
   PaymentCompleteError,
+  resolvePaymentCompleteConfig,
   type PaymentCompleteRepo,
   type OrderForPaymentRecord,
 } from '@/lib/server/payment-complete-service'
@@ -119,6 +121,10 @@ export async function POST(request: Request) {
     const result = await completeVerifiedPayment(body, authenticatedUser, repo)
     if (result.ok && result.orderId) {
       await confirmCouponForOrderSafe(result.orderId)
+      await confirmAffiliateCommissionOnPaidOrder({
+        orderId: result.orderId,
+        isTestOrder: resolvePaymentCompleteConfig().serverIsTestMode,
+      })
       await triggerOrderEmailSafe({
         orderId: result.orderId,
         emailType: 'purchase_complete',

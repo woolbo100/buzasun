@@ -12,6 +12,12 @@ import {
   evaluateCouponForCheckout,
   reserveCouponForOrder,
 } from '@/lib/server/coupons-service'
+import { AFFILIATE_COOKIE_NAME } from '@/lib/affiliate'
+import {
+  attachAffiliateToPreparedOrder,
+  extractCookieValueFromHeader,
+} from '@/lib/server/affiliate-service'
+import { resolvePaymentCompleteConfig } from '@/lib/server/payment-complete-service'
 import {
   prepareOrder,
   OrderPrepareError,
@@ -251,6 +257,31 @@ export async function POST(request: Request) {
     const authenticatedUser = await getAuthenticatedServerUser(request)
     const repo = createSupabaseOrderPrepareRepo()
     const result = await prepareOrder(body, authenticatedUser, repo)
+    if (result.ok && result.order?.orderId) {
+      const reqBody = body as Record<string, unknown>
+      const rawAffiliateCookie = extractCookieValueFromHeader(
+        request.headers.get('cookie'),
+        AFFILIATE_COOKIE_NAME
+      )
+      await attachAffiliateToPreparedOrder({
+        orderId: result.order.orderId,
+        merchantUid: result.order.merchantUid,
+        isTestOrder: resolvePaymentCompleteConfig().serverIsTestMode,
+        buyerType: reqBody?.buyerType === 'member' && authenticatedUser ? 'member' : 'guest',
+        userId: authenticatedUser?.id || null,
+        buyerEmail: typeof reqBody?.customerEmail === 'string' ? reqBody.customerEmail : null,
+        buyerPhone: typeof reqBody?.customerPhone === 'string' ? reqBody.customerPhone : null,
+        rawCookieValue: rawAffiliateCookie,
+        items: (result.order.items || []).map((it) => ({
+          productId: it.product_id,
+          productName: it.product_name,
+          productType: it.product_type,
+          lineTotal: it.line_total,
+        })),
+        orderDiscountAmount: Number(result.order.discountAmount || 0),
+        orderShippingFee: Number(result.order.shippingFee || 0),
+      })
+    }
     return NextResponse.json(result, { status: result.status })
   } catch (err) {
     if (err instanceof OrderPrepareError) {

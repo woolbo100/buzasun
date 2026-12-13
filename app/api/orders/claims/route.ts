@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient, getAuthenticatedServerUser } from '@/lib/server/supabase-admin'
 import { getGuestOrderWithTokenService } from '@/lib/server/guest-otp-service'
 import { triggerOrderEmailSafe } from '@/lib/server/email-outbox-repo'
+import { setAffiliateDisputeHold } from '@/lib/server/affiliate-service'
 import {
   addBusinessDaysKst,
   calculateRefundBreakdown,
@@ -300,6 +301,13 @@ export async function POST(request: Request) {
       }
       throw new Error(insertErr.message)
     }
+
+    // 환불·반품 분쟁 진행 중 추천인 정산 보류 (비차단)
+    await setAffiliateDisputeHold({
+      orderId: order.id,
+      hold: true,
+      reason: `고객 취소·반품·환불 신청 접수 (${reasonCategory})`,
+    })
 
     // 비차단 이메일 발송 (고객 신청 접수 안내 + 관리자 신규 신청 알림)
     await Promise.all([

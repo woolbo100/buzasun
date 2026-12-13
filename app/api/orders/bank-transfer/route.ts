@@ -18,6 +18,12 @@ import {
   evaluateCouponForCheckout,
   reserveCouponForOrder,
 } from '@/lib/server/coupons-service'
+import { AFFILIATE_COOKIE_NAME } from '@/lib/affiliate'
+import {
+  attachAffiliateToPreparedOrder,
+  extractCookieValueFromHeader,
+} from '@/lib/server/affiliate-service'
+import { resolvePaymentCompleteConfig } from '@/lib/server/payment-complete-service'
 import {
   prepareOrder,
   OrderPrepareError,
@@ -258,6 +264,28 @@ export async function POST(request: Request) {
     )
 
     if (result.ok && result.order?.orderId) {
+      const rawAffiliateCookie = extractCookieValueFromHeader(
+        request.headers.get('cookie'),
+        AFFILIATE_COOKIE_NAME
+      )
+      await attachAffiliateToPreparedOrder({
+        orderId: result.order.orderId,
+        merchantUid: result.order.merchantUid,
+        isTestOrder: resolvePaymentCompleteConfig().serverIsTestMode,
+        buyerType: body.buyerType === 'member' && authenticatedUser ? 'member' : 'guest',
+        userId: authenticatedUser?.id || null,
+        buyerEmail: typeof body.customerEmail === 'string' ? body.customerEmail : null,
+        buyerPhone: typeof body.customerPhone === 'string' ? body.customerPhone : null,
+        rawCookieValue: rawAffiliateCookie,
+        items: (result.order.items || []).map((it) => ({
+          productId: it.product_id,
+          productName: it.product_name,
+          productType: it.product_type,
+          lineTotal: it.line_total,
+        })),
+        orderDiscountAmount: Number(result.order.discountAmount || 0),
+        orderShippingFee: Number(result.order.shippingFee || 0),
+      })
       await triggerOrderEmailSafe({
         orderId: result.order.orderId,
         emailType: 'bank_deposit_guide',

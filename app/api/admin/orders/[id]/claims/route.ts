@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createSupabaseAdminClient } from '@/lib/server/supabase-admin'
 import { requireAdminUser, AdminAuthError } from '@/lib/server/admin-auth'
 import { triggerOrderEmailSafe } from '@/lib/server/email-outbox-repo'
+import { setAffiliateDisputeHold } from '@/lib/server/affiliate-service'
 import {
   addBusinessDaysKst,
   calculateRefundBreakdown,
@@ -133,6 +134,17 @@ export async function POST(request: Request, { params }: { params: { id: string 
         note: rejectReason,
       })
 
+      // 다른 진행 중 클레임이 없으면 추천인 정산 분쟁 보류 해제 (비차단)
+      const { data: remainingClaims } = await admin
+        .from('order_claim_requests')
+        .select('id')
+        .eq('order_id', params.id)
+        .in('status', ['requested', 'return_requested', 'approved', 'return_received'])
+        .limit(1)
+      if (!remainingClaims || remainingClaims.length === 0) {
+        await setAffiliateDisputeHold({ orderId: params.id, hold: false })
+      }
+
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'claim_decided', claimId: claim.id })
       return NextResponse.json({ ok: true, claim: updated }, { headers: NO_CACHE_HEADERS })
     }
@@ -238,7 +250,18 @@ export async function POST(request: Request, { params }: { params: { id: string 
       })
 
       if (isApprove) {
-        await triggerOrderEmailSafe({ orderId: params.id, emailType: 'claim_decided', claimId: claim.id })
+        // 다른 진행 중 클레임이 없으면 추천인 정산 분쟁 보류 해제 (비차단)
+      const { data: remainingClaims } = await admin
+        .from('order_claim_requests')
+        .select('id')
+        .eq('order_id', params.id)
+        .in('status', ['requested', 'return_requested', 'approved', 'return_received'])
+        .limit(1)
+      if (!remainingClaims || remainingClaims.length === 0) {
+        await setAffiliateDisputeHold({ orderId: params.id, hold: false })
+      }
+
+      await triggerOrderEmailSafe({ orderId: params.id, emailType: 'claim_decided', claimId: claim.id })
       }
       return NextResponse.json({ ok: true, claim: updated, breakdown: calc }, { headers: NO_CACHE_HEADERS })
     }

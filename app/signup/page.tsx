@@ -48,13 +48,21 @@ export default function SignupPage() {
       // 이메일 인증이 비활성화된 경우 즉시 세션이 발급되므로 환영 메일·쿠폰 및 선택 마케팅 동의·UTM 기록
       if (data.session) {
         const sp = new URLSearchParams(window.location.search);
+        let savedAttr: Record<string, string | null> = {};
+        try {
+          const rawSaved = window.sessionStorage.getItem('bdh_utm_attribution');
+          if (rawSaved) savedAttr = JSON.parse(rawSaved) as Record<string, string | null>;
+        } catch {
+          savedAttr = {};
+        }
         const attribution = {
-          utmSource: sp.get('utm_source'),
-          utmMedium: sp.get('utm_medium'),
-          utmCampaign: sp.get('utm_campaign'),
-          utmContent: sp.get('utm_content'),
-          utmTerm: sp.get('utm_term'),
-          referralCode: sp.get('ref') || sp.get('referral'),
+          utmSource: sp.get('utm_source') || savedAttr.utmSource || null,
+          utmMedium: sp.get('utm_medium') || savedAttr.utmMedium || null,
+          utmCampaign: sp.get('utm_campaign') || savedAttr.utmCampaign || null,
+          utmContent: sp.get('utm_content') || savedAttr.utmContent || null,
+          utmTerm: sp.get('utm_term') || savedAttr.utmTerm || null,
+          referralCode: sp.get('ref') || sp.get('referral') || savedAttr.referralCode || null,
+          referrerHost: savedAttr.referrerHost || null,
         };
         const welcomeRes = await fetch('/api/auth/welcome', {
           method: 'POST',

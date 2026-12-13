@@ -37,12 +37,21 @@ function LoginContent() {
     setError(null);
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
 
       if (error) throw error;
+
+      // 로그인 시 서명된 추천 쿠키를 회원 서버 귀속 테이블과 비차단 동기화
+      await fetch('/api/affiliate/sync-user', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: data.session?.access_token
+          ? { Authorization: `Bearer ${data.session.access_token}` }
+          : undefined,
+      }).catch(() => null);
 
       router.push(returnUrl);
       router.refresh();

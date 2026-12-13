@@ -71,6 +71,7 @@ export const metadata: Metadata = {
 import KakaoConsultButton from "@/components/KakaoConsultButton";
 import GlobalNorigae from "@/components/GlobalNorigae";
 import EventPopupModal from "@/components/EventPopupModal";
+import AffiliateTracker from "@/components/AffiliateTracker";
 import JsonLd from "@/components/seo/JsonLd";
 import { buildBrandGraphJsonLd } from "@/lib/jsonld";
 
@@ -114,6 +115,7 @@ export default function RootLayout({
       <body>
         <JsonLd data={buildBrandGraphJsonLd()} />
         <GlobalNorigae />
+        <AffiliateTracker />
         {children}
         <EventPopupModal />
         <KakaoConsultButton />
