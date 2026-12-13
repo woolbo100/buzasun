@@ -164,6 +164,11 @@ export default function AdminProductsPage() {
           .eq('id', editingId);
         
         if (error) throw error;
+        void triggerProductIndexNow({
+          detailPath: formData.detail_path,
+          slug: formData.slug,
+          type: formData.type,
+        });
         alert("상품 정보가 수정되었습니다.");
       } else {
         const { error } = await supabase
@@ -171,6 +176,13 @@ export default function AdminProductsPage() {
           .insert([payload]);
           
         if (error) throw error;
+        if (formData.is_active) {
+          void triggerProductIndexNow({
+            detailPath: formData.detail_path,
+            slug: formData.slug,
+            type: formData.type,
+          });
+        }
         alert("상품이 등록되었습니다.");
       }
 
@@ -180,6 +192,45 @@ export default function AdminProductsPage() {
       alert("저장 실패: DB 컬럼이 존재하지 않거나 데이터 형식이 올바르지 않습니다. (SQL 스크립트 실행 확인 필요)\n\n에러내용: " + err.message);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const triggerProductIndexNow = async (info: {
+    detailPath?: string | null;
+    slug?: string | null;
+    type?: string | null;
+  }) => {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) return;
+
+      const isDigital =
+        info.type === 'digital_report' ||
+        info.type === 'digital_ebook' ||
+        info.type === 'digital_bundle';
+      const hubPath = isDigital ? '/reports' : '/shop';
+      const cleanSlug = String(info.slug || '').trim();
+      const detailPath =
+        info.detailPath && String(info.detailPath).startsWith('/')
+          ? String(info.detailPath).trim()
+          : cleanSlug
+            ? `${hubPath}/${encodeURIComponent(cleanSlug)}`
+            : '';
+
+      const urls = [detailPath, hubPath].filter(Boolean);
+      if (urls.length === 0) return;
+
+      await fetch('/api/admin/seo/indexnow', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ urls }),
+      });
+    } catch {
+      // IndexNow 오류는 기존 상품 저장/삭제 흐름에 영향을 주지 않음
     }
   };
 
@@ -344,6 +395,11 @@ export default function AdminProductsPage() {
 
       if (error) throw error;
       setProducts(prev => prev.map(p => p.id === product.id ? { ...p, is_active: nextActive } : p));
+      void triggerProductIndexNow({
+        detailPath: product.detail_path,
+        slug: product.slug || product.product_id,
+        type: product.type,
+      });
       alert(`'${product.name?.trim()}' 상품이 [${actionLabel}] 상태로 변경되었습니다.`);
     } catch (err: any) {
       alert("상태 변경 실패: " + (err?.message || "권한 또는 네트워크 상태를 확인해주세요."));
@@ -356,8 +412,16 @@ export default function AdminProductsPage() {
     if (!confirm(`'${name}' 상품을 영구 삭제하시겠습니까?\n(판매만 중단하려면 삭제 대신 [비활성] 버튼을 사용해 주세요.)`)) return;
 
     try {
+      const targetProduct = products.find(p => p.id === id);
       const { error } = await supabase.from('products').delete().eq('id', id);
       if (error) throw error;
+      if (targetProduct?.is_active !== false) {
+        void triggerProductIndexNow({
+          detailPath: targetProduct?.detail_path,
+          slug: targetProduct?.slug || targetProduct?.product_id,
+          type: targetProduct?.type,
+        });
+      }
       alert("상품이 삭제되었습니다.");
       fetchProducts();
     } catch (err: any) {
