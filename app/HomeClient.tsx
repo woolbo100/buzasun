@@ -11,7 +11,6 @@ import Testimonials from '@/components/Testimonials'
 import Ebooks from '@/components/Ebooks'
 import FeaturedProducts from '@/components/FeaturedProducts'
 import PhilosophySection from '@/components/PhilosophySection'
-import NewsletterSignupSection from '@/components/newsletter/NewsletterSignupSection'
 import Footer from '@/components/Footer'
 import AdminModal from '@/components/AdminModal'
 import BookmarkTassel from '@/components/BookmarkTassel'
@@ -85,8 +84,6 @@ export default function Home() {
             
             <div className="gold-divider my-0" />
             <PhilosophySection />
-
-            <NewsletterSignupSection variant="full" source="homepage" />
             
             <Footer />
           </div>

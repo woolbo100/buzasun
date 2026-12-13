@@ -94,7 +94,7 @@ export default function BicheopPostDetailPage({ params }: PostDetailPageProps) {
   }
 
   return (
-    <main className="relative min-h-screen bg-[#0a0514] text-white selection:bg-[#BA8D7E] selection:text-black font-sans">
+    <main className="detail-page relative min-h-screen bg-[#0a0514] text-white selection:bg-[#BA8D7E] selection:text-black font-sans">
       {post.seoIndexable !== false && (
         <>
           <JsonLd data={buildBlogPostingJsonLd(post)} />
@@ -111,7 +111,7 @@ export default function BicheopPostDetailPage({ params }: PostDetailPageProps) {
         <Navigation />
 
         <div className="relative z-10 pt-40 pb-24">
-          <div className="container-premium max-w-5xl mx-auto px-6">
+          <div className="container-premium max-w-[1280px] mx-auto">
             
             {/* 뒤로 가기 링크 */}
             <Reveal delayMs={50}>
@@ -164,7 +164,7 @@ export default function BicheopPostDetailPage({ params }: PostDetailPageProps) {
 
             {/* 본문 콘텐츠 영역 (유리상자 대신 글자가 잘 보이는 연한 베이비핑크 샴페인 골드 톤의 상자 배치) */}
             <Reveal delayMs={200}>
-              <article className="p-8 md:p-16 border border-[#BA8D7E]/20 rounded-[32px] bg-[linear-gradient(180deg,rgba(255,240,242,0.96),rgba(244,227,215,0.96))] shadow-[0_25px_60px_rgba(45,10,30,0.12)] mb-14">
+              <article className="p-6 sm:p-10 md:p-14 lg:px-20 lg:py-16 border border-[#BA8D7E]/20 rounded-[32px] bg-[linear-gradient(180deg,rgba(255,240,242,0.96),rgba(244,227,215,0.96))] shadow-[0_25px_60px_rgba(45,10,30,0.12)] mb-14">
                 <MarkdownRenderer content={post.content} isLight={true} />
               </article>
             </Reveal>

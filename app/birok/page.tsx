@@ -5,6 +5,7 @@ import Navigation from '@/components/Navigation'
 import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
 import Reveal from '@/components/Reveal'
+import NewsletterSignupSection from '@/components/newsletter/NewsletterSignupSection'
 import { getBicheopPosts } from '@/lib/bicheop'
 import { Calendar, BookOpen, ArrowRight } from 'lucide-react'
 
@@ -32,7 +33,7 @@ export default function BicheopListPage() {
       <GlobalBackground src="/image/love-code-bg.png" brightCenter={true}>
         <Navigation />
 
-        <div className="relative z-10 pt-40 pb-24">
+        <div className="relative z-10 pt-40 pb-16">
           <div className="container-premium max-w-7xl mx-auto px-6">
             
             {/* 상단 타이틀 영역 */}
@@ -143,6 +144,10 @@ export default function BicheopListPage() {
             )}
 
           </div>
+        </div>
+
+        <div className="relative z-10 pb-10">
+          <NewsletterSignupSection variant="full" source="birok_hub" />
         </div>
 
         <Footer />
