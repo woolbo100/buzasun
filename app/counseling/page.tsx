@@ -3,6 +3,7 @@ import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
 
 export const metadata = {
+  alternates: { canonical: '/counseling' },
   title: '상담 안내 | 백도화 매력학당',
   description: '1:1 맞춤 상담을 통해 선천코드를 분석받아보세요',
 }

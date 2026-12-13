@@ -3,6 +3,7 @@ import Footer from '@/components/Footer'
 import GlobalBackground from '@/components/GlobalBackground'
 
 export const metadata = {
+  alternates: { canonical: '/faq' },
   title: 'FAQ | 백도화 매력학당',
   description: '백도화 매력학당 자주 묻는 질문입니다.',
 }

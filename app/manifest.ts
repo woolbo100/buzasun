@@ -1,4 +1,5 @@
 import { MetadataRoute } from 'next'
+import { BRAND_ICON } from '@/lib/seo'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -11,13 +12,8 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: '#ff1493',
     icons: [
       {
-        src: '/icon-192.png',
-        sizes: '192x192',
-        type: 'image/png',
-      },
-      {
-        src: '/icon-512.png',
-        sizes: '512x512',
+        src: BRAND_ICON,
+        sizes: '1254x1254',
         type: 'image/png',
       },
     ],

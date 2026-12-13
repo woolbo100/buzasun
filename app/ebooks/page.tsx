@@ -6,6 +6,7 @@ import Image from 'next/image'
 import Reveal from '@/components/Reveal'
 
 export const metadata = {
+  alternates: { canonical: '/ebooks' },
   title: '시크릿 비첩 | 백도화 매력학당',
   description: '사랑의 매듭을 풀고, 풍요의 문을 여는 비밀. 나를 이해하는 통찰부터 일상에서 실천하는 방법까지, 백도화의 시크릿 비첩에 담았습니다.',
 }

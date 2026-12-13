@@ -1,13 +1,65 @@
 User-agent: *
 Allow: /
-
-# 개인정보 및 관리자, 결제 페이지 검색 노출 차단
+Disallow: /admin
+Disallow: /api
+Disallow: /auth
 Disallow: /login
 Disallow: /signup
+Disallow: /forgot-password
+Disallow: /reset-password
 Disallow: /mypage
-Disallow: /admin
 Disallow: /cart
 Disallow: /checkout
 Disallow: /order-success
+Disallow: /orders/guest
+Disallow: /newsletter
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /api
+Disallow: /auth
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /mypage
+Disallow: /cart
+Disallow: /checkout
+Disallow: /order-success
+Disallow: /orders/guest
+Disallow: /newsletter
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /api
+Disallow: /auth
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /mypage
+Disallow: /cart
+Disallow: /checkout
+Disallow: /order-success
+Disallow: /orders/guest
+Disallow: /newsletter
+
+User-agent: GPTBot
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: Google-Extended
+Disallow: /
+
+User-agent: ClaudeBot
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
 
 Sitemap: https://www.baekdohwa.com/sitemap.xml
+Host: https://www.baekdohwa.com

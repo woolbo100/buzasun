@@ -10,6 +10,7 @@ import Reveal from '@/components/Reveal'
 import MarkdownRenderer from '@/components/MarkdownRenderer'
 import NewsletterSignupSection from '@/components/newsletter/NewsletterSignupSection'
 import { getBicheopPostBySlug, getBicheopPosts } from '@/lib/bicheop'
+import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from '@/lib/seo'
 import { Calendar, BookOpen, ArrowLeft, ArrowRight } from 'lucide-react'
 
 interface PostDetailPageProps {
@@ -26,17 +27,36 @@ export async function generateMetadata({ params }: PostDetailPageProps): Promise
       title: '비록 기록을 찾을 수 없습니다 | 백도화',
     }
   }
+  const rawTitle = post.seoTitle || post.title
+  const title = rawTitle.includes('백도화') ? rawTitle : `${rawTitle} | 백도화 매력학당`
+  const description = post.seoDescription || post.excerpt
+  const ogImage = post.thumbnail || DEFAULT_OG_IMAGE
+
   return {
-    title: `${post.seoTitle || post.title} | 백도화 매력학당`,
-    description: post.seoDescription || post.excerpt,
+    title,
+    description,
+    alternates: {
+      canonical: `/birok/${post.slug}`,
+    },
     openGraph: {
-      title: post.seoTitle || post.title,
-      description: post.seoDescription || post.excerpt,
+      title,
+      description,
+      type: 'article',
+      siteName: SITE_NAME,
+      locale: 'ko_KR',
+      url: `${SITE_URL}/birok/${post.slug}`,
       images: [
         {
-          url: post.thumbnail || '/image/product-love-report.png',
+          url: ogImage,
+          alt: post.title,
         },
       ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [ogImage],
     },
   }
 }

@@ -3,24 +3,34 @@ import type { Metadata } from "next";
 import "./globals.css";
 import Script from "next/script";
 
+import { BRAND_ICON, DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/seo";
+
 export const metadata: Metadata = {
   title: "백도화 매력학당 | 선천코드 분석 기반 연애·풍요 솔루션",
   description:
     "당신의 타고난 매력과 부의 그릇을 깨우세요. 선천코드 분석을 통한 맞춤형 연애·풍요 솔루션을 제안합니다. 백도화의 시크릿 아카이브.",
 
-  // ✅ 이 주소 기준으로 SNS 미리보기가 만들어짐
-  metadataBase: new URL("https://www.baekdohwa.com"),
+  metadataBase: new URL(SITE_URL),
+
+  icons: {
+    icon: BRAND_ICON,
+    apple: BRAND_ICON,
+  },
 
   openGraph: {
     title: "백도화 매력학당 | 선천코드 분석 기반 연애·풍요 솔루션",
     description:
       "당신의 타고난 매력과 부의 그릇을 깨우세요. 백도화의 시크릿 아카이브.",
     type: "website",
-    url: "https://www.baekdohwa.com",
+    siteName: SITE_NAME,
+    locale: "ko_KR",
+    url: SITE_URL,
     images: [
       {
-        // 👉 나중에 이미지 파일만 넣으면 자동 적용됨
-        url: "/images/og-image.png",
+        url: DEFAULT_OG_IMAGE,
+        width: 1672,
+        height: 941,
+        alt: "백도화 매력학당 대표 이미지",
       },
     ],
   },
@@ -30,7 +40,7 @@ export const metadata: Metadata = {
     title: "백도화 매력학당 | 선천코드 분석 기반 연애·풍요 솔루션",
     description:
       "당신의 타고난 매력과 부의 그릇을 깨우세요. 백도화의 시크릿 아카이브.",
-    images: ["/images/og-image.png"],
+    images: [DEFAULT_OG_IMAGE],
   },
 };
 

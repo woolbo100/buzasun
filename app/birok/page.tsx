@@ -9,6 +9,7 @@ import { getBicheopPosts } from '@/lib/bicheop'
 import { Calendar, BookOpen, ArrowRight } from 'lucide-react'
 
 export const metadata = {
+  alternates: { canonical: '/birok' },
   title: '비록 | 백도화 매력학당',
   description: '백도화의 비록은 사랑, 재회, 풍요, 매력, 마음의 흐름을 읽어 내 인연과 운명의 결을 읽는 은밀한 기록입니다.',
 }
