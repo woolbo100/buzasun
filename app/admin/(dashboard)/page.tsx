@@ -950,6 +950,26 @@ export default function AdminDashboardPage() {
             </div>
           )}
         </section>
+
+        {/* 마케팅 성과 분석 바로가기 (기존 매출 통계와 중복 없이 상세 분석으로 연결) */}
+        <section className="rounded-3xl border border-[var(--accent-gold)]/20 bg-[var(--accent-gold)]/[0.04] p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold tracking-wider text-[var(--accent-gold)]">
+              MARKETING ANALYTICS V1.0
+            </p>
+            <h2 className="text-base font-bold text-white">마케팅 데이터 및 성과 분석</h2>
+            <p className="text-xs text-[#FAF8F3]/65">
+              유입 경로(루모라 포함), 비록 콘텐츠 성과, 구매 전환 퍼널, 상품·고객·뉴스레터·추천인 통합 지표를 확인합니다.
+            </p>
+          </div>
+          <Link
+            href="/admin/marketing"
+            className="inline-flex items-center gap-1.5 rounded-2xl bg-[var(--accent-gold)] text-[#1a0b2e] px-5 py-2.5 text-xs font-bold hover:opacity-90 transition-opacity"
+          >
+            마케팅 성과 분석 보기
+            <ChevronRight className="w-4 h-4" />
+          </Link>
+        </section>
       </div>
     </main>
   )
