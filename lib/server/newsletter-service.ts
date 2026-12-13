@@ -10,6 +10,7 @@ import {
   loadCrmRawDataset,
   matchesCrmSegmentFilters,
   upsertCustomerMarketingConsent,
+  upsertGuestMarketingConsent,
 } from './crm-service'
 import {
   CRM_BRAND,
@@ -637,6 +638,14 @@ export async function requestNewsletterSubscription(params: {
       throw new NewsletterServiceError(500, 'DB_ERROR', '구독 신청 저장 중 오류가 발생했습니다.')
     }
 
+    // 비회원 수신 동의를 CRM(crm_marketing_consents + 증빙 로그)에도 즉시 동기화
+    await upsertGuestMarketingConsent({
+      email: cleanEmail,
+      agreed: true,
+      source: `newsletter_${params.source}`,
+      consentVersion: CRM_MARKETING_CONSENT_VERSION,
+    }).catch(() => null)
+
     await admin
       .from('newsletter_action_logs')
       .insert({
@@ -810,6 +819,13 @@ export async function confirmGuestNewsletterSubscription(token: string): Promise
     }
   }
 
+  await upsertGuestMarketingConsent({
+    email: payload.email,
+    agreed: true,
+    source: 'newsletter_double_opt_in',
+    consentVersion: CRM_MARKETING_CONSENT_VERSION,
+  }).catch(() => null)
+
   await admin
     .from('newsletter_action_logs')
     .insert({
@@ -897,6 +913,13 @@ export async function processNewsletterUnsubscribe(token: string): Promise<{
       source: 'newsletter_unsubscribe_link',
     }).catch(() => null)
   }
+
+  // 비회원 키(guest:<email>) CRM 수신 동의도 즉시 철회 연동
+  await upsertGuestMarketingConsent({
+    email: payload.email,
+    agreed: false,
+    source: 'newsletter_unsubscribe_link',
+  }).catch(() => null)
 
   // 3) 아직 발송 전(queued)인 예약 캠페인 수신자에서도 즉시 제외
   await admin

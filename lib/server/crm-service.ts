@@ -111,6 +111,17 @@ export interface CrmAttributionRow {
   last_seen_at?: string | null
 }
 
+export interface CrmNewsletterSubscriberInput {
+  email: string
+  subscriber_type: 'member' | 'guest'
+  status: string
+  source?: string | null
+  subscribed_at?: string | null
+  confirmed_at?: string | null
+  unsubscribed_at?: string | null
+  updated_at?: string | null
+}
+
 export interface CrmRawDataset {
   profiles: CrmProfileInput[]
   orders: CrmOrderInput[]
@@ -120,6 +131,7 @@ export interface CrmRawDataset {
   consentLogs: CrmConsentLogRow[]
   attributionsByKey: Map<string, CrmAttributionRow>
   customSegments: CrmSegmentDefinition[]
+  newsletterSubscribers?: CrmNewsletterSubscriberInput[]
   migrationPending: boolean
 }
 
@@ -150,7 +162,7 @@ function mapCategoryBucket(rawType: string | undefined): 'digital_ebook' | 'digi
 export function buildUnifiedCrmCustomersPure(
   raw: Pick<
     CrmRawDataset,
-    'profiles' | 'orders' | 'tags' | 'customerTagMap' | 'consentsByKey' | 'attributionsByKey'
+    'profiles' | 'orders' | 'tags' | 'customerTagMap' | 'consentsByKey' | 'attributionsByKey' | 'newsletterSubscribers'
   >,
   options: { nowMs?: number; includeTestOrders?: boolean } = {}
 ): CrmCustomerListItem[] {
@@ -282,6 +294,34 @@ export function buildUnifiedCrmCustomersPure(
       for (const item of o.order_items || []) {
         acc.categories.add(mapCategoryBucket(item.product_type))
       }
+    }
+  }
+
+  // 2-1) 비회원 뉴스레터 구독자 등록 (구매 이력이 없어도 CRM에서 수신 동의·철회 상태를 독립 조회 가능)
+  // - pending_confirmation(미확인)은 포함하지 않으며, 기존 회원(member:<uuid>)과 자동 병합하지 않는다.
+  for (const sub of raw.newsletterSubscribers || []) {
+    if (sub.subscriber_type !== 'guest') continue
+    if (sub.status !== 'active' && sub.status !== 'unsubscribed' && sub.status !== 'bounced' && sub.status !== 'complained') {
+      continue
+    }
+    const email = (sub.email || '').trim().toLowerCase()
+    if (!email || !email.includes('@')) continue
+    const key = `guest:${email}`
+    if (!accMap.has(key)) {
+      accMap.set(key, {
+        customerKey: key,
+        userId: null,
+        isMember: false,
+        accountStatus: 'guest',
+        displayName: email.split('@')[0] || '비회원',
+        email,
+        registeredAt: sub.subscribed_at || sub.confirmed_at || null,
+        purchaseDatesMs: [],
+        grossPaidAmount: 0,
+        refundedAmount: 0,
+        categories: new Set(),
+        usedCouponCount: 0,
+      })
     }
   }
 
@@ -669,6 +709,7 @@ export async function loadCrmRawDataset(): Promise<CrmRawDataset> {
     consentLogsRes,
     attributionsRes,
     segmentsRes,
+    newsletterSubsRes,
   ] = await Promise.all([
     admin.from('profiles').select('id, email, name, role, account_status, created_at').limit(10000),
     admin
@@ -703,6 +744,11 @@ export async function loadCrmRawDataset(): Promise<CrmRawDataset> {
       .select('id, name, description, filters, is_system')
       .eq('brand', CRM_BRAND)
       .order('created_at', { ascending: false }),
+    admin
+      .from('newsletter_subscribers')
+      .select('email, subscriber_type, status, source, subscribed_at, confirmed_at, unsubscribed_at, updated_at')
+      .eq('brand', CRM_BRAND)
+      .limit(10000),
   ])
 
   if (profilesRes.error) throw new Error(profilesRes.error.message)
@@ -749,6 +795,46 @@ export async function loadCrmRawDataset(): Promise<CrmRawDataset> {
     }
   }
 
+  // 비회원 뉴스레터 구독자 수신 동의/철회 상태를 CRM consentsByKey에 동기화
+  // - 수신 거부/반송/스팸 차단은 최우선으로 'withdrawn' 반영
+  // - 명시적으로 활성 구독('active') 완료된 비회원만 'agreed' 반영 (pending_confirmation 미동의 유지)
+  const newsletterSubscribers: CrmNewsletterSubscriberInput[] =
+    newsletterSubsRes.error && isMissingTableError(newsletterSubsRes.error)
+      ? []
+      : ((newsletterSubsRes.data || []) as CrmNewsletterSubscriberInput[])
+
+  for (const sub of newsletterSubscribers) {
+    if (sub.subscriber_type !== 'guest') continue
+    const email = (sub.email || '').trim().toLowerCase()
+    if (!email || !email.includes('@')) continue
+    const key = `guest:${email}`
+    const existing = consentsByKey.get(key)
+
+    if (sub.status === 'unsubscribed' || sub.status === 'bounced' || sub.status === 'complained') {
+      consentsByKey.set(key, {
+        customer_key: key,
+        user_id: null,
+        email,
+        channel: 'email',
+        status: 'withdrawn',
+        consent_source: sub.source || 'newsletter_unsubscribe',
+        withdrawn_at: sub.unsubscribed_at || sub.updated_at || null,
+        updated_at: sub.updated_at || sub.unsubscribed_at || null,
+      })
+    } else if (sub.status === 'active' && (!existing || existing.status !== 'withdrawn')) {
+      consentsByKey.set(key, {
+        customer_key: key,
+        user_id: null,
+        email,
+        channel: 'email',
+        status: 'agreed',
+        consent_source: sub.source || 'newsletter',
+        agreed_at: sub.confirmed_at || sub.subscribed_at || null,
+        updated_at: sub.updated_at || sub.confirmed_at || sub.subscribed_at || null,
+      })
+    }
+  }
+
   const attributionsByKey = new Map<string, CrmAttributionRow>()
   if (!migrationPending) {
     for (const row of (attributionsRes.data || []) as CrmAttributionRow[]) {
@@ -775,6 +861,7 @@ export async function loadCrmRawDataset(): Promise<CrmRawDataset> {
     consentLogs: migrationPending ? [] : ((consentLogsRes.data || []) as CrmConsentLogRow[]),
     attributionsByKey,
     customSegments,
+    newsletterSubscribers,
     migrationPending,
   }
 }
@@ -910,6 +997,55 @@ export async function getAdminCrmCustomerDetail(customerKey: string) {
     adminNote,
     adminNoteUpdatedAt,
     availableTags: raw.tags,
+  }
+}
+
+/**
+ * 비회원 뉴스레터 구독자의 이메일 마케팅 수신 동의 / 철회 기록 (guest:<email> 독립 키, 기존 RPC 재사용)
+ */
+export async function upsertGuestMarketingConsent(params: {
+  email: string
+  agreed: boolean
+  source: string
+  consentVersion?: string
+}): Promise<{
+  status: 'agreed' | 'declined' | 'withdrawn'
+  updatedAt: string
+  migrationPending?: boolean
+}> {
+  const admin = createSupabaseAdminClient()
+  const cleanEmail = params.email.trim().toLowerCase()
+  const customerKey = `guest:${cleanEmail}`
+  const version = params.consentVersion || CRM_MARKETING_CONSENT_VERSION
+  const nowIso = new Date().toISOString()
+
+  const { data: rpcData, error: rpcErr } = await admin.rpc('record_crm_marketing_consent', {
+    p_brand: CRM_BRAND,
+    p_customer_key: customerKey,
+    p_user_id: null,
+    p_email: cleanEmail,
+    p_agreed: params.agreed,
+    p_source: params.source,
+    p_version: version,
+  })
+
+  if (rpcErr) {
+    const msg = (rpcErr.message || '').toLowerCase()
+    if (
+      isMissingTableError(rpcErr) ||
+      rpcErr.code === '42883' ||
+      rpcErr.code === 'PGRST202' ||
+      msg.includes('could not find the function')
+    ) {
+      return { status: params.agreed ? 'agreed' : 'declined', updatedAt: nowIso, migrationPending: true }
+    }
+    throw new Error(rpcErr.message)
+  }
+
+  const row = Array.isArray(rpcData) ? rpcData[0] : rpcData
+  return {
+    status: (row?.status || (params.agreed ? 'agreed' : 'withdrawn')) as 'agreed' | 'declined' | 'withdrawn',
+    updatedAt: row?.updated_at || nowIso,
   }
 }
 
