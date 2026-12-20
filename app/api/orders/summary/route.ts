@@ -36,7 +36,7 @@ export async function GET(request: Request) {
     const { data: order, error: orderErr } = await admin
       .from('orders')
       .select(
-        'id, merchant_uid, user_id, buyer_type, order_status, payment_status, payment_method, shipping_fee, total_amount, product_name, depositor_name, bank_name, bank_account, account_holder, bank_payment_notice, is_legacy, created_at'
+        'id, merchant_uid, user_id, buyer_type, order_status, payment_status, payment_method, shipping_fee, total_amount, product_id, product_name, is_test, depositor_name, bank_name, bank_account, account_holder, bank_payment_notice, is_legacy, created_at'
       )
       .eq('merchant_uid', merchantUid)
       .maybeSingle()
@@ -94,7 +94,9 @@ export async function GET(request: Request) {
           payment_method: order.payment_method,
           shipping_fee: order.shipping_fee ?? 0,
           total_amount: order.total_amount,
+          product_id: order.product_id ?? null,
           product_name: order.product_name,
+          is_test: Boolean(order.is_test),
           created_at: order.created_at,
           has_ebook: hasEbook,
           has_report: hasReport,

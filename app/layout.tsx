@@ -73,6 +73,8 @@ import GlobalNorigae from "@/components/GlobalNorigae";
 import EventPopupModal from "@/components/EventPopupModal";
 import AffiliateTracker from "@/components/AffiliateTracker";
 import FunnelEventTracker from "@/components/marketing/FunnelEventTracker";
+import ExternalTrackingScripts from "@/components/tracking/ExternalTrackingScripts";
+import { getExternalTrackingConfig, shouldLoadDirectGa4Script } from "@/lib/tracking/config";
 import JsonLd from "@/components/seo/JsonLd";
 import { buildBrandGraphJsonLd } from "@/lib/jsonld";
 
@@ -84,20 +86,24 @@ export default function RootLayout({
   return (
     <html lang="ko">
       <head>
-        {/* Google Analytics 4 (gtag.js) */}
-        <Script
-          src="https://www.googletagmanager.com/gtag/js?id=G-BW9DP0D6LR"
-          strategy="afterInteractive"
-        />
-        <Script id="google-analytics" strategy="afterInteractive">
-          {`
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
+        {/* Google Analytics 4 (gtag.js) — GTM이 GA4를 관리하기 전까지 기존 연속성 유지 */}
+        {shouldLoadDirectGa4Script(getExternalTrackingConfig()) ? (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${getExternalTrackingConfig().ga4MeasurementId}`}
+              strategy="afterInteractive"
+            />
+            <Script id="google-analytics" strategy="afterInteractive">
+              {`
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){dataLayer.push(arguments);}
+                gtag('js', new Date());
 
-            gtag('config', 'G-BW9DP0D6LR');
-          `}
-        </Script>
+                gtag('config', '${getExternalTrackingConfig().ga4MeasurementId}');
+              `}
+            </Script>
+          </>
+        ) : null}
         <link 
           rel="stylesheet" 
           href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" 
@@ -118,6 +124,7 @@ export default function RootLayout({
         <GlobalNorigae />
         <AffiliateTracker />
         <FunnelEventTracker />
+        <ExternalTrackingScripts />
         {children}
         <EventPopupModal />
         <KakaoConsultButton />

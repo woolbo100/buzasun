@@ -1,6 +1,7 @@
 'use client'
 
 import type { ClientAllowedFunnelEventType } from '../marketing-funnel'
+import { trackExternalBrowserEvent } from '../tracking/browser-bridge'
 
 const UTM_STORAGE_KEY_V2 = 'bdh_utm_attribution_v2'
 const UTM_LEGACY_SESSION_KEY = 'bdh_utm_attribution'
@@ -240,6 +241,19 @@ export function trackMarketingFunnelEventClient(payload: ClientFunnelEventPayloa
         referrerHost: ctx.referrerHost,
       }),
     }).catch(() => null)
+
+    if (
+      payload.eventType === 'product_view' ||
+      payload.eventType === 'add_to_cart' ||
+      payload.eventType === 'begin_checkout'
+    ) {
+      trackExternalBrowserEvent({
+        eventType: payload.eventType,
+        path: currentPath,
+        productId: payload.productId,
+        amount: payload.amount,
+      })
+    }
   } catch {
     // 완전 격리
   }

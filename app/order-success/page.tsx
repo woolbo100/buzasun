@@ -11,6 +11,7 @@ import { finalizeCartAfterVerifiedOrder } from '@/hooks/useCart'
 import { hanjiFiberSvg } from '@/components/RecommendedForCards'
 import { copyTextToClipboard } from '@/lib/client/copy-text'
 import NewsletterSignupSection from '@/components/newsletter/NewsletterSignupSection'
+import { trackExternalBrowserEvent } from '@/lib/tracking/browser-bridge'
 
 interface VerifiedOrderSummary {
   merchant_uid: string
@@ -20,7 +21,9 @@ interface VerifiedOrderSummary {
   payment_method: string | null
   shipping_fee?: number
   total_amount: number
+  product_id?: string | null
   product_name: string
+  is_test?: boolean
   created_at: string
   has_ebook: boolean
   has_report: boolean
@@ -134,6 +137,17 @@ function SuccessContent() {
               setErrorMessage(completeFailureMessage)
             } else {
               setOrder(verifiedOrder)
+              // 실결제 완료(paid) + 비테스트 주문인 경우에만 브라우저 GA4 purchase / Meta Purchase 브릿지 호출
+              // (무통장 입금대기 pending_deposit, 실패/취소, 테스트 주문, 새로고침 중복은 자동 차단)
+              if (alreadyPaid && !verifiedOrder.is_test) {
+                trackExternalBrowserEvent({
+                  eventType: 'purchase_complete',
+                  path: '/order-success',
+                  orderId: verifiedOrder.merchant_uid,
+                  productId: verifiedOrder.product_id || null,
+                  amount: Number(verifiedOrder.total_amount || 0),
+                })
+              }
               // 서버에서 결제가 완료되었거나 무통장 주문이 정상 접수(입금 대기)된 경우에만 장바구니/직접구매 항목 정리
               if (alreadyPaid || isAcceptedBankTransfer) {
                 if (directBuy) {

@@ -10,6 +10,7 @@ import {
   type MarketingFunnelEventType,
 } from '../marketing-funnel'
 import { createSupabaseAdminClient } from './supabase-admin'
+import { sendMetaCapiPurchaseSafe } from './external-tracking-service'
 
 if (typeof window !== 'undefined') {
   throw new Error('lib/server/marketing-funnel-service must only be used on the server')
@@ -59,7 +60,10 @@ export interface RecordFunnelEventParams {
   referralCode?: string | null
   referrerHost?: string | null
   orderId?: string | null
+  externalOrderId?: string | null
   amount?: number | null
+  hasAdConsent?: boolean | null
+  isTestOrder?: boolean
   nowMs?: number
 }
 
@@ -75,6 +79,7 @@ export async function recordMarketingFunnelEventSafe(
     if (!ALL_FUNNEL_EVENTS.has(params.eventType)) {
       return { recorded: false }
     }
+
     // 전역 안전 스위치 OFF 시 DB 조회·쓰기 없이 즉시 종료 (기존 결제·페이지 지연 영향 0)
     if (!isMarketingFunnelEnabled()) {
       return { recorded: false, disabled: true }
@@ -161,6 +166,24 @@ export async function recordMarketingFunnelEventSafe(
       return { recorded: false }
     }
 
+    // 영속 DB dedup_key(purchase:<orderId>) 삽입이 최초 1회 성공한 경우에만 서버 CAPI를 await 전송
+    // -> 서버리스 재시작·동시 웹훅 호출 시 중복 방지 + 응답 종료로 인한 이벤트 유실 방지
+    if (
+      params.eventType === 'purchase_complete' &&
+      (params.externalOrderId || params.orderId) &&
+      typeof params.amount === 'number' &&
+      params.amount > 0
+    ) {
+      await sendMetaCapiPurchaseSafe({
+        orderId: String(params.externalOrderId || params.orderId),
+        productId: params.productId,
+        amount: params.amount,
+        isTestOrder: Boolean(params.isTestOrder),
+        hasAdConsent: params.hasAdConsent === true,
+        eventSourceUrl: params.path ? `https://www.baekdohwa.com${params.path}` : null,
+      }).catch(() => null)
+    }
+
     return { recorded: true }
   } catch (err) {
     console.error(
@@ -245,7 +268,7 @@ export async function recordPurchaseCompleteFunnelEventSafe(params: {
     const admin = createSupabaseAdminClient()
     const { data: order, error: ordErr } = await admin
       .from('orders')
-      .select('id, user_id, buyer_type, product_id, total_amount, is_test')
+      .select('id, merchant_uid, user_id, buyer_type, product_id, total_amount, is_test')
       .eq('id', params.orderId)
       .maybeSingle()
 
@@ -334,7 +357,9 @@ export async function recordPurchaseCompleteFunnelEventSafe(params: {
       referralCode,
       referrerHost,
       orderId: order.id,
+      externalOrderId: order.merchant_uid || order.id,
       amount: Number(order.total_amount || 0),
+      isTestOrder: Boolean(params.isTestOrder || order.is_test),
     })
   } catch (err) {
     console.error(

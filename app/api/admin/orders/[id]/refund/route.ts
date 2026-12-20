@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { triggerOrderEmailSafe } from '@/lib/server/email-outbox-repo'
+import { sendGa4RefundSafe } from '@/lib/server/external-tracking-service'
 import {
   releaseCouponForOrderSafe,
   restoreCouponOnFullRefundSafe,
@@ -86,6 +87,29 @@ export async function POST(request: Request, { params }: { params: { id: string 
       }
     }
 
+    const resolveGa4RefundOrderMeta = async (): Promise<{
+      transactionId: string
+      productId: string | null
+      isTestOrder: boolean
+    }> => {
+      try {
+        const admin = createSupabaseAdminClient()
+        const { data: ord } = await admin
+          .from('orders')
+          .select('merchant_uid, product_id, is_test')
+          .eq('id', params.id)
+          .maybeSingle()
+        const row = ord as { merchant_uid?: string | null; product_id?: string | null; is_test?: boolean | null } | null
+        return {
+          transactionId: (row?.merchant_uid || '').trim() || params.id,
+          productId: row?.product_id || null,
+          isTestOrder: Boolean(serverIsTest || row?.is_test),
+        }
+      } catch {
+        return { transactionId: params.id, productId: null, isTestOrder: Boolean(serverIsTest) }
+      }
+    }
+
     if (action === 'refund_pg') {
       const result = await refundPgOrderService({
         orderId: params.id,
@@ -108,6 +132,17 @@ export async function POST(request: Request, { params }: { params: { id: string 
         actorUserId: adminUser.id,
       })
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
+      const ga4Meta = await resolveGa4RefundOrderMeta()
+      const eventRefundAmount =
+        result?.isPartial && typeof rawRefundAmount === 'number' && rawRefundAmount > 0
+          ? rawRefundAmount
+          : cumRefund
+      await sendGa4RefundSafe({
+        orderId: ga4Meta.transactionId,
+        productId: ga4Meta.productId,
+        refundAmount: eventRefundAmount,
+        isTestOrder: ga4Meta.isTestOrder,
+      }).catch(() => null)
       return NextResponse.json({ ok: true, result })
     }
 
@@ -135,6 +170,19 @@ export async function POST(request: Request, { params }: { params: { id: string 
         })
       }
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
+      const ga4Meta = await resolveGa4RefundOrderMeta()
+      const cancelAmt =
+        typeof (result as { cancel_amount?: unknown })?.cancel_amount === 'number'
+          ? Number((result as { cancel_amount: number }).cancel_amount)
+          : 0
+      const eventRefundAmount =
+        (result as { isPartial?: boolean })?.isPartial && cancelAmt > 0 ? cancelAmt : cumRefund
+      await sendGa4RefundSafe({
+        orderId: ga4Meta.transactionId,
+        productId: ga4Meta.productId,
+        refundAmount: eventRefundAmount,
+        isTestOrder: ga4Meta.isTestOrder,
+      }).catch(() => null)
       return NextResponse.json({ ok: true, result })
     }
 
@@ -164,6 +212,17 @@ export async function POST(request: Request, { params }: { params: { id: string 
         actorUserId: adminUser.id,
       })
       await triggerOrderEmailSafe({ orderId: params.id, emailType: 'refund_complete', claimId })
+      const ga4Meta = await resolveGa4RefundOrderMeta()
+      const eventRefundAmount =
+        (allowPartial || (result as { isPartial?: boolean })?.isPartial) && refundAmount > 0
+          ? refundAmount
+          : cumRefund
+      await sendGa4RefundSafe({
+        orderId: ga4Meta.transactionId,
+        productId: ga4Meta.productId,
+        refundAmount: eventRefundAmount,
+        isTestOrder: ga4Meta.isTestOrder,
+      }).catch(() => null)
       return NextResponse.json({ ok: true, result })
     }
 
