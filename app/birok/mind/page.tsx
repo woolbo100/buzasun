@@ -6,12 +6,18 @@ export const metadata = {
   description: '감정, 무의식, 마음의 정렬, 내면의 힘을 다루는 백도화의 마음 기록입니다.',
 }
 
-export default function MindBicheopPage() {
+export default function MindBicheopPage({
+  searchParams,
+}: {
+  searchParams?: { page?: string }
+}) {
+  const page = Number(searchParams?.page || '1')
   return (
     <BicheopCategoryTemplate
       category="mind"
       categoryName="마음비록"
       description="감정, 무의식, 마음의 정렬, 내면의 힘을 다루는 백도화의 마음 기록입니다."
+      page={page}
     />
   )
 }

@@ -20,6 +20,27 @@ export interface BicheopPost {
   content: string;
 }
 
+export interface BicheopPostSummary {
+  title: string;
+  slug: string;
+  category: string;
+  categoryName: string;
+  excerpt: string;
+  thumbnail: string;
+  date: string;
+}
+
+export interface BicheopPostsPageResult {
+  items: BicheopPostSummary[];
+  page: number;
+  limit: number;
+  totalCount: number;
+  totalPages: number;
+  hasMore: boolean;
+}
+
+export const BIROK_PAGE_SIZE = 9
+
 const CONTENT_DIR = path.join(process.cwd(), 'content/bicheop')
 
 // 안전하게 디렉토리를 보장하고 파일들을 불러옵니다
@@ -47,11 +68,70 @@ export function getBicheopPosts(): BicheopPost[] {
       }
     })
 
-    // 날짜 최신순(역순)으로 자동 정렬합니다
-    return posts.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    // 날짜 최신순(역순) + 동일 날짜 시 slug 오름차순으로 고정 정렬하여 페이지네이션 중복·누락 방지
+    return posts.sort((a, b) => {
+      const timeDiff = new Date(b.date).getTime() - new Date(a.date).getTime()
+      if (timeDiff !== 0) return timeDiff
+      return a.slug.localeCompare(b.slug)
+    })
   } catch (e) {
     console.error('Failed to load bicheop posts', e)
     return []
+  }
+}
+
+export function normalizeBicheopCategory(category?: string | null): string {
+  const raw = String(category || '').trim().toLowerCase()
+  if (!raw || raw === 'all') return 'all'
+  if (raw === 'mind-study') return 'mind'
+  return raw
+}
+
+// 목록 표시용 경량 페이지네이션 조회 (본문 content 제외, 9개 단위 분할)
+export function getBicheopPostsPage(options?: {
+  category?: string | null;
+  page?: number;
+  limit?: number;
+}): BicheopPostsPageResult {
+  const normalizedCategory = normalizeBicheopCategory(options?.category)
+  const rawPage = Number(options?.page ?? 1)
+  const rawLimit = Number(options?.limit ?? BIROK_PAGE_SIZE)
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1
+  const limit =
+    Number.isFinite(rawLimit) && rawLimit >= 1
+      ? Math.min(Math.floor(rawLimit), 36)
+      : BIROK_PAGE_SIZE
+
+  const allPosts = getBicheopPosts()
+  const filtered =
+    normalizedCategory === 'all'
+      ? allPosts
+      : allPosts.filter(
+          (post) => normalizeBicheopCategory(post.category) === normalizedCategory
+        )
+
+  const totalCount = filtered.length
+  const totalPages = Math.max(1, Math.ceil(totalCount / limit))
+  const startIndex = (page - 1) * limit
+  const items: BicheopPostSummary[] = filtered
+    .slice(startIndex, startIndex + limit)
+    .map((post) => ({
+      title: post.title,
+      slug: post.slug,
+      category: post.category,
+      categoryName: post.categoryName,
+      excerpt: post.excerpt,
+      thumbnail: post.thumbnail,
+      date: post.date,
+    }))
+
+  return {
+    items,
+    page,
+    limit,
+    totalCount,
+    totalPages,
+    hasMore: startIndex + items.length < totalCount,
   }
 }
 

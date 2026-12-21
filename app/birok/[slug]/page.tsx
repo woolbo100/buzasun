@@ -205,7 +205,7 @@ export default async function BicheopPostDetailPage({ params }: PostDetailPagePr
     .map((item) => item.post)
 
   return (
-    <main className="detail-page relative min-h-screen bg-[#0a0514] text-white selection:bg-[#BA8D7E] selection:text-black font-sans">
+    <main className="detail-page relative min-h-screen bg-[#0a0514] text-white selection:bg-[#F8DCE0] selection:text-[#2D0A1E] font-sans">
       {post.seoIndexable !== false && (
         <>
           <JsonLd data={buildBlogPostingJsonLd(post)} />
