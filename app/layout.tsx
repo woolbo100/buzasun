@@ -10,9 +10,13 @@ const naverVerification =
   "42431b293c3953b253d45c15b3e085b2a395caca";
 const bingVerification = process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION?.trim();
 const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+const openaiBusinessVerification = "T_ZsfBvdqK9nccMIY4jdFoe8A0tfx1YI87FwcX82Fd0";
 const verificationOther: Record<string, string> = {};
 if (naverVerification) verificationOther["naver-site-verification"] = naverVerification;
 if (bingVerification) verificationOther["msvalidate.01"] = bingVerification;
+if (openaiBusinessVerification) {
+  verificationOther["business-profile-verification"] = openaiBusinessVerification;
+}
 
 export const metadata: Metadata = {
   title: "백도화 매력학당 | 선천코드 분석 기반 연애·풍요 솔루션",
