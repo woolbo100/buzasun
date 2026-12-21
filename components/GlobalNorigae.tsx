@@ -32,10 +32,13 @@ export default function GlobalNorigae() {
       }}
       aria-hidden="true"
     >
-      <div className="relative group pointer-events-none cursor-default w-[85px] sm:w-[130px] md:w-[180px]">
+      <div className="relative pointer-events-none cursor-default w-[85px] sm:w-[130px] md:w-[180px]">
+        {/* PC 전용 호버 감지 영역: 상단 헤더(장바구니·로그인·회원가입) 클릭을 가리지 않도록 꽃 장식 이하 영역에만 배치 */}
+        <div className="peer pointer-events-none lg:pointer-events-auto absolute left-[18%] right-[18%] top-[29%] bottom-0 z-20" />
+
         {/* 마우스 호버 시 꽃 주변에만 은은하게 맺히는 자연스러운 미세 발광 효과 (PC 환경) */}
         <div 
-          className="pointer-events-none absolute left-1/2 top-[35%] -translate-x-1/2 -translate-y-1/2 w-[42%] aspect-square rounded-full opacity-0 blur-md transition-opacity duration-700 ease-out group-hover:opacity-60"
+          className="pointer-events-none absolute left-1/2 top-[35%] -translate-x-1/2 -translate-y-1/2 w-[42%] aspect-square rounded-full opacity-20 blur-md transition-opacity duration-700 ease-out peer-hover:opacity-85"
           style={{
             background: 'radial-gradient(circle, rgba(255, 240, 245, 0.55) 0%, rgba(225, 185, 195, 0.25) 50%, transparent 75%)',
             mixBlendMode: 'screen',

@@ -646,6 +646,44 @@ html.pc-door-pending .pc-door-overlay {
     border-color: rgba(255, 255, 255, 0.15) !important;
   }
 
+  /* 비록(블로그) 상세페이지 전용 상단 제목 글라스 박스 (백도화 소개 페이지 궁중유리 감성 계승) */
+  .birok-header-glass {
+    background: linear-gradient(
+      135deg,
+      rgba(26, 15, 30, 0.58) 0%,
+      rgba(16, 9, 22, 0.48) 100%
+    );
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(216, 191, 163, 0.24);
+    box-shadow:
+      0 16px 44px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  /* 비록(블로그) 상세페이지 전용 크림 베이지 한지 본문 컨테이너 (기존 RecommendedForCards 한지 섬유결 SVG 재사용) */
+  .birok-hanji-article {
+    background-color: #F6F0E4;
+    background-image:
+      radial-gradient(circle at 16% 12%, rgba(255, 252, 245, 0.72) 0%, transparent 45%),
+      radial-gradient(circle at 86% 84%, rgba(235, 223, 203, 0.55) 0%, transparent 48%),
+      linear-gradient(180deg, rgba(250, 245, 236, 0.96) 0%, rgba(244, 236, 223, 0.96) 100%);
+    border: 1px solid rgba(196, 168, 134, 0.45);
+    box-shadow:
+      0 22px 54px rgba(10, 5, 20, 0.34),
+      inset 0 1px 0 rgba(255, 252, 246, 0.9);
+  }
+
+  .birok-hanji-article::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.16;
+    background-image: url("data:image/svg+xml,%3Csvg%20viewBox%3D%270%200%20400%20400%27%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%3E%3Cfilter%20id%3D%27hanji%27%3E%20%20%3CfeTurbulence%20type%3D%27fractalNoise%27%20baseFrequency%3D%270.02%200.08%27%20numOctaves%3D%274%27%20result%3D%27fiber%27%20/%3E%20%20%3CfeTurbulence%20type%3D%27turbulence%27%20baseFrequency%3D%270.35%27%20numOctaves%3D%273%27%20result%3D%27grain%27%20/%3E%20%20%3CfeColorMatrix%20in%3D%27fiber%27%20type%3D%27matrix%27%20values%3D%27%20%20%20%200.35%200%20%20%20%200%20%20%20%200%200.62%20%20%20%20%200%20%20%20%200.30%200%20%20%20%200%200.55%20%20%20%20%200%20%20%20%200%20%20%20%200.24%200%200.46%20%20%20%20%200%20%20%20%200%20%20%20%200%20%20%20%200.55%200%27%20result%3D%27coloredFiber%27%20/%3E%20%20%3CfeColorMatrix%20in%3D%27grain%27%20type%3D%27matrix%27%20values%3D%27%20%20%20%200.30%200%20%20%20%200%20%20%20%200%200.58%20%20%20%20%200%20%20%20%200.26%200%20%20%20%200%200.50%20%20%20%20%200%20%20%20%200%20%20%20%200.20%200%200.42%20%20%20%20%200%20%20%20%200%20%20%20%200%20%20%20%200.35%200%27%20result%3D%27coloredGrain%27%20/%3E%20%20%3CfeBlend%20mode%3D%27multiply%27%20in%3D%27coloredFiber%27%20in2%3D%27coloredGrain%27%20/%3E%3C/filter%3E%3Crect%20width%3D%27100%25%27%20height%3D%27100%25%27%20filter%3D%27url%28%23hanji%29%27%20/%3E%3C/svg%3E");
+    background-size: 360px 360px;
+  }
+
   /* ══════════════════════════════════════════════════════════════════════
      선천코드 리포트 상세페이지 3종 통합 글라스 스타일 (허브페이지 기준)
      - 다른 페이지(비첩, 비밀상점, 허브페이지 등)에 영향 없도록 상세페이지 전용 클래스로 엄격 제한

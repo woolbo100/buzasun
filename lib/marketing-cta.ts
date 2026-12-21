@@ -1,4 +1,4 @@
-import { resolveProductDetailHref } from './product-catalog'
+import { resolveProductDetailHref, resolveProductImageUrl } from './product-catalog'
 import { DEFAULT_OG_IMAGE, SITE_URL } from './seo'
 
 export type ContentCtaType =
@@ -16,6 +16,8 @@ export interface ContentCtaInput {
   buttonLabel?: string | null
   target?: string | null
   trackingId?: string | null
+  imageUrl?: string | null
+  productLabel?: string | null
 }
 
 export interface ResolvedContentCta {
@@ -28,6 +30,8 @@ export interface ResolvedContentCta {
   trackingId: string
   source: 'post' | 'category_default'
   productSlug?: string | null
+  imageUrl?: string | null
+  productLabel?: string | null
 }
 
 export interface ActiveProductCtaRecord {
@@ -36,6 +40,7 @@ export interface ActiveProductCtaRecord {
   slug?: string | null
   name?: string | null
   type?: string | null
+  main_image?: string | null
   is_active: boolean
 }
 
@@ -309,12 +314,20 @@ export function resolveEffectiveContentCtaPure(params: {
   // 유형별 목적지 검증 및 URL 생성
   if (rawType === 'product') {
     const targetLower = rawTarget.toLowerCase()
+    const targetHref = resolveProductDetailHref({ slug: rawTarget })
     const matched = (params.activeProducts || []).find((p) => {
       if (p.is_active !== true) return false
       const slug = String(p.slug || '').trim().toLowerCase()
       const pid = String(p.product_id || '').trim().toLowerCase()
       const id = String(p.id || '').trim().toLowerCase()
-      return slug === targetLower || pid === targetLower || id === targetLower
+      if (slug === targetLower || pid === targetLower || id === targetLower) return true
+      // 공식 상세페이지 경로 별칭(예: love-secret ↔ love-secret-ebook) 호환 매칭
+      const candidateHref = resolveProductDetailHref({
+        slug: p.slug,
+        product_id: p.product_id,
+        type: p.type,
+      })
+      return candidateHref === targetHref
     })
 
     // 비활성 상품이거나 존재하지 않는 상품은 CTA 미표시
@@ -326,6 +339,15 @@ export function resolveEffectiveContentCtaPure(params: {
       type: matched.type,
     })
 
+    const resolvedImageUrl =
+      sanitizeSafeImageSrcPure(chosen.imageUrl) ||
+      resolveProductImageUrl({
+        main_image: matched.main_image,
+        slug: matched.slug,
+        product_id: matched.product_id,
+        name: matched.name,
+      })
+
     return {
       type: 'product',
       title,
@@ -336,6 +358,8 @@ export function resolveEffectiveContentCtaPure(params: {
       trackingId,
       source,
       productSlug: matched.slug || matched.product_id || null,
+      imageUrl: resolvedImageUrl,
+      productLabel: chosen.productLabel ? String(chosen.productLabel).trim() : matched.name || null,
     }
   }
 
