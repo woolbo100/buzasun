@@ -123,7 +123,7 @@ export default function MarkdownRenderer({ content, isLight = false }: MarkdownR
   }
 
   const elements: React.ReactNode[] = []
-  const textWrapClass = isLight ? 'max-w-[780px] mx-auto w-full' : ''
+  const textWrapClass = isLight ? 'max-w-[920px] mx-auto w-full' : ''
   const mediaWrapClass = isLight ? 'max-w-[1040px] mx-auto w-full' : 'w-full'
 
   for (let idx = 0; idx < lines.length; idx += 1) {

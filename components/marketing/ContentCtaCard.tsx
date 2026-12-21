@@ -27,11 +27,11 @@ export default function ContentCtaCard({ cta, contentSlug }: ContentCtaCardProps
   const hasThumbnail = Boolean(cta.imageUrl)
 
   const buttonClass =
-    'inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-[#6E2334] hover:bg-[#842B40] text-[#FAF5EC] border border-[#D4B2A7]/50 hover:border-[#EBD5CD]/75 text-xs sm:text-sm font-bold tracking-wide transition-all duration-300 shadow-[0_8px_22px_rgba(110,35,52,0.38)] shrink-0 w-full md:w-auto'
+    'inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-[#6E2334] hover:bg-[#842B40] text-[#FAF5EC] border border-[#C7A97A]/45 hover:border-[#C7A97A]/70 text-xs sm:text-sm font-bold tracking-wide transition-all duration-300 shadow-[0_8px_22px_rgba(110,35,52,0.38)] shrink-0 w-full md:w-auto'
 
   return (
     <section
-      className="mb-8 md:mb-10 w-full rounded-[24px] bg-[linear-gradient(135deg,rgba(43,19,34,0.88)_0%,rgba(22,11,26,0.92)_100%)] backdrop-blur-md border border-[#D4B2A7]/28 hover:border-[#D4B2A7]/45 p-5 sm:p-6 md:p-7 shadow-[0_18px_42px_rgba(0,0,0,0.38)] transition-colors duration-300 group"
+      className="mb-8 md:mb-10 w-full rounded-[24px] bg-[linear-gradient(135deg,rgba(43,19,34,0.88)_0%,rgba(22,11,26,0.92)_100%)] backdrop-blur-md border border-[#C7A97A]/32 hover:border-[#C7A97A]/50 p-5 sm:p-6 md:p-7 shadow-[0_18px_42px_rgba(0,0,0,0.38)] transition-colors duration-300 group"
       data-funnel-cta-id={cta.trackingId}
       data-funnel-cta-type={cta.type}
       data-funnel-cta-source={cta.source}
@@ -44,7 +44,7 @@ export default function ContentCtaCard({ cta, contentSlug }: ContentCtaCardProps
             href={cta.href}
             target={cta.isExternal ? '_blank' : undefined}
             rel={cta.isExternal ? 'noopener noreferrer' : undefined}
-            className="relative w-full md:w-[220px] lg:w-[250px] aspect-[16/10] rounded-2xl overflow-hidden shrink-0 border border-[#D4B2A7]/25 bg-[#120819] block"
+            className="relative w-full md:w-[220px] lg:w-[250px] aspect-[16/10] rounded-2xl overflow-hidden shrink-0 border border-[#C7A97A]/25 bg-[#120819] block"
             data-funnel-cta-click={cta.trackingId}
           >
             <Image
@@ -60,8 +60,8 @@ export default function ContentCtaCard({ cta, contentSlug }: ContentCtaCardProps
 
         {/* 중앙: 상품 배지 + 후킹 문구 + 1~2문장 소개 */}
         <div className="flex-1 min-w-0 space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#3B0F1B]/80 border border-[#D4B2A7]/30 text-[10px] sm:text-[11px] font-bold tracking-[0.14em] text-[#EBD5CD]">
-            <Sparkles className="w-3 h-3 text-[#D4B2A7]" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#3B0F1B]/80 border border-[#C7A97A]/30 text-[10px] sm:text-[11px] font-bold tracking-[0.14em] text-[#EBD5CD]">
+            <Sparkles className="w-3 h-3 text-[#C7A97A]" />
             <span>{badge}</span>
           </div>
           <h3 className="text-lg sm:text-xl md:text-[22px] font-elegant font-bold text-[#FAF7F2] break-keep leading-snug pt-0.5">

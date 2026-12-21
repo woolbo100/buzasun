@@ -337,21 +337,21 @@ export default async function BicheopPostDetailPage({ params }: PostDetailPagePr
                           </span>
                         </div>
 
-                        {/* 텍스트 콘텐츠: 제목 + 짧은 소개 + 비록 읽기 링크 */}
-                        <div className="p-5 sm:p-6 flex flex-col flex-1">
-                          <h4 className="text-[17px] sm:text-[18px] font-elegant font-bold text-[#FAF7F2] group-hover:text-[#EBD5CD] transition-colors leading-snug line-clamp-2 break-keep mb-2.5">
+                        {/* 텍스트 콘텐츠: 제목 + 짧은 소개 + 하단 통일 정렬(날짜 · 비록 읽기) */}
+                        <div className="px-4 py-5 sm:px-5 sm:py-5 flex flex-col flex-1">
+                          <h4 className="text-[17px] sm:text-[18px] font-elegant font-bold text-[#FAF7F2] group-hover:text-[#EBD5CD] transition-colors leading-snug line-clamp-2 break-keep mb-2">
                             {relatedPost.title}
                           </h4>
-                          <p className="text-[13.5px] sm:text-sm text-[#EDE6DA]/72 leading-relaxed line-clamp-2 break-keep mb-5 flex-1">
+                          <p className="text-[13.5px] sm:text-sm text-[#EDE6DA]/74 leading-relaxed line-clamp-2 break-keep mb-4 flex-1">
                             {relatedPost.excerpt}
                           </p>
-                          <div className="pt-3.5 border-t border-white/10 flex items-center justify-between">
-                            <span className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-[#D4B2A7] group-hover:text-[#FAF7F2] transition-colors">
+                          <div className="mt-auto pt-3.5 border-t border-[#C7A97A]/15 flex items-center justify-between gap-3">
+                            <span className="text-[11px] sm:text-xs text-[#EDE6DA]/55 font-mono leading-none">
+                              {relatedPost.date}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-semibold text-[#D4B2A7] group-hover:text-[#FAF7F2] transition-colors leading-none">
                               비록 읽기
                               <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
-                            </span>
-                            <span className="text-[11px] text-[#EDE6DA]/45 font-mono">
-                              {relatedPost.date}
                             </span>
                           </div>
                         </div>
