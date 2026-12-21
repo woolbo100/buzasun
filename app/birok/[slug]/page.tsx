@@ -248,7 +248,7 @@ export default async function BicheopPostDetailPage({ params }: PostDetailPagePr
               <h1 className="text-[26px] sm:text-3xl md:text-[38px] lg:text-[42px] font-elegant font-bold text-[#FAF7F2] leading-[1.35] tracking-tight mb-5 break-keep">
                 {post.title}
               </h1>
-              <p className="text-[15px] sm:text-base md:text-[18px] text-[#EDE6DA]/88 leading-[1.75] font-light break-keep border-l-2 border-[#D4B2A7]/55 pl-4 sm:pl-5 py-0.5 max-w-[920px]">
+              <p className="text-[15px] sm:text-base md:text-[18px] text-[#EDE6DA]/90 leading-[1.75] font-light break-keep border-l-2 border-[#D4B2A7]/55 pl-4 sm:pl-5 py-0.5 max-w-[920px]">
                 {post.excerpt}
               </p>
             </header>
@@ -320,7 +320,7 @@ export default async function BicheopPostDetailPage({ params }: PostDetailPagePr
                       <Link
                         key={relatedPost.slug}
                         href={`/birok/${relatedPost.slug}`}
-                        className="main-card-glass rounded-[22px] border border-[#D4B2A7]/18 hover:border-[#D4B2A7]/45 overflow-hidden flex flex-col h-full group transition-all duration-400"
+                        className="main-card-glass rounded-[22px] border border-[#C7A97A]/20 hover:border-[#C7A97A]/45 overflow-hidden flex flex-col h-full group transition-all duration-400"
                       >
                         {/* 대표 이미지: 통일된 16:10 비율로 크게 노출 */}
                         <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#120819] border-b border-[#D4B2A7]/15">
@@ -342,7 +342,7 @@ export default async function BicheopPostDetailPage({ params }: PostDetailPagePr
                           <h4 className="text-[17px] sm:text-[18px] font-elegant font-bold text-[#FAF7F2] group-hover:text-[#EBD5CD] transition-colors leading-snug line-clamp-2 break-keep mb-2">
                             {relatedPost.title}
                           </h4>
-                          <p className="text-[13.5px] sm:text-sm text-[#EDE6DA]/74 leading-relaxed line-clamp-2 break-keep mb-4 flex-1">
+                          <p className="text-[13.5px] sm:text-sm text-[#EDE6DA]/75 leading-relaxed line-clamp-2 break-keep mb-4 flex-1">
                             {relatedPost.excerpt}
                           </p>
                           <div className="mt-auto pt-3.5 border-t border-[#C7A97A]/15 flex items-center justify-between gap-3">

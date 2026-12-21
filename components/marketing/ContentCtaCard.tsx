@@ -31,7 +31,7 @@ export default function ContentCtaCard({ cta, contentSlug }: ContentCtaCardProps
 
   return (
     <section
-      className="mb-8 md:mb-10 w-full rounded-[24px] bg-[linear-gradient(135deg,rgba(43,19,34,0.88)_0%,rgba(22,11,26,0.92)_100%)] backdrop-blur-md border border-[#C7A97A]/32 hover:border-[#C7A97A]/50 p-5 sm:p-6 md:p-7 shadow-[0_18px_42px_rgba(0,0,0,0.38)] transition-colors duration-300 group"
+      className="mb-8 md:mb-10 w-full rounded-[24px] bg-[linear-gradient(135deg,rgba(43,19,34,0.88)_0%,rgba(22,11,26,0.92)_100%)] backdrop-blur-md border border-[#C7A97A]/35 hover:border-[#C7A97A]/55 p-5 sm:p-6 md:p-7 shadow-[0_18px_42px_rgba(0,0,0,0.38)] transition-colors duration-300 group"
       data-funnel-cta-id={cta.trackingId}
       data-funnel-cta-type={cta.type}
       data-funnel-cta-source={cta.source}
@@ -68,7 +68,7 @@ export default function ContentCtaCard({ cta, contentSlug }: ContentCtaCardProps
             {cta.title}
           </h3>
           {cta.description && (
-            <p className="text-[13.5px] sm:text-sm md:text-[15px] text-[#EDE6DA]/78 leading-relaxed break-keep max-w-2xl">
+            <p className="text-[13.5px] sm:text-sm md:text-[15px] text-[#EDE6DA]/80 leading-relaxed break-keep max-w-2xl">
               {cta.description}
             </p>
           )}
